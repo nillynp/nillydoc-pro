@@ -1,0 +1,50 @@
+/* Ariakit Button / Tooltip patterns with the shared Nilly interaction colors. */
+:root {
+  --suite-focus: #fc961f;
+  --suite-hover: #323538;
+  --suite-pressed: #202225;
+  --suite-primary-hover: #ffa940;
+  --suite-primary-pressed: #e58414;
+  --suite-tip-bg: #222426;
+  --suite-tip-fg: #f2f4f7;
+  --suite-tip-border: #3a3e42;
+}
+
+html[data-theme="light"] {
+  --suite-hover: #eceff3;
+  --suite-pressed: #dbe0e8;
+  --suite-tip-bg: #fff;
+  --suite-tip-fg: #1a1d21;
+  --suite-tip-border: #d2d8e0;
+}
+
+button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid var(--suite-focus);
+  outline-offset: -2px;
+}
+
+button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .menu-item):not(:disabled, [aria-disabled="true"], .active, .danger):hover {
+  background-color: var(--suite-hover);
+}
+
+button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .menu-item):not(:disabled, [aria-disabled="true"], .danger):active {
+  background-color: var(--suite-pressed);
+}
+
+button.primary-btn:not(:disabled, [aria-disabled="true"]):hover { background-color: var(--suite-primary-hover); color: #141517; }
+button.primary-btn:not(:disabled, [aria-disabled="true"]):active { background-color: var(--suite-primary-pressed); color: #141517; }
+button:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
+
+.suite-tooltip {
+  position: fixed;
+  z-index: 9999;
+  box-sizing: border-box;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 4px 8px;
+  border: 1px solid var(--suite-tip-border);
+  border-radius: 6px;
+  background: var(--suite-tip-bg);
+  color: var(--suite-tip-fg);
+  font: 12px/1.35 "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
