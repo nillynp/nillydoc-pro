@@ -983,14 +983,17 @@
       return;
     }
 
-    // Verdict Header
+    // Quiet Ariakit Verdict Header (no shouting neon boxes)
     el.ppVerdict.className = 'pp-verdict ' + pp.verdict;
     el.ppVerdict.innerHTML = '';
     const vTitle = pp.verdict === 'ok'
-      ? '✓ ΕΤΟΙΜΟ ΓΙΑ ΕΚΤΥΠΩΣΗ'
-      : (pp.verdict === 'warn' ? `⚠ ΠΡΟΣΟΧΗ PREPRESS (${pp.warnCount})` : `✕ ΠΡΟΒΛΗΜΑΤΑ ΕΚΤΥΠΩΣΗΣ (${pp.errorCount})`);
+      ? 'Έτοιμο για εκτύπωση'
+      : (pp.verdict === 'warn' ? `${pp.warnCount} επισημάνσεις προεκτύπωσης` : `${pp.errorCount} ${pp.errorCount === 1 ? 'πρόβλημα εκτύπωσης' : 'προβλήματα εκτύπωσης'}`);
     const iccTxt = pp.outputIntents.length ? pp.outputIntents[0].display : 'Χωρίς OutputIntent';
-    el.ppVerdict.appendChild(mkEl('span', 'pp-verdict-title', vTitle));
+    const vRow = mkEl('div', 'pp-verdict-row');
+    vRow.appendChild(mkEl('span', 'pp-verdict-dot'));
+    vRow.appendChild(mkEl('span', 'pp-verdict-title', vTitle));
+    el.ppVerdict.appendChild(vRow);
     el.ppVerdict.appendChild(mkEl('span', 'pp-verdict-sub', `PDF ${pp.pdfVersion}${pp.pdfx ? ' · ' + pp.pdfx : ''} · ${pp.colorModeSummary} · ${iccTxt}`));
 
     // TAB 1: SUMMARY / PREFLIGHT CHECKLIST
@@ -1380,11 +1383,15 @@
 
   function updateViewModeUI() {
     const isSpread = state.viewMode === 'spread';
+    const lblSp = $('lblSpreadState');
+    if (lblSp) lblSp.textContent = isSpread ? 'Ναι' : 'Όχι';
     if (el.btnViewSingle) el.btnViewSingle.classList.toggle('active', !isSpread);
     if (el.btnViewSpread) el.btnViewSpread.classList.toggle('active', isSpread);
     if (el.btnSpreadCover) {
       el.btnSpreadCover.hidden = !isSpread || state.pageCount <= 1;
       el.btnSpreadCover.classList.toggle('active', state.spreadCover);
+      const lblCov = $('lblCoverState');
+      if (lblCov) lblCov.textContent = state.spreadCover ? 'Ναι' : 'Όχι';
     }
   }
 
@@ -4280,9 +4287,9 @@
       if (savedCov === '0' || savedCov === '1') state.spreadCover = savedCov === '1';
     } catch (_) {}
     updateViewModeUI();
-    el.btnViewSingle.addEventListener('click', () => { closeAllPopovers(); setViewMode('single'); });
-    el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread'); });
-    el.btnSpreadCover.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread', !state.spreadCover); });
+    if (el.btnViewSingle) el.btnViewSingle.addEventListener('click', () => { closeAllPopovers(); setViewMode('single'); });
+    if (el.btnViewSpread) el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode(state.viewMode === 'spread' ? 'single' : 'spread'); });
+    if (el.btnSpreadCover) el.btnSpreadCover.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread', !state.spreadCover); });
     const syncExportOptsUI = () => {
       const isDoc = ['txt', 'rtf', 'report'].includes(state.expFmt);
       if (el.expRasterOpts) el.expRasterOpts.hidden = isDoc;
@@ -4349,29 +4356,29 @@
       }
     });
 
-    // Tools Menu Items
-    el.btnMenuPrepress.addEventListener('click', () => { closeAllPopovers(); openPrepressRail('summary'); });
-    el.btnMenuFindRgb.addEventListener('click', () => { closeAllPopovers(); toggleRgbOverlay(true); openPrepressRail('colors'); });
-    el.btnMenuGuides.addEventListener('click', () => { closeAllPopovers(); toggleTrimBleedOverlay(); });
-    el.btnMenuMeasure.addEventListener('click', () => { closeAllPopovers(); setTool('measure', true); });
-    el.btnMenuEyedrop.addEventListener('click', () => { closeAllPopovers(); toggleEyedropperTool(false); });
-    el.btnMenuPageBoxes.addEventListener('click', () => { closeAllPopovers(); openPageBoxesModal(); });
-    el.btnMenuOpenPdf.addEventListener('click', () => { closeAllPopovers(); triggerOpenPdf(); });
-    el.btnMenuImgsToPdf.addEventListener('click', () => { closeAllPopovers(); if (state.imgQueue.length) openModal(el.modalImgPdf); else triggerImgsPdf(); });
-    el.btnMergePdf.addEventListener('click', () => { closeAllPopovers(); el.fileMergePdf.value = ''; el.fileMergePdf.click(); });
-    el.btnSplitPdf.addEventListener('click', () => {
-      closeAllPopovers(); if (!state.pdfDoc) return;
+    // Tools Menu Items (safely guarded for minimal Ariakit menus)
+    if (el.btnMenuPrepress) el.btnMenuPrepress.addEventListener('click', () => { closeAllPopovers(); openPrepressRail('summary'); });
+    if (el.btnMenuFindRgb) el.btnMenuFindRgb.addEventListener('click', () => { closeAllPopovers(); toggleRgbOverlay(true); openPrepressRail('colors'); });
+    if (el.btnMenuGuides) el.btnMenuGuides.addEventListener('click', () => { closeAllPopovers(); toggleTrimBleedOverlay(); });
+    if (el.btnMenuMeasure) el.btnMenuMeasure.addEventListener('click', () => { closeAllPopovers(); setTool('measure', true); });
+    if (el.btnMenuEyedrop) el.btnMenuEyedrop.addEventListener('click', () => { closeAllPopovers(); toggleEyedropperTool(false); });
+    if (el.btnMenuPageBoxes) el.btnMenuPageBoxes.addEventListener('click', () => { closeAllPopovers(); openPageBoxesModal(); });
+    if (el.btnMenuOpenPdf) el.btnMenuOpenPdf.addEventListener('click', () => { closeAllPopovers(); triggerOpenPdf(); });
+    if (el.btnMenuImgsToPdf) el.btnMenuImgsToPdf.addEventListener('click', () => { closeAllPopovers(); if (state.imgQueue.length) openModal(el.modalImgPdf); else triggerImgsPdf(); });
+    if (el.btnMergePdf) el.btnMergePdf.addEventListener('click', () => { closeAllPopovers(); el.fileMergePdf.value = ''; el.fileMergePdf.click(); });
+    if (el.btnSplitPdf) el.btnSplitPdf.addEventListener('click', () => {
+      closeAllPopovers(); closeModal(el.modalExportImgs); if (!state.pdfDoc) return;
       el.lblSplitMeta.textContent = `Έγγραφο ${state.pageCount} σελίδων — γράψε ποιες θες να εξάγεις`;
       el.inpSplitRange.value = state.pageCount > 1 ? `1-${state.pageCount}` : '1';
       openModal(el.modalSplit);
     });
-    el.btnWatermarkOpen.addEventListener('click', () => {
+    if (el.btnWatermarkOpen) el.btnWatermarkOpen.addEventListener('click', () => {
       closeAllPopovers(); if (!state.pdfDoc) return;
       if (state.watermark) { el.inpWmText.value = state.watermark.text; el.rngWmOpacity.value = String(state.watermark.opacity); el.lblWmOpacity.textContent = state.watermark.opacity + '%'; }
       openModal(el.modalWatermark);
     });
-    el.btnPageNumsOpen.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) openModal(el.modalPageNums); });
-    el.btnExportImgsOpen.addEventListener('click', () => {
+    if (el.btnPageNumsOpen) el.btnPageNumsOpen.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) openModal(el.modalPageNums); });
+    if (el.btnExportImgsOpen) el.btnExportImgsOpen.addEventListener('click', () => {
       closeAllPopovers();
       openExportModal();
     });

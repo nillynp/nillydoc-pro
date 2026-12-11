@@ -80,38 +80,19 @@
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div id="moreMenu" class="popover-menu" role="menu" aria-label="Εργαλεία" hidden>
-            <div class="menu-section-label">Προβολή &amp; Αναζήτηση</div>
-            <button class="menu-item" role="menuitem" id="btnSearchToggle"><span>Αναζήτηση κειμένου</span><em>Ctrl+F</em></button>
-            <div class="menu-inline-seg" id="viewModeGroup">
-              <button id="btnViewSingle" class="seg-btn active" title="Μονή σελίδα (1)">Μονή σελίδα</button>
-              <button id="btnViewSpread" class="seg-btn" title="Διπλή σελίδα / Spread (2)">Διπλή (Spread)</button>
-              <button id="btnSpreadCover" class="seg-btn active" title="Σελίδα 1 ως Εξώφυλλο" hidden>Εξώφ.</button>
-            </div>
-            <button class="menu-item" role="menuitem" id="btnThemeToggle"><span>Εναλλαγή Dark / Light θέματος</span><em>Theme</em></button>
+            <button class="menu-item" role="menuitem" id="btnSearchToggle"><span>Αναζήτηση</span><em>Ctrl+F</em></button>
+            <button class="menu-item" role="menuitem" id="btnViewSpread"><span>Διπλή σελίδα (Spread)</span><em id="lblSpreadState">Όχι</em></button>
+            <button class="menu-item" role="menuitem" id="btnSpreadCover" hidden><span>Εξώφυλλο (σελ. 1 μόνη)</span><em id="lblCoverState">Ναι</em></button>
+            <button class="menu-item" role="menuitem" id="btnThemeToggle"><span>Θέμα (Dark / Light)</span><em>Theme</em></button>
             <div class="menu-sep"></div>
-            <div class="menu-section-label">Προεκτύπωση &amp; Μέτρηση</div>
-            <button class="menu-item" role="menuitem" id="btnMenuPrepress"><span>Prepress &amp; Preflight</span><em>Shift+P</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuFindRgb"><span>Εντοπισμός RGB</span><em>RGB</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuGuides"><span>Οδηγοί Trim / Bleed / 3mm</span><em>G</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuMeasure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuEyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuPageBoxes"><span>Επεξεργασία Trim / Bleed Boxes</span><em>Boxes</em></button>
-            <div class="menu-sep"></div>
-            <div class="menu-section-label">Αρχείο &amp; Σελίδες</div>
-            <button class="menu-item" role="menuitem" id="btnMenuOpenPdf"><span>Άνοιγμα άλλου PDF…</span><em>Ctrl+O</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuImgsToPdf"><span>Εικόνες → PDF (με Resize)</span><em>Img→PDF</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuOpenPdf"><span>Άνοιγμα PDF…</span><em>Ctrl+O</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuImgsToPdf"><span>Εικόνες → PDF</span><em>Img</em></button>
+            <button class="menu-item" role="menuitem" id="btnMergePdf"><span>Ένωση με άλλο PDF</span><em>Merge</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuRotAll"><span>Περιστροφή όλων (+90°)</span><em>↻ All</em></button>
-            <button class="menu-item" role="menuitem" id="btnMergePdf"><span>+ Ένωση με άλλο PDF</span><em>Merge</em></button>
-            <button class="menu-item" role="menuitem" id="btnSplitPdf"><span>Εξαγωγή Σελίδων</span><em>Split</em></button>
-            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή (PNG / TIFF / SVG / Word…)</span><em>Export</em></button>
             <div class="menu-sep"></div>
-            <div class="menu-section-label">Έγγραφο</div>
-            <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
-            <button class="menu-item" role="menuitem" id="btnWatermarkOpen"><span>Υδατογράφημα (Proof)</span><em>Watermark</em></button>
-            <button class="menu-item" role="menuitem" id="btnPageNumsOpen"><span>Αρίθμηση Σελίδων</span><em>1 / N</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuPrint"><span>Εκτύπωση</span><em>Ctrl+P</em></button>
-            <button class="menu-item" role="menuitem" id="btnDocInfoOpen"><span>Ιδιότητες &amp; Μεταδεδομένα</span><em>Ctrl+D</em></button>
-            <button class="menu-item" role="menuitem" id="btnRevealPdf" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Folder</em></button>
+            <button class="menu-item" role="menuitem" id="btnDocInfoOpen"><span>Ιδιότητες PDF</span><em>Info</em></button>
+            <button class="menu-item" role="menuitem" id="btnRevealPdf" hidden><span>Άνοιγμα φακέλου</span><em>Folder</em></button>
           </div>
         </div>
 
@@ -176,6 +157,10 @@
             <div class="menu-sep"></div>
             <button class="menu-item" role="menuitem" data-subtool="measure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
             <button class="menu-item" role="menuitem" data-subtool="eyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
+            <div class="menu-sep"></div>
+            <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
+            <button class="menu-item" role="menuitem" id="btnWatermarkOpen"><span>Υδατογράφημα</span><em>Proof</em></button>
+            <button class="menu-item" role="menuitem" id="btnPageNumsOpen"><span>Αρίθμηση Σελίδων</span><em>1 / N</em></button>
           </div>
         </div>
 
@@ -362,52 +347,48 @@
         </div>
       </section>
 
-      <!-- RIGHT PREPRESS & PREFLIGHT STUDIO DRAWER -->
+      <!-- RIGHT PREPRESS & PREFLIGHT STUDIO DRAWER (Minimal Ariakit Style) -->
       <aside id="prepressRail" class="side-rail right prepress-rail" hidden aria-label="Prepress Preflight Inspector">
         <div class="rail-header">
-          <span>Prepress &amp; Preflight</span>
+          <span>Prepress</span>
           <div class="rail-actions">
-            <button id="btnPrepressNote" class="text-btn xs" title="Αποστολή πλήρους Prepress Report στο NillyNote Pro">↗ Note</button>
-            <button id="btnPrepressCopy" class="text-btn xs" title="Αντιγραφή Prepress Report">Αντιγρ.</button>
+            <button id="btnPrepressNote" class="text-btn xs" title="Αποστολή Report στο NillyNote Pro">Note</button>
+            <button id="btnPrepressCopy" class="text-btn xs" title="Αντιγραφή Report">Αντιγρ.</button>
             <button id="btnClosePrepress" class="icon-btn xs" title="Κλείσιμο">✕</button>
           </div>
         </div>
 
-        <!-- Verdict & Interactive Visual Overlays -->
+        <!-- Quiet Monochrome Verdict & Single Compact Overlay Strip -->
         <div class="pp-top">
           <div id="ppVerdict" class="pp-verdict loading">
             <span class="pp-verdict-title">Ανάλυση PDF…</span>
-            <span class="pp-verdict-sub">Έλεγχος CMYK, RGB, ICC &amp; Effective DPI</span>
+            <span class="pp-verdict-sub">CMYK, RGB, ICC &amp; Effective DPI</span>
           </div>
 
           <div class="pp-toggles">
-            <button id="btnOvRgb" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση όλων των RGB αντικειμένων πάνω στις σελίδες">
-              <span class="pp-dot rgb"></span>
-              <span>Επισήμ. RGB</span>
+            <button id="btnOvRgb" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση RGB αντικειμένων στις σελίδες">
+              <span>RGB</span>
               <strong id="cntOvRgb">0</strong>
             </button>
-            <button id="btnOvBoxes" class="pp-toggle-chip" aria-pressed="false" title="Εμφάνιση TrimBox (πράσινο), BleedBox (ματζέντα) & Safe Zone 3mm (πορτοκαλί)">
-              <span class="pp-dot trim"></span>
-              <span>Trim / Bleed</span>
-            </button>
-            <button id="btnOvDpi" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση εικόνων κάτω από 300 DPI">
-              <span class="pp-dot dpi"></span>
-              <span>Low DPI</span>
+            <button id="btnOvDpi" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση εικόνων < 300 DPI">
+              <span>DPI</span>
               <strong id="cntOvDpi">0</strong>
             </button>
-            <button id="btnOvEyedrop" class="pp-toggle-chip" aria-pressed="false" title="Πιπέτα CMYK / RGB / TAC% πάνω στη σελίδα (K)">
-              <span class="pp-dot ink"></span>
-              <span>Πιπέτα CMYK</span>
+            <button id="btnOvBoxes" class="pp-toggle-chip" aria-pressed="false" title="Οδηγοί TrimBox, BleedBox & Safe Zone 3mm">
+              <span>Trim</span>
+            </button>
+            <button id="btnOvEyedrop" class="pp-toggle-chip" aria-pressed="false" title="Πιπέτα CMYK / TAC% (K)">
+              <span>Πιπέτα</span>
             </button>
           </div>
         </div>
 
-        <!-- Ariakit Tablist -->
+        <!-- True Ariakit Underline Tablist -->
         <div class="pp-tabs" id="ppTabs" role="tablist" aria-label="Ενότητες Prepress">
           <button class="pp-tab active" role="tab" aria-selected="true" data-pptab="summary">Έλεγχος</button>
-          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="colors">RGB / Χρώμα</button>
+          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="colors">Χρώμα</button>
           <button class="pp-tab" role="tab" aria-selected="false" data-pptab="images">DPI</button>
-          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="boxes">Boxes &amp; Fonts</button>
+          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="boxes">Boxes</button>
         </div>
 
         <!-- Tab Panels -->
@@ -783,6 +764,7 @@
         </div>
       </div>
       <div class="modal-foot">
+        <button id="btnSplitPdf" class="text-btn" style="margin-right:auto;" title="Εξαγωγή συγκεκριμένων σελίδων σε νέο PDF">Εξαγωγή Σελίδων (PDF) →</button>
         <button class="secondary-btn" data-close="modalExportImgs">Ακύρωση</button>
         <button id="btnConfirmExportImgs" class="primary-btn">Εξαγωγή</button>
       </div>
@@ -806,7 +788,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v1.6.2 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v1.6.3 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
