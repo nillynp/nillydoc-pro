@@ -7,17 +7,17 @@
 
 ---
 
-## Γιατί NillyDoc Pro v1.6.1;
+## Γιατί NillyDoc Pro v1.6.2;
 
 | Λύση | Μέγεθος στον δίσκο | Background RAM | Prepress CMYK/RGB/DPI | Windows Default `.pdf` | 100% Τοπικό |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Adobe Acrobat Pro | ~2.500 MB | 200–500 MB | Ναι (Συνδρομή) | Ναι | Όχι (Cloud) |
 | PDFgear | 377.6 MB | ~35 MB | Όχι | Ναι | Ναι |
-| **NillyDoc Pro v1.6.1** | **~770 KB (1 EXE)** | **0 MB** | **Ναι (Offline Preflight)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
+| **NillyDoc Pro v1.6.2** | **~770 KB (1 EXE)** | **0 MB** | **Ναι (Offline Preflight)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
 
 ---
 
-## Δυνατότητες NillyDoc Pro v1.6.1
+## Δυνατότητες NillyDoc Pro v1.6.2
 
 - **Ήρεμη Προβολή + Επεξεργασία On-Demand (`E`) & Κατηγοριοποιημένα `Εργαλεία ▾`:**
   - Όταν ανοίγεις ένα PDF βλέπεις καθαρό το έγγραφο χωρίς χύμα μπάρες εργαλείων.
@@ -36,7 +36,7 @@
 
 ## Εγκατάσταση στα Windows 10/11 (1 Μόνο `.exe` — Zero Admin)
 
-1. Κατέβασε το **`NillyDoc-Pro-v1.6.1-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
+1. Κατέβασε το **`NillyDoc-Pro-v1.6.2-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
 2. Τρέξε το **`NillyDocPro.exe`**: εγγράφεται αυτόματα στα Windows για αρχεία `.pdf` (χωρίς Administrator) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.
 3. Για να ανοίγει κάθε `.pdf` με διπλό κλικ: Δεξί κλικ σε `.pdf` → **Άνοιγμα με** → **NillyDoc Pro** → **Πάντα**.
 4. **Απεγκατάσταση:** Τρέξε `NillyDocPro.exe --uninstall`.

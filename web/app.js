@@ -1263,6 +1263,7 @@
       }
 
       // Calm Clean Studio Topbar (Edit Ribbon stays HIDDEN until user clicks "Επεξεργασία"!)
+      document.body.classList.add('has-doc');
       el.emptyState.hidden = true;
       el.stageWrap.hidden = false;
       el.btnToggleThumbs.hidden = false;
@@ -1507,12 +1508,17 @@
       renderNotePinsForPage(view.pageIdx);
       return;
     }
+    const seq = (view.renderSeq = (view.renderSeq || 0) + 1);
     if (view.renderTask) {
-      try { view.renderTask.cancel(); } catch (_) {}
+      const prevTask = view.renderTask;
       view.renderTask = null;
+      try { prevTask.cancel(); } catch (_) {}
+      try { await prevTask.promise; } catch (_) {}
     }
+    if (seq !== view.renderSeq || !state.pdfDoc) return;
 
     const page = await state.pdfDoc.getPage(pageNum);
+    if (seq !== view.renderSeq || !state.pdfDoc) return;
     const vp1 = getEffectiveViewport(page, pageNum, 1);
     view.baseW = vp1.width;
     view.baseH = vp1.height;
@@ -1539,12 +1545,13 @@
     view.renderTask = task;
     try {
       await task.promise;
+      if (seq !== view.renderSeq) return;
       view.renderedZoom = targetZoom;
     } catch (e) {
       if (e && e.name !== 'RenderingCancelledException') console.error(e);
       return;
     }
-    view.renderTask = null;
+    if (view.renderTask === task) view.renderTask = null;
 
     drawAnnotationsForPage(view.pageIdx);
     renderNotePinsForPage(view.pageIdx);
@@ -1845,8 +1852,17 @@
 
   async function renderThumbCanvas(pageNum, canvas) {
     try {
-      if (!state.pdfDoc) return;
+      if (!state.pdfDoc || !canvas) return;
+      const seq = (canvas._thumbSeq = (canvas._thumbSeq || 0) + 1);
+      if (canvas._thumbTask) {
+        const old = canvas._thumbTask;
+        canvas._thumbTask = null;
+        try { old.cancel(); } catch (_) {}
+        try { await old.promise; } catch (_) {}
+      }
+      if (seq !== canvas._thumbSeq || !state.pdfDoc) return;
       const page = await state.pdfDoc.getPage(pageNum);
+      if (seq !== canvas._thumbSeq || !state.pdfDoc) return;
       const vp0 = getEffectiveViewport(page, pageNum, 1);
       const vp = getEffectiveViewport(page, pageNum, 150 / Math.max(vp0.width, 1));
       canvas.width = Math.round(vp.width);
@@ -1854,7 +1870,10 @@
       const ctx = canvas.getContext('2d', { alpha: false });
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const task = page.render({ canvasContext: ctx, viewport: vp });
+      canvas._thumbTask = task;
+      await task.promise;
+      if (canvas._thumbTask === task) canvas._thumbTask = null;
     } catch (_) {}
   }
 
@@ -4210,7 +4229,7 @@
     try { const su = localStorage.getItem(LS_UNIT); if (su && ['mm', 'cm', 'pt', 'in'].includes(su)) setUnit(su); } catch (_) {}
     syncColorControlsUI('#000000');
 
-    el.btnThemeToggle.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'));
+    el.btnThemeToggle.addEventListener('click', () => { closeAllPopovers(); applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); });
 
     el.btnToggleThumbs.addEventListener('click', () => {
       if (!state.pdfDoc) return;
@@ -4261,9 +4280,9 @@
       if (savedCov === '0' || savedCov === '1') state.spreadCover = savedCov === '1';
     } catch (_) {}
     updateViewModeUI();
-    el.btnViewSingle.addEventListener('click', () => setViewMode('single'));
-    el.btnViewSpread.addEventListener('click', () => setViewMode('spread'));
-    el.btnSpreadCover.addEventListener('click', () => setViewMode('spread', !state.spreadCover));
+    el.btnViewSingle.addEventListener('click', () => { closeAllPopovers(); setViewMode('single'); });
+    el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread'); });
+    el.btnSpreadCover.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread', !state.spreadCover); });
     const syncExportOptsUI = () => {
       const isDoc = ['txt', 'rtf', 'report'].includes(state.expFmt);
       if (el.expRasterOpts) el.expRasterOpts.hidden = isDoc;
@@ -4545,7 +4564,7 @@
 
     // Search bar
     const openSearchBar = () => { if (!state.pdfDoc) return; el.searchBar.hidden = false; el.inpSearch.focus(); el.inpSearch.select(); if (el.inpSearch.value.trim()) runSearch(el.inpSearch.value); };
-    el.btnSearchToggle.addEventListener('click', () => { if (el.searchBar.hidden) openSearchBar(); else el.btnSearchClose.click(); });
+    el.btnSearchToggle.addEventListener('click', () => { closeAllPopovers(); if (el.searchBar.hidden) openSearchBar(); else el.btnSearchClose.click(); });
     el.btnSearchClose.addEventListener('click', () => { el.searchBar.hidden = true; state.searchMatches = []; state.searchIdx = -1; el.lblSearchCount.textContent = ''; redrawVisibleAnnotations(); });
     let searchDebounce = null;
     el.inpSearch.addEventListener('input', () => { clearTimeout(searchDebounce); searchDebounce = setTimeout(() => runSearch(el.inpSearch.value), 160); });

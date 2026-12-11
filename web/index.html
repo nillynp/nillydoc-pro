@@ -34,29 +34,20 @@
       </div>
 
       <div class="topbar-center" id="navControls" hidden>
-        <div class="pill-group">
+        <div class="nav-capsule">
           <button id="btnPrevPage" class="icon-btn sm" title="Προηγούμενη σελίδα (PageUp)">‹</button>
           <span class="page-counter"><input id="inpPageNum" type="number" min="1" value="1" aria-label="Αριθμός σελίδας" /> / <span id="lblPageTotal">1</span></span>
           <button id="btnNextPage" class="icon-btn sm" title="Επόμενη σελίδα (PageDown)">›</button>
-        </div>
-        <div class="pill-group">
+          <span class="capsule-sep" aria-hidden="true"></span>
           <button id="btnZoomOut" class="icon-btn sm" title="Σμίκρυνση">−</button>
           <span id="lblZoom" class="zoom-label">100%</span>
           <button id="btnZoomIn" class="icon-btn sm" title="Μεγέθυνση">+</button>
           <button id="btnZoomFit" class="text-btn sm" title="Προσαρμογή σε οθόνη (Ctrl+0)">Fit</button>
-        </div>
-        <div class="pill-group" id="viewModeGroup">
-          <button id="btnViewSingle" class="icon-btn sm active" title="Μονή σελίδα (1)" aria-label="Μονή σελίδα">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg>
+          <span class="capsule-sep" aria-hidden="true"></span>
+          <button id="btnRotRight" class="icon-btn sm" title="Περιστροφή σελίδας +90° (Shift+Κλικ: −90°)" aria-label="Περιστροφή σελίδας">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
           </button>
-          <button id="btnViewSpread" class="icon-btn sm" title="Διπλή σελίδα δίπλα-δίπλα / Spread (2)" aria-label="Διπλή σελίδα">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>
-          </button>
-          <button id="btnSpreadCover" class="text-btn sm active" title="Σελίδα 1 μόνη ως Εξώφυλλο (1 | 2-3 | 4-5)" hidden>Εξώφ.</button>
         </div>
-        <button id="btnRotRight" class="icon-btn" title="Περιστροφή σελίδας +90° (Shift+Κλικ: −90°)" aria-label="Περιστροφή σελίδας">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-        </button>
       </div>
 
       <div class="topbar-right">
@@ -81,11 +72,7 @@
           <span id="badgePrepress" class="inline-pill-badge" hidden></span>
         </button>
 
-        <button id="btnSearchToggle" class="icon-btn" title="Αναζήτηση κειμένου (Ctrl+F)" aria-label="Αναζήτηση" hidden>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
-        </button>
-
-        <!-- Categorized Ariakit Tools Popover Menu -->
+        <!-- Categorized Minimal Tools Popover Menu -->
         <div class="menu-anchor" id="moreMenuWrap" hidden>
           <button id="btnMoreMenu" class="studio-pill-btn" title="Εργαλεία PDF & Προεκτύπωσης" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -93,9 +80,18 @@
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div id="moreMenu" class="popover-menu" role="menu" aria-label="Εργαλεία" hidden>
+            <div class="menu-section-label">Προβολή &amp; Αναζήτηση</div>
+            <button class="menu-item" role="menuitem" id="btnSearchToggle"><span>Αναζήτηση κειμένου</span><em>Ctrl+F</em></button>
+            <div class="menu-inline-seg" id="viewModeGroup">
+              <button id="btnViewSingle" class="seg-btn active" title="Μονή σελίδα (1)">Μονή σελίδα</button>
+              <button id="btnViewSpread" class="seg-btn" title="Διπλή σελίδα / Spread (2)">Διπλή (Spread)</button>
+              <button id="btnSpreadCover" class="seg-btn active" title="Σελίδα 1 ως Εξώφυλλο" hidden>Εξώφ.</button>
+            </div>
+            <button class="menu-item" role="menuitem" id="btnThemeToggle"><span>Εναλλαγή Dark / Light θέματος</span><em>Theme</em></button>
+            <div class="menu-sep"></div>
             <div class="menu-section-label">Προεκτύπωση &amp; Μέτρηση</div>
-            <button class="menu-item" role="menuitem" id="btnMenuPrepress"><span>Prepress &amp; Preflight (CMYK / RGB / DPI)</span><em>Shift+P</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuFindRgb"><span>Εντοπισμός &amp; Επισήμανση RGB</span><em>RGB</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuPrepress"><span>Prepress &amp; Preflight</span><em>Shift+P</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuFindRgb"><span>Εντοπισμός RGB</span><em>RGB</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuGuides"><span>Οδηγοί Trim / Bleed / 3mm</span><em>G</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuMeasure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuEyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
@@ -104,10 +100,10 @@
             <div class="menu-section-label">Αρχείο &amp; Σελίδες</div>
             <button class="menu-item" role="menuitem" id="btnMenuOpenPdf"><span>Άνοιγμα άλλου PDF…</span><em>Ctrl+O</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuImgsToPdf"><span>Εικόνες → PDF (με Resize)</span><em>Img→PDF</em></button>
-            <button class="menu-item" role="menuitem" id="btnMenuRotAll"><span>Περιστροφή όλων των σελίδων +90°</span><em>↻ All</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuRotAll"><span>Περιστροφή όλων (+90°)</span><em>↻ All</em></button>
             <button class="menu-item" role="menuitem" id="btnMergePdf"><span>+ Ένωση με άλλο PDF</span><em>Merge</em></button>
             <button class="menu-item" role="menuitem" id="btnSplitPdf"><span>Εξαγωγή Σελίδων</span><em>Split</em></button>
-            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή σε… (PNG / JPG / WebP / TIFF / SVG / Word / TXT)</span><em>Export</em></button>
+            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή (PNG / TIFF / SVG / Word…)</span><em>Export</em></button>
             <div class="menu-sep"></div>
             <div class="menu-section-label">Έγγραφο</div>
             <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
@@ -124,9 +120,6 @@
           <span class="hide-xs">Export</span>
         </button>
         <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Συμπίεση PDF (Ctrl+S)" hidden>Αποθήκευση</button>
-        <button id="btnThemeToggle" class="icon-btn" title="Εναλλαγή Dark / Light" aria-label="Θέμα">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
-        </button>
       </div>
     </header>
 
@@ -813,7 +806,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v1.6.1 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v1.6.2 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
