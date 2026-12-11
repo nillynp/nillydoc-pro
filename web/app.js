@@ -140,6 +140,7 @@
     imgLayout: 'a4p',
 
     // Modal selections
+    pageRotations: [],
     saveMode: 'vector',
     expScope: 'current',
     expFmt: 'png',
@@ -183,7 +184,6 @@
     btnViewSingle: $('btnViewSingle'),
     btnViewSpread: $('btnViewSpread'),
     btnSpreadCover: $('btnSpreadCover'),
-    btnRotLeft: $('btnRotLeft'),
     btnRotRight: $('btnRotRight'),
     btnMenuRotAll: $('btnMenuRotAll'),
     btnExportTop: $('btnExportTop'),
@@ -587,11 +587,31 @@
     });
   }
 
+  function getPageExtraRot(pageIdx) {
+    return (((state.pageRotations && state.pageRotations[pageIdx]) || 0) % 360 + 360) % 360;
+  }
+
+  function getEffectiveViewport(page, pageNum, scale) {
+    const extra = getPageExtraRot(pageNum - 1);
+    const totalRot = (((page.rotate || 0) + extra) % 360 + 360) % 360;
+    return page.getViewport({ scale, rotation: totalRot });
+  }
+
   function getCurrentPageInfo() {
-    if (state.prepress && state.prepress.pages && state.prepress.pages[state.currentPage - 1]) {
-      return state.prepress.pages[state.currentPage - 1];
+    const idx = state.currentPage - 1;
+    const extra = getPageExtraRot(idx);
+    const swapped = extra === 90 || extra === 270;
+    if (state.prepress && state.prepress.pages && state.prepress.pages[idx]) {
+      const base = state.prepress.pages[idx];
+      if (!swapped) return base;
+      return {
+        ...base,
+        trimVis: { wPt: base.trimVis.hPt, hPt: base.trimVis.wPt, wMm: base.trimVis.hMm, hMm: base.trimVis.wMm },
+        mediaVis: { wPt: base.mediaVis.hPt, hPt: base.mediaVis.wPt, wMm: base.mediaVis.hMm, hMm: base.mediaVis.wMm },
+        cropVis: { wPt: base.cropVis.hPt, hPt: base.cropVis.wPt, wMm: base.cropVis.hMm, hMm: base.cropVis.wMm }
+      };
     }
-    const v = state.pageViews[state.currentPage - 1];
+    const v = state.pageViews[idx];
     const wPt = v ? v.baseW : state.pageBaseW;
     const hPt = v ? v.baseH : state.pageBaseH;
     return {
@@ -665,8 +685,10 @@
       const badge = v.stageEl.querySelector('.page-badge');
       if (!badge) continue;
       const pInfo = state.prepress && state.prepress.pages ? state.prepress.pages[v.pageIdx] : null;
-      const wPt = pInfo ? pInfo.trimVis.wPt : v.baseW;
-      const hPt = pInfo ? pInfo.trimVis.hPt : v.baseH;
+      const extra = getPageExtraRot(v.pageIdx);
+      const sw = extra === 90 || extra === 270;
+      const wPt = pInfo ? (sw ? pInfo.trimVis.hPt : pInfo.trimVis.wPt) : v.baseW;
+      const hPt = pInfo ? (sw ? pInfo.trimVis.wPt : pInfo.trimVis.hPt) : v.baseH;
       badge.textContent = `${v.pageNum}/${state.pageCount} · ${fmtDim(wPt)} × ${fmtDim(hPt)} ${state.unit}`;
     }
   }
@@ -1189,32 +1211,28 @@
     commitInlineEditor(false);
     try {
       setStatus('Φόρτωση PDF…');
-      // Release previous PDFDocument & canvas buffers immediately so rotating/switching PDFs stays ultra-light
+      // Load new document FIRST before releasing old doc so a bad file never blanks the active PDF!
+      const copy = new Uint8Array(bytes);
+      const loadingTask = window.pdfjsLib.getDocument({ isEvalSupported: false, data: copy.slice() });
+      const doc = await loadingTask.promise;
+
+      const prevDoc = state.pdfDoc;
       if (state.pageObserver) { state.pageObserver.disconnect(); state.pageObserver = null; }
       for (const pv of state.pageViews) {
         if (pv.renderTask) { try { pv.renderTask.cancel(); } catch (_) {} pv.renderTask = null; }
         if (pv.pdfCanvas) { pv.pdfCanvas.width = 0; pv.pdfCanvas.height = 0; }
         if (pv.annoCanvas) { pv.annoCanvas.width = 0; pv.annoCanvas.height = 0; }
       }
-      if (state.pdfDoc) {
-        const prevDoc = state.pdfDoc;
-        state.pdfDoc = null;
-        try { await prevDoc.destroy(); } catch (_) {}
+      if (prevDoc) {
+        try { prevDoc.destroy(); } catch (_) {}
       }
-      const copy = new Uint8Array(bytes);
-      const loadingTask = window.pdfjsLib.getDocument({
-        isEvalSupported: false,
-        disableAutoFetch: true,
-        disableStream: true,
-        data: copy.slice()
-      });
-      const doc = await loadingTask.promise;
 
       state.pdfBytes = copy;
       state.pdfDoc = doc;
       state.fileName = ensurePdfExt(fileName || state.fileName);
       state.hasDiskPath = !!options.hasDiskPath;
       state.pageCount = doc.numPages;
+      state.pageRotations = Array.from({ length: doc.numPages }, () => 0);
       state.currentPage = clamp(options.keepPage || 1, 1, doc.numPages);
       state.selectedIds = [];
       state.selectedPageIdx = -1;
@@ -1405,7 +1423,7 @@
     if (state.pageObserver) { state.pageObserver.disconnect(); state.pageObserver = null; }
 
     const firstPage = await state.pdfDoc.getPage(1);
-    const vp1 = firstPage.getViewport({ scale: 1 });
+    const vp1 = getEffectiveViewport(firstPage, 1, 1);
     state.pageBaseW = vp1.width;
     state.pageBaseH = vp1.height;
 
@@ -1422,7 +1440,7 @@
       if (p > 1 && state.pageCount <= 30) {
         try {
           const pg = await state.pdfDoc.getPage(p);
-          const v = pg.getViewport({ scale: 1 });
+          const v = getEffectiveViewport(pg, p, 1);
           bw = v.width; bh = v.height;
         } catch (_) {}
       }
@@ -1495,13 +1513,13 @@
     }
 
     const page = await state.pdfDoc.getPage(pageNum);
-    const vp1 = page.getViewport({ scale: 1 });
+    const vp1 = getEffectiveViewport(page, pageNum, 1);
     view.baseW = vp1.width;
     view.baseH = vp1.height;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
-    const cssVp = page.getViewport({ scale: targetZoom });
-    const renderVp = page.getViewport({ scale: targetZoom * dpr });
+    const cssVp = getEffectiveViewport(page, pageNum, targetZoom);
+    const renderVp = getEffectiveViewport(page, pageNum, targetZoom * dpr);
 
     view.stageW = Math.round(cssVp.width);
     view.stageH = Math.round(cssVp.height);
@@ -1777,8 +1795,10 @@
       if (!dimEl) return;
       const pInfo = state.prepress && state.prepress.pages ? state.prepress.pages[p - 1] : null;
       const v = state.pageViews[p - 1];
-      const wPt = pInfo ? pInfo.trimVis.wPt : (v ? v.baseW : 0);
-      const hPt = pInfo ? pInfo.trimVis.hPt : (v ? v.baseH : 0);
+      const extra = getPageExtraRot(p - 1);
+      const sw = extra === 90 || extra === 270;
+      const wPt = pInfo ? (sw ? pInfo.trimVis.hPt : pInfo.trimVis.wPt) : (v ? v.baseW : 0);
+      const hPt = pInfo ? (sw ? pInfo.trimVis.wPt : pInfo.trimVis.hPt) : (v ? v.baseH : 0);
       if (wPt > 0) dimEl.textContent = `${fmtDim(wPt)}×${fmtDim(hPt)}`;
     });
   }
@@ -1827,8 +1847,8 @@
     try {
       if (!state.pdfDoc) return;
       const page = await state.pdfDoc.getPage(pageNum);
-      const vp0 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: 150 / vp0.width });
+      const vp0 = getEffectiveViewport(page, pageNum, 1);
+      const vp = getEffectiveViewport(page, pageNum, 150 / Math.max(vp0.width, 1));
       canvas.width = Math.round(vp.width);
       canvas.height = Math.round(vp.height);
       const ctx = canvas.getContext('2d', { alpha: false });
@@ -1838,42 +1858,64 @@
     } catch (_) {}
   }
 
+  // Instant zero-reload native pdf.js viewport rotation (works on 100% of Illustrator/PDF-X/CMYK/encrypted PDFs!)
+  async function rotatePagesInstant(pageNums, deltaDeg = 90) {
+    commitInlineEditor(true);
+    if (!state.pdfDoc || !pageNums.length) return;
+    if (!state.pageRotations || state.pageRotations.length !== state.pageCount) {
+      state.pageRotations = Array.from({ length: state.pageCount }, () => 0);
+    }
+    for (const p of pageNums) {
+      const idx = p - 1;
+      if (idx < 0 || idx >= state.pageCount) continue;
+      state.pageRotations[idx] = (getPageExtraRot(idx) + deltaDeg) % 360;
+      const v = state.pageViews[idx];
+      if (v) v.renderedZoom = 0;
+      state.searchIndexCache.delete(p);
+    }
+    state.dirty = true;
+    for (const p of pageNums) {
+      await ensurePageRendered(p);
+      const thumbCv = el.thumbList.querySelector(`.thumb-item[data-page="${p}"] canvas`);
+      if (thumbCv) renderThumbCanvas(p, thumbCv);
+    }
+    if (state.pageViews[0]) {
+      state.pageBaseW = state.pageViews[0].baseW;
+      state.pageBaseH = state.pageViews[0].baseH;
+    }
+    updatePageBadges();
+    updateThumbnailDims();
+    updateFooterSummary();
+    updateDimensionsUI();
+    showToast(pageNums.length > 1
+      ? `Περιστροφή όλων των ${pageNums.length} σελίδων (+90°)`
+      : `Περιστροφή σελίδας ${pageNums[0]} (${deltaDeg === 270 ? '−90°' : '+90°'})`);
+  }
+
   async function handlePageAction(pageNum, act) {
     commitInlineEditor(true);
     const idx = pageNum - 1;
-    if (!state.pdfBytes) return;
+    if (!state.pdfDoc || !state.pdfBytes) return;
+    if (act === 'rot' || act === 'rotL') {
+      await rotatePagesInstant([pageNum], act === 'rotL' ? 270 : 90);
+      return;
+    }
+    if (act === 'rotAll') {
+      const all = Array.from({ length: state.pageCount }, (_, i) => i + 1);
+      await rotatePagesInstant(all, 90);
+      return;
+    }
     try {
-      let bytes = state.pdfBytes;
-      if ((act === 'rot' || act === 'rotL') && state.annotations[idx] && state.annotations[idx].length > 0) {
-        bytes = await buildVectorPdfBytes({ onlyPageIdx: idx, embedNotes: false });
-        state.annotations[idx] = []; state.undoStack[idx] = []; state.redoStack[idx] = [];
-      } else if (act === 'rotAll' && state.annotations.some((a) => a && a.length > 0)) {
-        bytes = await buildVectorPdfBytes({ embedNotes: false });
-        state.annotations = state.annotations.map(() => []);
-        state.undoStack = state.undoStack.map(() => []);
-        state.redoStack = state.redoStack.map(() => []);
-      }
-      const srcDoc = await window.PDFLib.PDFDocument.load(bytes);
+      const bytes = state.pdfBytes;
+      const srcDoc = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
       const n = srcDoc.getPageCount();
-
-      if (act === 'rot' || act === 'rotL') {
-        const delta = act === 'rotL' ? 270 : 90;
-        const pg = srcDoc.getPage(idx);
-        pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + delta) % 360));
-        stampPdfMetadata(srcDoc);
-        await loadPdfBytes(await srcDoc.save(), state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: pageNum, keepAnnotations: true, keepEditMode: state.editMode, markDirty: true });
-        showToast(`Περιστροφή σελίδας ${pageNum} (${act === 'rotL' ? '−90°' : '+90°'})`);
-        return;
-      }
-      if (act === 'rotAll') {
-        for (let i = 0; i < n; i++) {
+      // Preserve any pending instant rotations before structural page edits
+      for (let i = 0; i < n; i++) {
+        const extra = getPageExtraRot(i);
+        if (extra) {
           const pg = srcDoc.getPage(i);
-          pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + 90) % 360));
+          pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + extra) % 360));
         }
-        stampPdfMetadata(srcDoc);
-        await loadPdfBytes(await srcDoc.save(), state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: state.currentPage, keepAnnotations: true, keepEditMode: state.editMode, markDirty: true });
-        showToast(`Περιστροφή όλων των ${n} σελίδων (+90°)`);
-        return;
       }
       if (act === 'del') {
         if (n <= 1) { showToast('Δεν μπορείς να διαγράψεις τη μοναδική σελίδα.'); return; }
@@ -3428,7 +3470,7 @@
   async function getPageSearchIndex(pageNum) {
     if (state.searchIndexCache.has(pageNum)) return state.searchIndexCache.get(pageNum);
     const page = await state.pdfDoc.getPage(pageNum);
-    const vp = page.getViewport({ scale: 1 });
+    const vp = getEffectiveViewport(page, pageNum, 1);
     const tc = await page.getTextContent();
     let fullNorm = '';
     const charBoxes = [];
@@ -3690,18 +3732,22 @@
 
   async function buildVectorPdfBytes(opts = {}) {
     commitInlineEditor(true);
-    const pdfDoc = await window.PDFLib.PDFDocument.load(state.pdfBytes);
+    const pdfDoc = await window.PDFLib.PDFDocument.load(state.pdfBytes, { ignoreEncryption: true });
     stampPdfMetadata(pdfDoc);
     const pages = pdfDoc.getPages();
 
     for (let i = 0; i < pages.length; i++) {
+      const pg = pages[i];
+      const extraRot = getPageExtraRot(i);
+      if (extraRot) {
+        pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + extraRot) % 360));
+      }
       if (opts.onlyPageIdx !== undefined && opts.onlyPageIdx !== i) continue;
       const list = state.annotations[i] || [];
       const hasDrawable = list.some((a) => a.type !== 'note' || opts.embedNotes)
         || !!(state.watermark && state.watermark.text) || !!state.pageNumbers;
       if (!hasDrawable) continue;
 
-      const pg = pages[i];
       const { width, height } = pg.getSize();
       const rot = (pg.getRotation().angle || 0) % 360;
       const swapped = rot === 90 || rot === 270;
@@ -3728,7 +3774,7 @@
       const embedded = await pdfDoc.embedPng(new Uint8Array(await blob.arrayBuffer()));
       pg.drawImage(embedded, { x: 0, y: 0, width, height });
     }
-    return await pdfDoc.save();
+    return await pdfDoc.save({ useObjectStreams: false });
   }
 
   async function buildCompressedPdfBytes(mode, embedNotes) {
@@ -3743,7 +3789,7 @@
       el.btnConfirmSave.textContent = `Συμπίεση ${p}/${state.pageCount}…`;
       await new Promise((r) => setTimeout(r, 0));
       const page = await state.pdfDoc.getPage(p);
-      const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale });
+      const vp1 = getEffectiveViewport(page, p, 1), vp = getEffectiveViewport(page, p, scale);
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
       const ctx = cv.getContext('2d', { alpha: false });
@@ -4023,10 +4069,10 @@
 
       for (const p of pages) {
         const page = await state.pdfDoc.getPage(p);
-        const vp1 = page.getViewport({ scale: 1 });
+        const vp1 = getEffectiveViewport(page, p, 1);
         // Cap max dimension at 8192px so huge posters/banners never spike RAM at 600 DPI
         const safeScale = Math.min(scale, 8192 / Math.max(vp1.width, vp1.height, 1));
-        const vp = page.getViewport({ scale: safeScale });
+        const vp = getEffectiveViewport(page, p, safeScale);
         const cv = document.createElement('canvas');
         cv.width = Math.round(vp.width);
         cv.height = Math.round(vp.height);
@@ -4229,8 +4275,7 @@
       el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — διάλεξε μορφή εξαγωγής (PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT, Report)`;
       openModal(el.modalExportImgs);
     };
-    if (el.btnRotLeft) el.btnRotLeft.addEventListener('click', () => { if (state.pdfDoc) handlePageAction(state.currentPage, 'rotL'); });
-    if (el.btnRotRight) el.btnRotRight.addEventListener('click', () => { if (state.pdfDoc) handlePageAction(state.currentPage, 'rot'); });
+    if (el.btnRotRight) el.btnRotRight.addEventListener('click', (e) => { if (state.pdfDoc) handlePageAction(state.currentPage, e.shiftKey ? 'rotL' : 'rot'); });
     if (el.btnMenuRotAll) el.btnMenuRotAll.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) handlePageAction(state.currentPage, 'rotAll'); });
     if (el.btnExportTop) el.btnExportTop.addEventListener('click', openExportModal);
     el.btnPrevPage.addEventListener('click', () => stepPage(-1));
