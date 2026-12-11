@@ -1,5 +1,5 @@
 // ============================================================================
-// NillyDoc Pro — Native Windows Loopback Host (0 MB Background RAM)
+// NillyDoc Pro — Native Windows Loopback Host (Single-EXE · 0 MB Background RAM)
 // created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
 // Strictly C# 5 compatible (.NET Framework 4.x csc.exe — zero dependencies)
 // ============================================================================
@@ -7,7 +7,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -16,14 +18,15 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyDoc Pro")]
-[assembly: AssemblyDescription("Ultra-lightweight Acrobat-style PDF Studio — created by Nilly graphics (Sotiris Christos)")]
+[assembly: AssemblyDescription("Ultra-lightweight Prepress & Pro PDF Studio — created by Nilly graphics (Sotiris Christos)")]
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("1.5.6.0")]
-[assembly: AssemblyFileVersion("1.5.6.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace NillyDocPro
 {
@@ -43,6 +46,7 @@ namespace NillyDocPro
         private static long _startTicks = DateTime.UtcNow.Ticks;
 
         private static TcpListener _listener;
+        private static int _listenPort = 0;
 
         [STAThread]
         static int Main(string[] args)
@@ -57,6 +61,11 @@ namespace NillyDocPro
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
+                if (string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase))
+                {
+                    RunStandaloneUninstall();
+                    return 0;
+                }
                 if (string.Equals(a, "--test-server", StringComparison.OrdinalIgnoreCase))
                 {
                     testServerMode = true;
@@ -79,7 +88,9 @@ namespace NillyDocPro
                 if (Directory.Exists(parentWeb)) _webRoot = parentWeb;
             }
 
-            if (!File.Exists(Path.Combine(_webRoot, "index.html")))
+            bool hasDiskWeb = Directory.Exists(_webRoot) && File.Exists(Path.Combine(_webRoot, "index.html"));
+            bool hasEmbeddedWeb = HasEmbeddedResource("web/index.html") || HasEmbeddedResource("web/index.html.gz");
+            if (!hasDiskWeb && !hasEmbeddedWeb)
             {
                 if (!testServerMode)
                 {
@@ -90,6 +101,13 @@ namespace NillyDocPro
                         MessageBoxIcon.Error);
                 }
                 return 2;
+            }
+
+            if (!testServerMode)
+            {
+                Thread setupThread = new Thread(EnsureStandaloneSetup);
+                setupThread.IsBackground = true;
+                setupThread.Start();
             }
 
             if (!string.IsNullOrEmpty(inputPdf))
@@ -104,6 +122,7 @@ namespace NillyDocPro
 
             _token = GenerateToken();
             int port = StartLoopbackListener();
+            _listenPort = port;
             if (port <= 0)
             {
                 if (!testServerMode)
@@ -121,7 +140,7 @@ namespace NillyDocPro
 
             if (!string.IsNullOrEmpty(infoFile))
             {
-                try { File.WriteAllText(infoFile, appUrl, Encoding.UTF8); } catch { }
+                try { File.WriteAllText(infoFile, appUrl, new UTF8Encoding(false)); } catch { }
             }
 
             Thread acceptThread = new Thread(AcceptLoop);
@@ -185,8 +204,6 @@ namespace NillyDocPro
             return sb.ToString();
         }
 
-        // Prefer fixed port 17921 so localStorage (saved signatures + theme) persists across sessions!
-        // Falls back cleanly to 17922..17940 or OS ephemeral port if multiple PDF windows are open.
         private static int StartLoopbackListener()
         {
             for (int p = 17921; p <= 17940; p++)
@@ -207,10 +224,7 @@ namespace NillyDocPro
                 _listener = l;
                 return ((IPEndPoint)l.LocalEndpoint).Port;
             }
-            catch
-            {
-                return -1;
-            }
+            catch { return -1; }
         }
 
         private static void LaunchAppWindow(string url)
@@ -222,7 +236,7 @@ namespace NillyDocPro
                 {
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = browser;
-                    psi.Arguments = "--app=\"" + url + "\" --window-size=1280,860";
+                    psi.Arguments = "--app=\"" + url + "\" --window-size=1320,880";
                     psi.UseShellExecute = false;
                     Process.Start(psi);
                     StartTaskbarIconSync();
@@ -230,13 +244,7 @@ namespace NillyDocPro
                 }
                 catch { }
             }
-
-            // Fallback: default Windows browser
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            }
-            catch { }
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         }
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -248,6 +256,7 @@ namespace NillyDocPro
         [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr CreateIconFromResourceEx(byte[] presbits, uint dwResSize, bool fIcon, uint dwVer, int cxDesired, int cyDesired, uint Flags);
         [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr minSize, IntPtr maxSize);
+        [DllImport("shell32.dll")] private static extern void SHChangeNotify(int wEventId, int uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
         private static void TrimMemory()
         {
@@ -291,15 +300,17 @@ namespace NillyDocPro
             {
                 try
                 {
+                    byte[] icoBytes = null;
                     string icoPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "NillyDocPro.ico");
-                    if (!File.Exists(icoPath)) icoPath = Path.Combine(_webRoot, "favicon.ico");
-                    if (!File.Exists(icoPath)) return;
-                    byte[] icoBytes = File.ReadAllBytes(icoPath);
+                    if (!File.Exists(icoPath) && !string.IsNullOrEmpty(_webRoot)) icoPath = Path.Combine(_webRoot, "favicon.ico");
+                    if (File.Exists(icoPath)) icoBytes = File.ReadAllBytes(icoPath);
+                    else icoBytes = ReadEmbeddedResource("NillyDocPro.ico");
+                    if (icoBytes == null || icoBytes.Length < 22) return;
+
                     IntPtr hBig = CreateHIconFromIcoBytes(icoBytes, 48);
                     IntPtr hSmall = CreateHIconFromIcoBytes(icoBytes, 16);
                     if (hBig == IntPtr.Zero && hSmall == IntPtr.Zero) return;
 
-                    // Re-apply periodically during startup so Edge's favicon load never overrides the crisp unified amber icon
                     for (int attempt = 0; attempt < 25 && _running; attempt++)
                     {
                         Thread.Sleep(attempt < 8 ? 250 : 600);
@@ -308,8 +319,7 @@ namespace NillyDocPro
                             if (!IsWindowVisible(hWnd)) return true;
                             StringBuilder sb = new StringBuilder(256);
                             if (GetWindowText(hWnd, sb, sb.Capacity) <= 0) return true;
-                            string title = sb.ToString();
-                            if (title.IndexOf("NillyDoc Pro", StringComparison.OrdinalIgnoreCase) >= 0)
+                            if (sb.ToString().IndexOf("NillyDoc Pro", StringComparison.OrdinalIgnoreCase) >= 0)
                             {
                                 IntPtr res;
                                 if (hBig != IntPtr.Zero) SendMessageTimeout(hWnd, 0x0080, (IntPtr)1, hBig, 0x0002, 200, out res);
@@ -318,6 +328,7 @@ namespace NillyDocPro
                             return true;
                         }, IntPtr.Zero);
                     }
+                    TrimMemory();
                 }
                 catch { }
             });
@@ -330,7 +341,6 @@ namespace NillyDocPro
             string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
             string[] candidates = new string[]
             {
                 Path.Combine(pf86, "Microsoft\\Edge\\Application\\msedge.exe"),
@@ -342,14 +352,8 @@ namespace NillyDocPro
                 Path.Combine(pf86, "Google\\Chrome\\Application\\chrome.exe"),
                 Path.Combine(local,"Google\\Chrome\\Application\\chrome.exe")
             };
-
             for (int i = 0; i < candidates.Length; i++)
-            {
-                if (!string.IsNullOrEmpty(candidates[i]) && File.Exists(candidates[i]))
-                {
-                    return candidates[i];
-                }
-            }
+                if (!string.IsNullOrEmpty(candidates[i]) && File.Exists(candidates[i])) return candidates[i];
             return null;
         }
 
@@ -362,11 +366,44 @@ namespace NillyDocPro
                     TcpClient client = _listener.AcceptTcpClient();
                     ThreadPool.QueueUserWorkItem(HandleClient, client);
                 }
-                catch
-                {
-                    if (!_running) break;
-                }
+                catch { if (!_running) break; }
             }
+        }
+
+        private class HttpRequest
+        {
+            public string Method;
+            public string Path;
+            public Dictionary<string, string> Query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public byte[] Body;
+        }
+
+        private static bool IsAllowedLoopbackHost(HttpRequest req)
+        {
+            string host;
+            if (!req.Headers.TryGetValue("Host", out host) || string.IsNullOrEmpty(host)) return false;
+            string h = host.Trim().ToLowerInvariant();
+            string p = _listenPort.ToString(CultureInfo.InvariantCulture);
+            return h == ("127.0.0.1:" + p) || h == ("localhost:" + p) || h == "127.0.0.1" || h == "localhost";
+        }
+
+        private static bool IsAllowedApiOrigin(HttpRequest req)
+        {
+            string origin;
+            if (req.Headers.TryGetValue("Origin", out origin) && !string.IsNullOrEmpty(origin))
+            {
+                string o = origin.Trim().ToLowerInvariant();
+                string p = _listenPort.ToString(CultureInfo.InvariantCulture);
+                if (o != ("http://127.0.0.1:" + p) && o != ("http://localhost:" + p)) return false;
+            }
+            string fetchSite;
+            if (req.Headers.TryGetValue("Sec-Fetch-Site", out fetchSite) && !string.IsNullOrEmpty(fetchSite))
+            {
+                string fs = fetchSite.Trim().ToLowerInvariant();
+                if (fs != "same-origin" && fs != "none") return false;
+            }
+            return true;
         }
 
         private static void HandleClient(object obj)
@@ -382,27 +419,19 @@ namespace NillyDocPro
                 {
                     HttpRequest req = ReadHttpRequest(stream);
                     if (req == null) return;
+                    if (!IsAllowedLoopbackHost(req))
+                    {
+                        SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("Forbidden host"), null);
+                        return;
+                    }
 
                     if (req.Path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
-                    {
                         HandleApi(client, stream, req);
-                    }
                     else
-                    {
                         HandleStaticFile(stream, req);
-                    }
                 }
             }
             catch { }
-        }
-
-        private class HttpRequest
-        {
-            public string Method;
-            public string Path;
-            public Dictionary<string, string> Query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            public Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            public byte[] Body;
         }
 
         private static HttpRequest ReadHttpRequest(NetworkStream stream)
@@ -439,20 +468,12 @@ namespace NillyDocPro
                 req.Path = rawTarget.Substring(0, qIdx);
                 ParseQuery(rawTarget.Substring(qIdx + 1), req.Query);
             }
-            else
-            {
-                req.Path = rawTarget;
-            }
+            else req.Path = rawTarget;
 
             for (int i = 1; i < lines.Length; i++)
             {
                 int col = lines[i].IndexOf(':');
-                if (col > 0)
-                {
-                    string k = lines[i].Substring(0, col).Trim();
-                    string v = lines[i].Substring(col + 1).Trim();
-                    req.Headers[k] = v;
-                }
+                if (col > 0) req.Headers[lines[i].Substring(0, col).Trim()] = lines[i].Substring(col + 1).Trim();
             }
 
             string expectVal;
@@ -465,17 +486,13 @@ namespace NillyDocPro
 
             int contentLen = 0;
             string lenVal;
-            if (req.Headers.TryGetValue("Content-Length", out lenVal))
-            {
-                int.TryParse(lenVal, out contentLen);
-            }
-
+            if (req.Headers.TryGetValue("Content-Length", out lenVal)) int.TryParse(lenVal, out contentLen);
             int bodyStart = headerEnd + 4;
             int alreadyRead = all.Length - bodyStart;
 
             if (contentLen > 0)
             {
-                if (contentLen > 250 * 1024 * 1024) return null; // 250 MB safety cap
+                if (contentLen > 250 * 1024 * 1024) return null;
                 byte[] body = new byte[contentLen];
                 int copied = Math.Min(alreadyRead, contentLen);
                 if (copied > 0) Buffer.BlockCopy(all, bodyStart, body, 0, copied);
@@ -488,10 +505,7 @@ namespace NillyDocPro
                 }
                 req.Body = body;
             }
-            else
-            {
-                req.Body = new byte[0];
-            }
+            else req.Body = new byte[0];
 
             return req;
         }
@@ -499,10 +513,7 @@ namespace NillyDocPro
         private static int FindHeaderEnd(byte[] arr)
         {
             for (int i = 0; i <= arr.Length - 4; i++)
-            {
-                if (arr[i] == 13 && arr[i + 1] == 10 && arr[i + 2] == 13 && arr[i + 3] == 10)
-                    return i;
-            }
+                if (arr[i] == 13 && arr[i + 1] == 10 && arr[i + 2] == 13 && arr[i + 3] == 10) return i;
             return -1;
         }
 
@@ -514,23 +525,16 @@ namespace NillyDocPro
                 if (string.IsNullOrEmpty(pairs[i])) continue;
                 int eq = pairs[i].IndexOf('=');
                 if (eq >= 0)
-                {
-                    string k = Uri.UnescapeDataString(pairs[i].Substring(0, eq).Replace('+', ' '));
-                    string v = Uri.UnescapeDataString(pairs[i].Substring(eq + 1).Replace('+', ' '));
-                    dest[k] = v;
-                }
-                else
-                {
-                    dest[Uri.UnescapeDataString(pairs[i])] = "";
-                }
+                    dest[Uri.UnescapeDataString(pairs[i].Substring(0, eq).Replace('+', ' '))] =
+                        Uri.UnescapeDataString(pairs[i].Substring(eq + 1).Replace('+', ' '));
+                else dest[Uri.UnescapeDataString(pairs[i])] = "";
             }
         }
 
         private static bool VerifyToken(HttpRequest req)
         {
             string t;
-            if (!req.Query.TryGetValue("t", out t) || string.IsNullOrEmpty(t) || t.Length != _token.Length)
-                return false;
+            if (!req.Query.TryGetValue("t", out t) || string.IsNullOrEmpty(t) || t.Length != _token.Length) return false;
             int diff = 0;
             for (int i = 0; i < _token.Length; i++) diff |= (t[i] ^ _token[i]);
             return diff == 0;
@@ -538,13 +542,12 @@ namespace NillyDocPro
 
         private static void HandleApi(TcpClient client, NetworkStream stream, HttpRequest req)
         {
-            if (!VerifyToken(req))
+            if (!IsAllowedApiOrigin(req) || !VerifyToken(req))
             {
-                SendResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Invalid token"), null);
+                SendResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Forbidden"), null);
                 return;
             }
 
-            // Every valid authenticated API call keeps the session alive
             if (!string.Equals(req.Path, "/api/bye", StringComparison.OrdinalIgnoreCase))
             {
                 _sawClient = true;
@@ -670,15 +673,16 @@ namespace NillyDocPro
             if (string.Equals(req.Path, "/api/update-apply", StringComparison.OrdinalIgnoreCase) && req.Method == "POST")
             {
                 SendResponse(stream, 200, "OK", "text/plain", Encoding.ASCII.GetBytes("UPDATING"), null);
-                System.Threading.Thread uth = new System.Threading.Thread(delegate()
+                Thread uth = new Thread(delegate()
                 {
-                    try { SuiteUpdater.ApplySelfUpdate("nillydoc-pro", "NillyDoc-Pro", "Install_NillyDocPro.ps1", null, delegate { System.Environment.Exit(0); }); }
+                    try { SuiteUpdater.ApplySelfUpdate("nillydoc-pro", "NillyDoc-Pro", "Install_NillyDocPro.ps1", null, delegate { Environment.Exit(0); }); }
                     catch { }
                 });
                 uth.IsBackground = true;
                 uth.Start();
                 return;
             }
+
             if (string.Equals(req.Path, "/api/suite-theme", StringComparison.OrdinalIgnoreCase))
             {
                 string th = ReadSuiteTheme();
@@ -728,13 +732,9 @@ namespace NillyDocPro
             try
             {
                 try { client.SendTimeout = 0; client.ReceiveTimeout = 600000; } catch { }
-
                 string suggested = "document.pdf";
                 string qName;
-                if (req.Query.TryGetValue("name", out qName) && !string.IsNullOrEmpty(qName))
-                {
-                    suggested = Path.GetFileName(qName);
-                }
+                if (req.Query.TryGetValue("name", out qName) && !string.IsNullOrEmpty(qName)) suggested = Path.GetFileName(qName);
 
                 string chosenPath = null;
                 string initialDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -762,7 +762,6 @@ namespace NillyDocPro
                             owner.Show();
                             owner.Activate();
                             try { SetForegroundWindow(owner.Handle); } catch { }
-
                             using (SaveFileDialog dlg = new SaveFileDialog())
                             {
                                 dlg.Title = "NillyDoc Pro — Αποθήκευση PDF";
@@ -772,10 +771,7 @@ namespace NillyDocPro
                                 dlg.OverwritePrompt = true;
                                 dlg.InitialDirectory = initialDir;
                                 dlg.FileName = suggested;
-                                if (dlg.ShowDialog(owner) == DialogResult.OK)
-                                {
-                                    chosenPath = dlg.FileName;
-                                }
+                                if (dlg.ShowDialog(owner) == DialogResult.OK) chosenPath = dlg.FileName;
                             }
                             owner.Close();
                         }
@@ -819,19 +815,70 @@ namespace NillyDocPro
             File.WriteAllBytes(tmp, data);
             if (File.Exists(targetPath))
             {
-                try
-                {
-                    File.Replace(tmp, targetPath, null);
-                }
+                try { File.Replace(tmp, targetPath, null); }
                 catch
                 {
                     File.Copy(tmp, targetPath, true);
                     try { File.Delete(tmp); } catch { }
                 }
             }
-            else
+            else File.Move(tmp, targetPath);
+        }
+
+        // ====================================================================
+        // EMBEDDED SINGLE-EXE RESOURCES (Raw + Transparent GZip Pass-Through)
+        // ====================================================================
+        private static bool HasEmbeddedResource(string resourceName)
+        {
+            try
             {
-                File.Move(tmp, targetPath);
+                Assembly asm = Assembly.GetExecutingAssembly();
+                if (asm.GetManifestResourceInfo(resourceName) != null) return true;
+                string[] names = asm.GetManifestResourceNames();
+                for (int i = 0; i < names.Length; i++)
+                    if (string.Equals(names[i], resourceName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        private static byte[] ReadEmbeddedResource(string resourceName)
+        {
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                Stream s = asm.GetManifestResourceStream(resourceName);
+                if (s == null)
+                {
+                    string[] names = asm.GetManifestResourceNames();
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        if (string.Equals(names[i], resourceName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            s = asm.GetManifestResourceStream(names[i]);
+                            break;
+                        }
+                    }
+                }
+                if (s == null) return null;
+                using (s)
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    s.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
+        private static byte[] GunzipBytes(byte[] gz)
+        {
+            using (MemoryStream src = new MemoryStream(gz))
+            using (GZipStream dec = new GZipStream(src, CompressionMode.Decompress))
+            using (MemoryStream dst = new MemoryStream())
+            {
+                dec.CopyTo(dst);
+                return dst.ToArray();
             }
         }
 
@@ -839,19 +886,56 @@ namespace NillyDocPro
         {
             string rel = req.Path;
             if (string.IsNullOrEmpty(rel) || rel == "/") rel = "/index.html";
-            rel = Uri.UnescapeDataString(rel).TrimStart('/').Replace('/', '\\');
-
-            string full = Path.GetFullPath(Path.Combine(_webRoot, rel));
-            string rootWithSep = _webRoot.EndsWith("\\") ? _webRoot : _webRoot + "\\";
-            if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            string relClean = Uri.UnescapeDataString(rel).TrimStart('/');
+            if (relClean.Contains(".."))
             {
-                SendResponse(stream, 404, "Not Found", "text/plain", Encoding.ASCII.GetBytes("404 Not Found"), null);
+                SendResponse(stream, 403, "Forbidden", "text/plain", Encoding.ASCII.GetBytes("403"), null);
                 return;
             }
 
-            byte[] bytes = File.ReadAllBytes(full);
-            string mime = GetMimeType(Path.GetExtension(full));
-            SendResponse(stream, 200, "OK", mime, bytes, null);
+            // 1. Prefer live disk web/ when present (Portable / Dev mode)
+            if (!string.IsNullOrEmpty(_webRoot) && Directory.Exists(_webRoot))
+            {
+                string full = Path.GetFullPath(Path.Combine(_webRoot, relClean.Replace('/', '\\')));
+                string rootWithSep = _webRoot.EndsWith("\\") ? _webRoot : _webRoot + "\\";
+                if (full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                {
+                    SendResponse(stream, 200, "OK", GetMimeType(Path.GetExtension(full)), File.ReadAllBytes(full), null);
+                    return;
+                }
+            }
+
+            // 2. Fallback to Single-EXE embedded resources (raw or pre-gzipped!)
+            string resName = "web/" + relClean.Replace('\\', '/');
+            string mime = GetMimeType(Path.GetExtension(relClean));
+            byte[] raw = ReadEmbeddedResource(resName);
+            if (raw != null)
+            {
+                SendResponse(stream, 200, "OK", mime, raw, null);
+                return;
+            }
+
+            byte[] gz = ReadEmbeddedResource(resName + ".gz");
+            if (gz != null)
+            {
+                string ae;
+                bool acceptsGzip = req.Headers.TryGetValue("Accept-Encoding", out ae) &&
+                    !string.IsNullOrEmpty(ae) && ae.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (acceptsGzip)
+                {
+                    Dictionary<string, string> extra = new Dictionary<string, string>();
+                    extra["Content-Encoding"] = "gzip";
+                    extra["Vary"] = "Accept-Encoding";
+                    SendResponse(stream, 200, "OK", mime, gz, extra);
+                }
+                else
+                {
+                    SendResponse(stream, 200, "OK", mime, GunzipBytes(gz), null);
+                }
+                return;
+            }
+
+            SendResponse(stream, 404, "Not Found", "text/plain", Encoding.ASCII.GetBytes("404 Not Found"), null);
         }
 
         private static string GetMimeType(string ext)
@@ -868,6 +952,150 @@ namespace NillyDocPro
             return "application/octet-stream";
         }
 
+        // ====================================================================
+        // ZERO-ADMIN STANDALONE SINGLE-EXE AUTO-REGISTRATION & --UNINSTALL
+        // ====================================================================
+        private static void EnsureStandaloneSetup()
+        {
+            try
+            {
+                string curExe = Application.ExecutablePath;
+                if (string.IsNullOrEmpty(curExe) || !File.Exists(curExe)) return;
+
+                string suiteRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NillySuite");
+                string appDir = Path.Combine(suiteRoot, "NillyDocPro");
+                string targetExe = curExe;
+
+                string lower = curExe.ToLowerInvariant();
+                bool transientLocation = lower.Contains("\\downloads\\") || lower.Contains("\\temp\\") || lower.Contains("\\appdata\\local\\temp\\");
+                if (transientLocation)
+                {
+                    Directory.CreateDirectory(appDir);
+                    string stableExe = Path.Combine(appDir, "NillyDocPro.exe");
+                    if (!string.Equals(curExe, stableExe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Copy(curExe, stableExe, true); } catch { }
+                    }
+                    if (File.Exists(stableExe)) targetExe = stableExe;
+                }
+
+                string marker = Path.Combine(appDir, ".nillydoc_standalone_v1");
+                string prevExe = File.Exists(marker) ? File.ReadAllText(marker, Encoding.UTF8).Trim() : "";
+                string expectedCmd = "\"" + targetExe + "\" \"%1\"";
+
+                bool regMatches = false;
+                try
+                {
+                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(@"Software\Classes\NillyDocPro.PDF\shell\open\command"))
+                    {
+                        if (rk != null)
+                        {
+                            string curCmd = rk.GetValue(null) as string;
+                            regMatches = string.Equals(curCmd, expectedCmd, StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+                }
+                catch { }
+
+                if (regMatches && string.Equals(prevExe, targetExe, StringComparison.OrdinalIgnoreCase)) return;
+
+                Directory.CreateDirectory(appDir);
+                string iconRef = targetExe + ",0";
+
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyDocPro.PDF"))
+                    if (k != null) { k.SetValue(null, "NillyDoc Pro PDF Document"); k.SetValue("FriendlyTypeName", "NillyDoc Pro PDF Document"); }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyDocPro.PDF\DefaultIcon"))
+                    if (k != null) k.SetValue(null, iconRef);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyDocPro.PDF\shell\open"))
+                    if (k != null) k.SetValue("FriendlyAppName", "NillyDoc Pro");
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyDocPro.PDF\shell\open\command"))
+                    if (k != null) k.SetValue(null, expectedCmd);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\.pdf\OpenWithProgids"))
+                    if (k != null) k.SetValue("NillyDocPro.PDF", new byte[0], RegistryValueKind.Binary);
+
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe"))
+                    if (k != null) k.SetValue("FriendlyAppName", "NillyDoc Pro");
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe\DefaultIcon"))
+                    if (k != null) k.SetValue(null, iconRef);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe\shell\open\command"))
+                    if (k != null) k.SetValue(null, expectedCmd);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe\SupportedTypes"))
+                    if (k != null) k.SetValue(".pdf", "");
+
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyDocPro\Capabilities"))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("ApplicationName", "NillyDoc Pro");
+                        k.SetValue("ApplicationDescription", "Ultra-light Prepress & Pro PDF Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                    }
+                }
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyDocPro\Capabilities\FileAssociations"))
+                    if (k != null) k.SetValue(".pdf", "NillyDocPro.PDF");
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
+                    if (k != null) k.SetValue("NillyDocPro", @"Software\NillyGraphics\NillyDocPro\Capabilities");
+
+                try { SHChangeNotify(0x08000000, 0x2000, IntPtr.Zero, IntPtr.Zero); } catch { }
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType != null)
+                {
+                    object shell = Activator.CreateInstance(shellType);
+                    try
+                    {
+                        string startDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics");
+                        Directory.CreateDirectory(startDir);
+                        string[] targets = new string[]
+                        {
+                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NillyDoc Pro.lnk"),
+                            Path.Combine(startDir, "NillyDoc Pro.lnk")
+                        };
+                        for (int i = 0; i < targets.Length; i++)
+                        {
+                            object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { targets[i] });
+                            Type scType = sc.GetType();
+                            scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExe });
+                            scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(targetExe) });
+                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyDoc Pro — Prepress & Pro PDF Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" });
+                            scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconRef });
+                            scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+                            Marshal.FinalReleaseComObject(sc);
+                        }
+                    }
+                    finally { Marshal.FinalReleaseComObject(shell); }
+                }
+
+                try
+                {
+                    Version av = Assembly.GetExecutingAssembly().GetName().Version;
+                    string verTag = string.Format(CultureInfo.InvariantCulture, "v{0}.{1}.{2}", av.Major, av.Minor, av.Build >= 0 ? av.Build : 0);
+                    File.WriteAllText(Path.Combine(appDir, ".nilly_version"), verTag + "\n", new UTF8Encoding(false));
+                }
+                catch { }
+                try { File.WriteAllText(marker, targetExe, new UTF8Encoding(false)); } catch { }
+            }
+            catch { }
+        }
+
+        private static void RunStandaloneUninstall()
+        {
+            try
+            {
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\NillyDocPro.PDF", false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Applications\NillyDocPro.exe", false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\NillyGraphics\NillyDocPro", false); } catch { }
+                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", true)) { if (k != null) k.DeleteValue("NillyDocPro", false); } } catch { }
+                try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Classes\.pdf\OpenWithProgids", true)) { if (k != null) k.DeleteValue("NillyDocPro.PDF", false); } } catch { }
+                string[] lnks = new string[] {
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NillyDoc Pro.lnk"),
+                    Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Nilly graphics"), "NillyDoc Pro.lnk")
+                };
+                for (int i = 0; i < lnks.Length; i++) { try { if (File.Exists(lnks[i])) File.Delete(lnks[i]); } catch { } }
+                try { SHChangeNotify(0x08000000, 0x2000, IntPtr.Zero, IntPtr.Zero); } catch { }
+            }
+            catch { }
+        }
+
         private static void SendResponse(
             NetworkStream stream,
             int status,
@@ -879,10 +1107,16 @@ namespace NillyDocPro
             int len = body != null ? body.Length : 0;
             StringBuilder sb = new StringBuilder();
             sb.Append("HTTP/1.1 ").Append(status).Append(' ').Append(reason).Append("\r\n");
-            if (!string.IsNullOrEmpty(contentType))
-                sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
+            if (!string.IsNullOrEmpty(contentType)) sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
             sb.Append("Content-Length: ").Append(len).Append("\r\n");
             sb.Append("Cache-Control: no-store\r\n");
+            sb.Append("X-Content-Type-Options: nosniff\r\n");
+            sb.Append("X-Frame-Options: DENY\r\n");
+            sb.Append("Referrer-Policy: no-referrer\r\n");
+            sb.Append("Cross-Origin-Resource-Policy: same-origin\r\n");
+            bool hasCustomCsp = extraHeaders != null && extraHeaders.ContainsKey("Content-Security-Policy");
+            if (!hasCustomCsp && !string.IsNullOrEmpty(contentType) && contentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase))
+                sb.Append("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n");
             sb.Append("Connection: close\r\n");
             if (extraHeaders != null)
             {
@@ -893,10 +1127,7 @@ namespace NillyDocPro
 
             byte[] hdr = Encoding.ASCII.GetBytes(sb.ToString());
             stream.Write(hdr, 0, hdr.Length);
-            if (body != null && len > 0)
-            {
-                stream.Write(body, 0, len);
-            }
+            if (body != null && len > 0) stream.Write(body, 0, len);
             stream.Flush();
         }
     }
@@ -905,48 +1136,47 @@ namespace NillyDocPro
     {
         private const string CATALOG_URL = "https://raw.githubusercontent.com/nillynp/nillyhub/main/catalog.json";
 
-        private static bool TryParseVer(string raw, out System.Version ver)
+        private static bool TryParseVer(string raw, out Version ver)
         {
             ver = null;
             if (string.IsNullOrEmpty(raw)) return false;
             string s = raw.Trim();
-            if (s.StartsWith("v", System.StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
             string[] p = s.Split('.');
             if (p.Length < 2 || p.Length > 4) return false;
             int maj, min, pat = 0;
-            if (!int.TryParse(p[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out maj)) return false;
-            if (!int.TryParse(p[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out min)) return false;
-            if (p.Length >= 3 && !int.TryParse(p[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out pat)) return false;
-            ver = new System.Version(maj, min, pat, 0);
+            if (!int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out maj)) return false;
+            if (!int.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out min)) return false;
+            if (p.Length >= 3 && !int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out pat)) return false;
+            ver = new Version(maj, min, pat, 0);
             return true;
         }
 
-        private static string FmtVer(System.Version v)
+        private static string FmtVer(Version v)
         {
             return v.Build > 0
-                ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "v{0}.{1}.{2}", v.Major, v.Minor, v.Build)
-                : string.Format(System.Globalization.CultureInfo.InvariantCulture, "v{0}.{1}", v.Major, v.Minor);
+                ? string.Format(CultureInfo.InvariantCulture, "v{0}.{1}.{2}", v.Major, v.Minor, v.Build)
+                : string.Format(CultureInfo.InvariantCulture, "v{0}.{1}", v.Major, v.Minor);
         }
 
         public static bool CheckForUpdate(string repoName, out string curTag, out string newTag)
         {
             curTag = null; newTag = null;
-            System.Version rawCur = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            System.Version curVer = new System.Version(rawCur.Major, rawCur.Minor, rawCur.Build >= 0 ? rawCur.Build : 0, 0);
+            Version rawCur = Assembly.GetExecutingAssembly().GetName().Version;
+            Version curVer = new Version(rawCur.Major, rawCur.Minor, rawCur.Build >= 0 ? rawCur.Build : 0, 0);
             curTag = FmtVer(curVer);
 
-            string suiteDir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "NillySuite");
-            string cachePath = System.IO.Path.Combine(suiteDir, ".nillyhub_catalog.json");
+            string suiteDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NillySuite");
+            string cachePath = Path.Combine(suiteDir, ".nillyhub_catalog.json");
             string json = null;
             try
             {
-                if (System.IO.File.Exists(cachePath))
+                if (File.Exists(cachePath))
                 {
-                    System.DateTime wt = System.IO.File.GetLastWriteTimeUtc(cachePath);
-                    if ((System.DateTime.UtcNow - wt).TotalHours < 24.0)
+                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath)).TotalHours < 24.0)
                     {
-                        string cached = System.IO.File.ReadAllText(cachePath, System.Text.Encoding.UTF8);
-                        if (cached.IndexOf("\"latestVersion\"", System.StringComparison.Ordinal) >= 0) json = cached;
+                        string cached = File.ReadAllText(cachePath, Encoding.UTF8);
+                        if (cached.IndexOf("\"latestVersion\"", StringComparison.Ordinal) >= 0) json = cached;
                     }
                 }
             }
@@ -956,12 +1186,7 @@ namespace NillyDocPro
             {
                 json = HttpGetText(CATALOG_URL, 5000);
                 if (string.IsNullOrEmpty(json) || json.Length > 256 * 1024) return false;
-                try
-                {
-                    System.IO.Directory.CreateDirectory(suiteDir);
-                    System.IO.File.WriteAllText(cachePath, json, new System.Text.UTF8Encoding(false));
-                }
-                catch { }
+                try { Directory.CreateDirectory(suiteDir); File.WriteAllText(cachePath, json, new UTF8Encoding(false)); } catch { }
             }
 
             System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(
@@ -969,7 +1194,7 @@ namespace NillyDocPro
                 "\"repo\"\\s*:\\s*\"" + System.Text.RegularExpressions.Regex.Escape(repoName) + "\"[^\\}]{0,500}?\"latestVersion\"\\s*:\\s*\"(v[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)\"",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (!m.Success) return false;
-            System.Version remVer;
+            Version remVer;
             if (!TryParseVer(m.Groups[1].Value, out remVer) || remVer <= curVer) return false;
             newTag = FmtVer(remVer);
             return true;
@@ -977,16 +1202,16 @@ namespace NillyDocPro
 
         private static string HttpGetText(string url, int timeoutMs)
         {
-            try { System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072 | System.Net.SecurityProtocolType.Tls12; } catch { }
-            System.Net.HttpWebRequest req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072 | SecurityProtocolType.Tls12; } catch { }
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "NillySuite-Updater/1.0 (https://nillygraphics.com/)";
             req.Accept = "application/vnd.github+json, application/json";
-            req.AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate;
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
-            using (System.Net.HttpWebResponse resp = (System.Net.HttpWebResponse)req.GetResponse())
-            using (System.IO.Stream st = resp.GetResponseStream())
-            using (System.IO.StreamReader sr = new System.IO.StreamReader(st, System.Text.Encoding.UTF8))
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (Stream st = resp.GetResponseStream())
+            using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
                 return sr.ReadToEnd();
         }
 
@@ -1018,89 +1243,95 @@ namespace NillyDocPro
             return end > start ? json.Substring(start, end - start + 1) : null;
         }
 
-        public static void ApplySelfUpdate(string repoName, string pkgPrefix, string installerScript, System.Action<string> onStatus, System.Action onExit)
+        public static void ApplySelfUpdate(string repoName, string pkgPrefix, string installerScript, Action<string> onStatus, Action onExit)
         {
-            string exePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
-            string appDir = System.IO.Path.GetDirectoryName(exePath);
-            if (System.IO.Directory.Exists(System.IO.Path.Combine(appDir, ".git")))
+            string exePath = Assembly.GetExecutingAssembly().Location;
+            string appDir = Path.GetDirectoryName(exePath);
+            if (Directory.Exists(Path.Combine(appDir, ".git")))
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/nillynp/" + repoName + "/releases/latest") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo("https://github.com/nillynp/" + repoName + "/releases/latest") { UseShellExecute = true });
                 if (onStatus != null) onStatus("Άνοιξε το GitHub Release (φάκελος Git).");
                 return;
             }
 
             if (onStatus != null) onStatus("Έλεγχος SHA-256 στο GitHub...");
             string relJson = HttpGetText("https://api.github.com/repos/nillynp/" + repoName + "/releases/latest", 12000);
-            if (string.IsNullOrEmpty(relJson)) throw new System.IO.InvalidDataException("Κενή απόκριση GitHub.");
+            if (string.IsNullOrEmpty(relJson)) throw new InvalidDataException("Κενή απόκριση GitHub.");
             if (System.Text.RegularExpressions.Regex.IsMatch(relJson, "\"draft\"\\s*:\\s*true") ||
                 System.Text.RegularExpressions.Regex.IsMatch(relJson, "\"prerelease\"\\s*:\\s*true"))
-                throw new System.IO.InvalidDataException("Μη σταθερή έκδοση.");
+                throw new InvalidDataException("Μη σταθερή έκδοση.");
 
             System.Text.RegularExpressions.Match tm = System.Text.RegularExpressions.Regex.Match(relJson, "\"tag_name\"\\s*:\\s*\"(v[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)\"");
-            if (!tm.Success) throw new System.IO.InvalidDataException("Μη έγκυρο tag έκδοσης.");
+            if (!tm.Success) throw new InvalidDataException("Μη έγκυρο tag έκδοσης.");
             string tag = tm.Groups[1].Value;
 
-            System.Version curRaw = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            System.Version curVer = new System.Version(curRaw.Major, curRaw.Minor, curRaw.Build >= 0 ? curRaw.Build : 0, 0);
-            System.Version remVer;
+            Version curRaw = Assembly.GetExecutingAssembly().GetName().Version;
+            Version curVer = new Version(curRaw.Major, curRaw.Minor, curRaw.Build >= 0 ? curRaw.Build : 0, 0);
+            Version remVer;
             if (!TryParseVer(tag, out remVer) || remVer <= curVer)
-                throw new System.InvalidOperationException("Έχεις ήδη την τελευταία έκδοση.");
+                throw new InvalidOperationException("Έχεις ήδη την τελευταία έκδοση.");
 
-            string zipName = pkgPrefix + "-" + tag + "-Portable.zip";
-            string expectedUrl = "https://github.com/nillynp/" + repoName + "/releases/download/" + tag + "/" + zipName;
+            bool standaloneSingleExe = !File.Exists(Path.Combine(appDir, "desktop\\NillyDocPro.cs"));
+            string zipName = pkgPrefix + "-" + tag + (standaloneSingleExe ? "-Windows.zip" : "-Portable.zip");
             string blk = ExtractAssetBlock(relJson, zipName);
-            if (string.IsNullOrEmpty(blk)) throw new System.IO.FileNotFoundException("Δεν βρέθηκε το Portable ZIP.");
+            if (string.IsNullOrEmpty(blk) && standaloneSingleExe)
+            {
+                zipName = pkgPrefix + "-" + tag + "-Portable.zip";
+                blk = ExtractAssetBlock(relJson, zipName);
+            }
+            string expectedUrl = "https://github.com/nillynp/" + repoName + "/releases/download/" + tag + "/" + zipName;
+            if (string.IsNullOrEmpty(blk)) throw new FileNotFoundException("Δεν βρέθηκε το πακέτο ενημέρωσης ZIP.");
             if (!System.Text.RegularExpressions.Regex.IsMatch(blk, "\"state\"\\s*:\\s*\"uploaded\""))
-                throw new System.IO.InvalidDataException("Το αρχείο δεν είναι έτοιμο.");
+                throw new InvalidDataException("Το αρχείο δεν είναι έτοιμο.");
             System.Text.RegularExpressions.Match um = System.Text.RegularExpressions.Regex.Match(blk, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");
-            if (!um.Success || !string.Equals(um.Groups[1].Value, expectedUrl, System.StringComparison.Ordinal))
-                throw new System.IO.InvalidDataException("Μη έγκυρο URL λήψης.");
+            if (!um.Success || !string.Equals(um.Groups[1].Value, expectedUrl, StringComparison.Ordinal))
+                throw new InvalidDataException("Μη έγκυρο URL λήψης.");
             System.Text.RegularExpressions.Match dm = System.Text.RegularExpressions.Regex.Match(blk, "\"digest\"\\s*:\\s*\"sha256:([0-9a-f]{64})\"");
-            if (!dm.Success) throw new System.IO.InvalidDataException("Απουσιάζει SHA-256.");
+            if (!dm.Success) throw new InvalidDataException("Απουσιάζει SHA-256.");
             string expectedSha = dm.Groups[1].Value;
 
-            string tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "NillyUpd-" + System.Guid.NewGuid().ToString("N"));
-            System.IO.Directory.CreateDirectory(tmpDir);
-            string zipFile = System.IO.Path.Combine(tmpDir, "pkg.zip");
+            string tmpDir = Path.Combine(Path.GetTempPath(), "NillyUpd-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string zipFile = Path.Combine(tmpDir, "pkg.zip");
 
             if (onStatus != null) onStatus("Λήψη " + tag + "...");
-            try { System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072 | System.Net.SecurityProtocolType.Tls12; } catch { }
-            System.Net.HttpWebRequest dreq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(expectedUrl);
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072 | SecurityProtocolType.Tls12; } catch { }
+            HttpWebRequest dreq = (HttpWebRequest)WebRequest.Create(expectedUrl);
             dreq.UserAgent = "NillySuite-Updater/1.0 (https://nillygraphics.com/)";
             dreq.Timeout = 20000;
             dreq.ReadWriteTimeout = 30000;
-            using (System.Net.HttpWebResponse dresp = (System.Net.HttpWebResponse)dreq.GetResponse())
-            using (System.IO.Stream src = dresp.GetResponseStream())
-            using (System.IO.FileStream dst = new System.IO.FileStream(zipFile, System.IO.FileMode.Create, System.IO.FileAccess.Write, System.IO.FileShare.None))
+            using (HttpWebResponse dresp = (HttpWebResponse)dreq.GetResponse())
+            using (Stream src = dresp.GetResponseStream())
+            using (FileStream dst = new FileStream(zipFile, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 byte[] buf = new byte[16384];
                 int n; long total = 0;
                 while ((n = src.Read(buf, 0, buf.Length)) > 0)
                 {
                     total += n;
-                    if (total > 32L * 1024L * 1024L) throw new System.IO.InvalidDataException("Υπέρβαση μεγέθους ZIP.");
+                    if (total > 32L * 1024L * 1024L) throw new InvalidDataException("Υπέρβαση μεγέθους ZIP.");
                     dst.Write(buf, 0, n);
                 }
             }
 
             if (onStatus != null) onStatus("Επαλήθευση SHA-256...");
             string actualSha;
-            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
-            using (System.IO.FileStream fs = System.IO.File.OpenRead(zipFile))
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream fs = File.OpenRead(zipFile))
             {
                 byte[] hash = sha.ComputeHash(fs);
-                System.Text.StringBuilder sb = new System.Text.StringBuilder(64);
-                for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                StringBuilder sb = new StringBuilder(64);
+                for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
                 actualSha = sb.ToString();
             }
-            if (!string.Equals(actualSha, expectedSha, System.StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
             {
-                try { System.IO.Directory.Delete(tmpDir, true); } catch { }
-                throw new System.IO.InvalidDataException("Αποτυχία ελέγχου SHA-256.");
+                try { Directory.Delete(tmpDir, true); } catch { }
+                throw new InvalidDataException("Αποτυχία ελέγχου SHA-256.");
             }
 
             if (onStatus != null) onStatus("Εγκατάσταση " + tag + " & επανεκκίνηση...");
-            string ps1 = System.IO.Path.Combine(tmpDir, "apply.ps1");
+            string ps1 = Path.Combine(tmpDir, "apply.ps1");
             string script =
                 "param($myPid,$zip,$appDir,$instName,$exePath,$tag)\r\n" +
                 "for($i=0;$i -lt 60;$i++){ if(-not (Get-Process -Id $myPid -ErrorAction SilentlyContinue)){break}; Start-Sleep -Milliseconds 150 }\r\n" +
@@ -1129,16 +1360,16 @@ namespace NillyDocPro
                 "if(Test-Path $exePath){ Start-Process -FilePath $exePath -WorkingDirectory $appDir }\r\n" +
                 "Start-Sleep -Milliseconds 400\r\n" +
                 "Remove-Item -LiteralPath (Split-Path $zip) -Recurse -Force -ErrorAction SilentlyContinue\r\n";
-            System.IO.File.WriteAllText(ps1, script, new System.Text.UTF8Encoding(false));
+            File.WriteAllText(ps1, script, new UTF8Encoding(false));
 
-            int myPid = System.Diagnostics.Process.GetCurrentProcess().Id;
-            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
+            int myPid = Process.GetCurrentProcess().Id;
+            ProcessStartInfo psi = new ProcessStartInfo(
                 "powershell.exe",
                 "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + ps1 + "\" " +
                 myPid + " \"" + zipFile + "\" \"" + appDir + "\" \"" + installerScript + "\" \"" + exePath + "\" \"" + tag + "\"");
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
-            System.Diagnostics.Process.Start(psi);
+            Process.Start(psi);
             if (onExit != null) onExit();
         }
     }

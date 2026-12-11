@@ -1,20 +1,20 @@
 {
-  "name": "NillyDoc Pro — PDF Studio",
+  "name": "NillyDoc Pro — Prepress PDF Studio",
   "short_name": "NillyDoc Pro",
-  "description": "Ultra-light minimal PDF Editor, Comments, Signatures & Smart Multi-Image to PDF — created by Nilly graphics (Sotiris Christos) | https://nillygraphics.com/",
+  "description": "Ultra-light Prepress & Pro PDF Studio with CMYK/RGB/Spot/DPI Preflight, Trim/Bleed guides, exact mm dimensions and full editing — created by Nilly graphics (Sotiris Christos) | https://nillygraphics.com/",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#16171A",
-  "theme_color": "#16171A",
+  "background_color": "#141519",
+  "theme_color": "#141519",
   "icons": [
     {
-      "src": "./icon-128.png?v=141",
+      "src": "./icon-128.png?v=160",
       "sizes": "128x128",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon.svg?v=141",
+      "src": "./icon.svg?v=160",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

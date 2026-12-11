@@ -1,13 +1,13 @@
-/* Ariakit Button / Tooltip patterns with the shared Nilly interaction colors. */
+/* Ariakit Button, Dialog, Menu, Tab & Tooltip patterns in Nilly Obsidian + Amber */
 :root {
   --suite-focus: #fc961f;
-  --suite-hover: #323538;
-  --suite-pressed: #202225;
+  --suite-hover: #2c303b;
+  --suite-pressed: #1e2027;
   --suite-primary-hover: #ffa940;
   --suite-primary-pressed: #e58414;
-  --suite-tip-bg: #222426;
-  --suite-tip-fg: #f2f4f7;
-  --suite-tip-border: #3a3e42;
+  --suite-tip-bg: #1e2027;
+  --suite-tip-fg: #f2f4f8;
+  --suite-tip-border: rgba(255, 255, 255, 0.14);
 }
 
 html[data-theme="light"] {
@@ -18,21 +18,26 @@ html[data-theme="light"] {
   --suite-tip-border: #d2d8e0;
 }
 
-button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible {
+button:focus-visible,
+a[href]:focus-visible,
+[role="button"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="radio"]:focus-visible {
   outline: 2px solid var(--suite-focus);
   outline-offset: -2px;
 }
 
-button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .menu-item):not(:disabled, [aria-disabled="true"], .active, .danger):hover {
+button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .studio-pill-btn, .menu-item, .pp-toggle-chip):not(:disabled, [aria-disabled="true"], .active, .danger):hover {
   background-color: var(--suite-hover);
 }
 
-button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .menu-item):not(:disabled, [aria-disabled="true"], .danger):active {
+button:is(.icon-btn, .text-btn, .tool-btn, .secondary-btn, .studio-pill-btn, .menu-item, .pp-toggle-chip):not(:disabled, [aria-disabled="true"], .danger):active {
   background-color: var(--suite-pressed);
 }
 
-button.primary-btn:not(:disabled, [aria-disabled="true"]):hover { background-color: var(--suite-primary-hover); color: #141517; }
-button.primary-btn:not(:disabled, [aria-disabled="true"]):active { background-color: var(--suite-primary-pressed); color: #141517; }
+button.primary-btn:not(:disabled, [aria-disabled="true"]):hover { background-color: var(--suite-primary-hover); color: #121418; }
+button.primary-btn:not(:disabled, [aria-disabled="true"]):active { background-color: var(--suite-primary-pressed); color: #121418; }
 button:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
 
 .suite-tooltip {
@@ -40,11 +45,12 @@ button:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
   z-index: 9999;
   box-sizing: border-box;
   max-width: min(300px, calc(100vw - 16px));
-  padding: 4px 8px;
+  padding: 5px 9px;
   border: 1px solid var(--suite-tip-border);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--suite-tip-bg);
   color: var(--suite-tip-fg);
-  font: 12px/1.35 "Segoe UI", sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font: 11.8px/1.35 "Inter", "Segoe UI", sans-serif;
   overflow-wrap: anywhere;
 }

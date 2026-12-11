@@ -1,80 +1,45 @@
-# NillyDoc Pro — Ultra-Light PDF Studio
+# NillyDoc Pro — Ultra-Light Prepress & Pro PDF Studio
 
-> **Πανάλαφρος (~2 MB), minimal Acrobat-style PDF Editor για Windows 11 Desktop & Κινητό (iPhone / Android PWA).**
-> **0 MB RAM στο παρασκήνιο** · **100% τοπική επεξεργασία (τα PDF σου δεν ανεβαίνουν ποτέ σε server)** · **Χωρίς Electron, χωρίς συνδρομές, χωρίς διαφημίσεις.**
+> **Πανάλαφρο (1 μόνο `.exe` ~765 KB!), minimal Prepress & PDF Studio για Windows 10/11 & Κινητό (PWA).**
+> **0 MB RAM στο παρασκήνιο** · **100% τοπική επεξεργασία (0 uploads, 0 τηλεμετρία)** · **Χωρίς Electron, χωρίς συνδρομές, χωρίς διαφημίσεις.**
 >
 > **created by [Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)**
 
 ---
 
-## Γιατί NillyDoc Pro;
+## Γιατί NillyDoc Pro v1.6.0;
 
-| Λύση | Μέγεθος στον δίσκο | Background RAM | Windows Default `.pdf` | Mobile / iPhone PWA | 100% Τοπικό & Ιδιωτικό |
+| Λύση | Μέγεθος στον δίσκο | Background RAM | Prepress CMYK/RGB/DPI | Windows Default `.pdf` | 100% Τοπικό |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Adobe Acrobat Pro | ~2.500 MB | 200–500 MB | Ναι | Ξεχωριστό app | Όχι (Cloud) |
-| PDFgear | 377.6 MB | ~35 MB | Ναι | Ξεχωριστό app | Ναι |
-| **NillyDoc Pro** | **~1.9 MB** | **0 MB** | **Ναι (Native)** | **Ναι (100% Responsive)** | **Ναι (0 CDNs)** |
+| Adobe Acrobat Pro | ~2.500 MB | 200–500 MB | Ναι (Συνδρομή) | Ναι | Όχι (Cloud) |
+| PDFgear | 377.6 MB | ~35 MB | Όχι | Ναι | Ναι |
+| **NillyDoc Pro v1.6.0** | **~765 KB (1 EXE)** | **0 MB** | **Ναι (Offline Preflight)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
 
 ---
 
-## Τι κάνει το NillyDoc Pro
+## Δυνατότητες NillyDoc Pro v1.6.0
 
-- **Acrobat-Style Continuous Scroll, Direct Inline Editing & Έξυπνη Αναζήτηση (v1.3):**
-  - **Συνεχές Scroll σε Όλες τις Σελίδες (Virtualized Continuous Scroll):** κυλάς ομαλά με τη ροδέλα, τα βελάκια (`↑/↓`) ή touch σε όλο το έγγραφο χωρίς να πατάς σελίδα-σελίδα, με αυτόματο συγχρονισμό μετρητή & thumbnails και χαμηλή RAM ακόμα και σε μεγάλα PDF.
-  - **Αστραπιαία Αναζήτηση (`Ctrl+F` / `F3`) σε Ελληνικά & Αγγλικά:** λειτουργεί ακόμα και με ελληνικό πληκτρολόγιο (`EL`), ενώνει σπασμένα PDF text spans, αγνοεί τόνους & τελικό σίγμα (`ς ↔ σ`), μαρκάρει ακριβώς τη λέξη και **σκρολάρει αυτόματα** στο σημείο του αποτελέσματος.
-  - **Άμεση Επεξεργασία Κειμένου πάνω στη Σελίδα (WYSIWYG Inline Edit):** στο εργαλείο **Κείμενο (`T`)**, κάνεις κλικ πάνω σε **οποιοδήποτε υπάρχον κείμενο του PDF** για να το επεξεργαστείς επί τόπου (ανιχνεύει αυτόματα το χρώμα φόντου της σελίδας και καλύπτει το παλιό κείμενο!), ή σε κενό σημείο για άμεση πληκτρολόγηση χωρίς popups — με **Bold (`B`)**, φόντο (`BG`), drag-resize γωνίας, διπλό κλικ για επανεπεξεργασία και **`Alt+Σύρσιμο`** για αντιγραφή.
-  - **Επιλογή & Αντιγραφή Κειμένου (`Ctrl+C`)** απευθείας από οποιοδήποτε PDF (ΙΒΑΝ, ΑΦΜ, παράγραφοι) μέσω native text layer.
-  - **Άμεση Επικόλληση Εικόνας (`Ctrl+V`)** απευθείας από το πρόχειρο (ιδανικό με `Nilly QuickSnap Ctrl+Alt+S` ή λογότυπα).
-  - **Whiteout / Κάλυψη**, **Σχόλια (Sticky Notes)** με αριθμημένες καρφίτσες πάνω στη σελίδα & δεξί panel σχολίων.
-  - **Μαρκαδόρος (Highlight)**, **Ελεύθερο Στυλό**, **Βέλος**, **Πλαίσιο**.
-  - **Υπογραφή** (σχεδίαση με ποντίκι/δάχτυλο ή PNG, με αποθήκευση τοπικά για 1-click επαναχρησιμοποίηση).
-  - **Σφραγίδες** (`ΕΓΚΡΙΘΗΚΕ`, `ΠΡΟΣΧΕΔΙΟ`, `ΕΜΠΙΣΤΕΥΤΙΚΟ`, `ΕΞΟΦΛΗΘΗΚΕ`, `NILLY GRAPHICS` ή δική σου).
-  - **Εργονομία Γραφίστα:** `Ctrl + Ροδέλα` για ομαλό zoom, `Space + Σύρσιμο` (ή μεσαίο κλικ) για Hand Pan, `Ctrl+0` (Fit) / `Ctrl+1` (100%).
-- **Εργαλεία Prepress & Εγγράφου (`⋯` Studio Menu):**
-  - **Υδατογράφημα (Watermark)** σε όλες τις σελίδες (διαγώνιο 45°, οριζόντιο ή επαναλαμβανόμενο — ιδανικό για πελατειακά `ΠΡΟΣΧΕΔΙΟ` proofs).
-  - **Αυτόματη Αρίθμηση Σελίδων** (`1 / N` ή `1`, κάτω αριστερά / κέντρο / δεξιά).
-  - **Ιδιότητες & Διαστάσεις Prepress (`Ctrl+D`):** ακριβείς διαστάσεις σελίδας σε **`mm`, `cm` & `pt`** + αυτόματη αναγνώριση φορμά (`A4`, `A3`, `A5`, `Letter` κ.λπ.) + επεξεργασία PDF Title/Author.
-  - **Εξαγωγή 1 ή Όλων των Σελίδων σε PNG / JPG (`150` ή `300 DPI`)**.
-- **Πολλές Εικόνες → 1 PDF με Ταυτόχρονο Resize (Interactive Size Picker):**
-  - Διάλεξε ή σύρε (Drag & Drop) 1 έως 100+ εικόνες (JPG, PNG, WebP).
-  - Σε ρωτάει άμεσα το μέγεθος με **live εκτίμηση MB**:
-    - **Small** (`max 1200 px` — για Email / WhatsApp)
-    - **Medium** (`max 1920 px` — ισορροπημένο)
-    - **Large** (`max 3000 px` — εκτύπωση)
-    - **Original** (`100%` αρχική ανάλυση)
-  - Επιλογή διάταξης: **A4 Κάθετο**, **A4 Οριζόντιο**, ή **Μέγεθος Εικόνας**.
-- **Έξυπνη Αποθήκευση & Συμπίεση PDF (`Ctrl+S`):**
-  - **Original Vector** (κρατάει 100% καθαρό vector κείμενο + crisp Ελληνικά σχόλια & υπογραφές)
-  - **Small (~110 DPI)** / **Medium (~150 DPI)** / **Large (~240 DPI)** για άμεση μείωση μεγέθους αρχείου.
-- **Διαχείριση Σελίδων & Αναζήτηση:**
-  - Thumbnails με **Περιστροφή 90°**, **Αλλαγή σειράς (↑/↓)**, **Αντιγραφή**, **Διαγραφή**, **+ Κενή A4 σελίδα**.
-  - **Ένωση PDF (Merge)** & **Εξαγωγή Σελίδων (Split)**.
-  - **Αναζήτηση κειμένου (`Ctrl+F`)** χωρίς ευαισθησία στους ελληνικούς τόνους.
-- **Prepress Minimal Design (Dark & Light) + 100% Responsive Mobile UI:**
-  - Χρωματικά ουδέτερο dark studio desk (`#16171A`) για ακριβή προεπισκόπηση χρωμάτων + Light paper mode.
-  - Στα κινητά, τα εργαλεία μετατρέπονται αυτόματα σε **bottom touch dock** με iOS-style bottom sheets.
+- **Ήρεμη Προβολή + Επεξεργασία On-Demand (`E`) & Κατηγοριοποιημένα `Εργαλεία ▾`:**
+  - Όταν ανοίγεις ένα PDF βλέπεις καθαρό το έγγραφο χωρίς χύμα μπάρες εργαλείων.
+  - Με κλικ στο **Επεξεργασία (`E`)** ανοίγει η καθαρή μπάρα επεξεργασίας & διαστάσεων — και με **✓ Τέλος (`Esc`)** επιστρέφεις στην ήρεμη προβολή.
+- **Prepress & Preflight Studio (`Shift+P` — Για Γραφίστες & Τυπογραφεία):**
+  - **Πραγματικός Εντοπισμός RGB (Zero False Positives):** αναλύει απευθείας raw PDF content streams & Form XObjects, βρίσκει κάθε **RGB εικόνα, RGB διάνυσμα, RGB κείμενο & RGB gradient**, και τα επισημαίνει με φωτεινά πλαίσια πάνω στις σελίδες + κλικ για άμεση μετάβαση.
+  - **Χρωματικά Προφίλ & Spot / Pantone Μελάνια:** διαβάζει `OutputIntents` & `ICCBased` προφίλ (`ISO Coated v2 (ECI)`, `FOGRA39`, `PDF/X-1a`, `PDF/X-4`) και εντοπίζει όλα τα **Spot / Pantone / CutContour / DieLine / White / Varnish** μελάνια.
+  - **Πραγματικό Effective DPI για Όλες τις Εικόνες:** υπολογίζει το πραγματικό DPI στην τοποθετημένη διάσταση (`mm`), επισημαίνει εικόνες `< 300 DPI` / `< 150 DPI` και τις δείχνει πάνω στη σελίδα.
+  - **Έλεγχος Προεκτύπωσης:** `TrimBox` / `BleedBox` / **Safe Zone 3 mm** οπτικοί οδηγοί + επεξεργαστής Boxes, έλεγχος ενσωματωμένων γραμματοσειρών (και CID/Type0 Ελληνικών), **White Overprint trap**, **Rich Black μικρό κείμενο (<12 pt)**, **Hairlines (<0.25 pt)**, **TAC > 300%**, Overprint & Live Transparency + **Πιπέτα CMYK / TAC% (`K`)** & εξαγωγή Report στο **NillyNote Pro**.
+- **Ακριβείς Διαστάσεις Παντού (`mm` / `cm` / `pt` / `in`):**
+  - Live διαστάσεις **Σελίδας (`Trim` + `Bleed`)**, **Συνόλου Εγγράφου** (μεικτά μεγέθη & συνολικό εμβαδόν `cm²`) και **Επιλεγμένου Αντικειμένου / Πολλαπλής Επιλογής** (`X`, `Y`, `W`, `H`, `°` με 8 λαβές αλλαγής μεγέθους, `<3 mm` Safe Zone warning, `Ctrl+D`, `Arrow` nudge 0.5 mm & **Χάρακα Μέτρησης `L`**).
+- **Πλήρης Επεξεργασία PDF & Σελίδων:**
+  - Άμεση inline επεξεργασία υπαρχόντων κειμένων (με αυτόματο sample φόντου & μελανιού), νέο κείμενο (Sans/Serif/Mono, Bold, Italic, **100% K Black**, Custom CMYK/HEX), έξυπνη κάλυψη φόντου (Whiteout), εικόνες/λογότυπα, σχήματα (Πλαίσιο, Έλλειψη, Βέλος, Στυλό, Highlight), υπογραφές, σφραγίδες, σχόλια, υδατογράφημα, αρίθμηση σελίδων, Merge, Split, **Εικόνες → PDF (με Resize)**, συμπίεση PDF, εξαγωγή PNG/JPG `300 DPI` & ελληνική αναζήτηση `Ctrl+F`.
 
 ---
 
-## Εγκατάσταση στα Windows 11 (Προεπιλεγμένο Πρόγραμμα για `.pdf`)
+## Εγκατάσταση στα Windows 10/11 (1 Μόνο `.exe` — Zero Admin)
 
-1. Κατέβασε το `NillyDoc-Pro-v1.3-Portable.zip` από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) και αποσυμπίεσέ το (π.χ. `C:\Tools\NillyDocPro`).
-2. Τρέξε με διπλό κλικ το **`Install_NillyDocPro.bat`** (δεν απαιτεί δικαιώματα Administrator!).
-   - Μεταγλωττίζει αυτόματα το ultra-light `NillyDocPro.exe` (~25 KB, zero Electron).
-   - Εγγράφει το **NillyDoc Pro** στα Windows για αρχεία `.pdf` και δημιουργεί συντομεύσεις σε Desktop & Start Menu.
-3. Για να ανοίγει κάθε `.pdf` με διπλό κλικ στο **NillyDoc Pro**:
-   - Κάνε δεξί κλικ σε οποιοδήποτε `.pdf` → **Άνοιγμα με** → **NillyDoc Pro** → **Πάντα** *(ή από Ρυθμίσεις Windows → Προεπιλεγμένες εφαρμογές → NillyDoc Pro)*.
-
-### Απεγκατάσταση
-Τρέξε το **`Uninstall_NillyDocPro.bat`** (αφαιρεί μόνο τις συντομεύσεις & τις εγγραφές `.pdf` στο `HKCU` χωρίς να αγγίξει κανένα αρχείο σου).
-
----
-
-## Χρήση σε Κινητό (iPhone / Android) ή Hosting στο Site σου (π.χ. Hostinger)
-
-Ο φάκελος **`web/`** είναι 100% αυτόνομο static PWA (0 backend, 0 εξωτερικά CDNs, ~1.9 MB συνολικά):
-- Ανέβασε απλά τα περιεχόμενα του φακέλου `web/` σε έναν φάκελο στο site σου (π.χ. `https://nillygraphics.com/nillydoc/`) ή ενεργοποίησε **GitHub Pages**.
-- Στο **iPhone (Safari)**: άνοιξε το link → **Κοινοποίηση** → **Προσθήκη στην Οθόνη Αφετηρίας** — λειτουργεί σαν native εφαρμογή με 100% ιδιωτικότητα!
+1. Κατέβασε το **`NillyDoc-Pro-v1.6.0-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
+2. Τρέξε το **`NillyDocPro.exe`**: εγγράφεται αυτόματα στα Windows για αρχεία `.pdf` (χωρίς Administrator) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.
+3. Για να ανοίγει κάθε `.pdf` με διπλό κλικ: Δεξί κλικ σε `.pdf` → **Άνοιγμα με** → **NillyDoc Pro** → **Πάντα**.
+4. **Απεγκατάσταση:** Τρέξε `NillyDocPro.exe --uninstall`.
 
 ---
 
@@ -82,8 +47,7 @@
 
 - **Δημιουργός:** **created by [Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)**
 - **Άδεια:** MIT License
-- **Offline Open-Source PDF Engines:** `pdf.js` (Apache-2.0) & `pdf-lib` (MIT), ενσωματωμένα τοπικά στον φάκελο `web/vendor/`.
-
+- **Offline Open-Source PDF Engines:** `pdf.js` (Apache-2.0) & `pdf-lib` (MIT), ενσωματωμένα τοπικά.
 
 ## Third-party libraries
 

@@ -3,31 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#16171A" />
+  <meta name="theme-color" content="#141519" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NillyDoc Pro" />
   <meta name="author" content="Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" />
-  <meta name="description" content="NillyDoc Pro — Πανάλαφρος, minimal PDF Editor με σχόλια, υπογραφές, επεξεργασία και έξυπνη μετατροπή εικόνων σε PDF. created by Nilly graphics (Sotiris Christos)." />
-  <title>NillyDoc Pro — PDF Studio | Nilly graphics</title>
-  <link rel="icon" type="image/png" sizes="128x128" href="./icon-128.png?v=141" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=141" />
-  <link rel="shortcut icon" href="./favicon.ico?v=141" />
-  <link rel="apple-touch-icon" href="./icon-128.png?v=141" />
-  <link rel="manifest" href="./manifest.json?v=153" />
-  <link rel="stylesheet" href="./style.css?v=153" />
-  <link rel="stylesheet" href="./suite-controls.css?v=1" />
+  <meta name="description" content="NillyDoc Pro — Πανάλαφρο Prepress & PDF Studio με έλεγχο CMYK/RGB/DPI, Trim/Bleed, ακριβείς διαστάσεις mm και πλήρη επεξεργασία. created by Nilly graphics (Sotiris Christos)." />
+  <title>NillyDoc Pro — Prepress PDF Studio | Nilly graphics</title>
+  <link rel="icon" type="image/png" sizes="128x128" href="./icon-128.png?v=160" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=160" />
+  <link rel="shortcut icon" href="./favicon.ico?v=160" />
+  <link rel="apple-touch-icon" href="./icon-128.png?v=160" />
+  <link rel="manifest" href="./manifest.json?v=160" />
+  <link rel="stylesheet" href="./style.css?v=160" />
+  <link rel="stylesheet" href="./suite-controls.css?v=160" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- TOP STUDIO BAR -->
+    <!-- TOP STUDIO BAR (Calm default view — Edit tools appear ONLY in Edit Mode!) -->
     <header class="topbar">
       <div class="topbar-left">
-        <button id="btnToggleThumbs" class="icon-btn" title="Σελίδες (Thumbnails)" aria-label="Σελίδες">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="16" rx="1"/><rect x="12" y="4" width="9" height="16" rx="1"/></svg>
+        <button id="btnToggleThumbs" class="icon-btn" title="Σελίδες (Thumbnails)" aria-label="Σελίδες" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="6" height="16" rx="1"/><rect x="12" y="4" width="9" height="16" rx="1"/></svg>
         </button>
         <div class="brand" id="btnHomeLogo" title="NillyDoc Pro — created by Nilly graphics (Sotiris Christos)">
-          <img src="./icon.svg?v=141" alt="" width="20" height="20" style="border-radius:5px;display:block;flex-shrink:0;" />
+          <img src="./icon.svg?v=160" alt="" width="20" height="20" style="border-radius:5px;display:block;flex-shrink:0;" />
           <span class="brand-name">NillyDoc Pro</span>
         </div>
         <span id="docFileName" class="doc-filename" title=""></span>
@@ -35,22 +35,22 @@
 
       <div class="topbar-center" id="navControls" hidden>
         <div class="pill-group">
-          <button id="btnPrevPage" class="icon-btn sm" title="Προηγούμενη σελίδα">‹</button>
+          <button id="btnPrevPage" class="icon-btn sm" title="Προηγούμενη σελίδα (PageUp)">‹</button>
           <span class="page-counter"><input id="inpPageNum" type="number" min="1" value="1" aria-label="Αριθμός σελίδας" /> / <span id="lblPageTotal">1</span></span>
-          <button id="btnNextPage" class="icon-btn sm" title="Επόμενη σελίδα">›</button>
+          <button id="btnNextPage" class="icon-btn sm" title="Επόμενη σελίδα (PageDown)">›</button>
         </div>
         <div class="pill-group">
           <button id="btnZoomOut" class="icon-btn sm" title="Σμίκρυνση">−</button>
           <span id="lblZoom" class="zoom-label">100%</span>
           <button id="btnZoomIn" class="icon-btn sm" title="Μεγέθυνση">+</button>
-          <button id="btnZoomFit" class="text-btn sm" title="Προσαρμογή σε οθόνη">Fit</button>
+          <button id="btnZoomFit" class="text-btn sm" title="Προσαρμογή σε οθόνη (Ctrl+0)">Fit</button>
         </div>
         <div class="pill-group" id="viewModeGroup">
           <button id="btnViewSingle" class="icon-btn sm active" title="Μονή σελίδα (1)" aria-label="Μονή σελίδα">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="1.5"/></svg>
           </button>
           <button id="btnViewSpread" class="icon-btn sm" title="Διπλή σελίδα δίπλα-δίπλα / Spread (2)" aria-label="Διπλή σελίδα">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="9" height="16" rx="1"/><rect x="13" y="4" width="9" height="16" rx="1"/></svg>
           </button>
           <button id="btnSpreadCover" class="text-btn sm active" title="Σελίδα 1 μόνη ως Εξώφυλλο (1 | 2-3 | 4-5)" hidden>Εξώφ.</button>
         </div>
@@ -65,29 +65,56 @@
           <span class="hide-xs">Εικόνες → PDF</span>
           <span class="show-xs">Img→PDF</span>
         </button>
-        <button id="btnSearchToggle" class="icon-btn" title="Αναζήτηση κειμένου (Ctrl+F)" hidden>
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+
+        <!-- Clean Studio Mode Toggles (visible only when a PDF is open!) -->
+        <button id="btnEditMode" class="studio-pill-btn" title="Άνοιγμα / Κλείσιμο Επεξεργασίας PDF (E)" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          <span>Επεξεργασία</span>
         </button>
-        <button id="btnToggleComments" class="icon-btn" title="Σχόλια εγγράφου" hidden>
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span id="badgeComments" class="count-badge" hidden>0</span>
+
+        <button id="btnTogglePrepress" class="studio-pill-btn" title="Prepress & Preflight Studio: CMYK, RGB Finder, DPI, Trim/Bleed (Shift+P)" aria-pressed="false" hidden>
+          <span id="prepressDot" class="status-dot"></span>
+          <span>Prepress</span>
+          <span id="badgePrepress" class="inline-pill-badge" hidden></span>
         </button>
+
+        <button id="btnSearchToggle" class="icon-btn" title="Αναζήτηση κειμένου (Ctrl+F)" aria-label="Αναζήτηση" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+        </button>
+
+        <!-- Categorized Ariakit Tools Popover Menu -->
         <div class="menu-anchor" id="moreMenuWrap" hidden>
-          <button id="btnMoreMenu" class="icon-btn" title="Εργαλεία PDF (Ένωση, Split, Υδατογράφημα, Αρίθμηση, mm)" aria-label="Περισσότερα">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+          <button id="btnMoreMenu" class="studio-pill-btn" title="Εργαλεία PDF & Προεκτύπωσης" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="hide-xs">Εργαλεία</span>
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <div id="moreMenu" class="popover-menu" hidden>
-            <button class="menu-item" id="btnMergePdf"><span>+ Ένωση με άλλο PDF</span><em>Merge</em></button>
-            <button class="menu-item" id="btnSplitPdf"><span>Εξαγωγή Σελίδων</span><em>Split</em></button>
+          <div id="moreMenu" class="popover-menu" role="menu" aria-label="Εργαλεία" hidden>
+            <div class="menu-section-label">Προεκτύπωση &amp; Μέτρηση</div>
+            <button class="menu-item" role="menuitem" id="btnMenuPrepress"><span>Prepress &amp; Preflight (CMYK / RGB / DPI)</span><em>Shift+P</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuFindRgb"><span>Εντοπισμός &amp; Επισήμανση RGB</span><em>RGB</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuGuides"><span>Οδηγοί Trim / Bleed / 3mm</span><em>G</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuMeasure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuEyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuPageBoxes"><span>Επεξεργασία Trim / Bleed Boxes</span><em>Boxes</em></button>
             <div class="menu-sep"></div>
-            <button class="menu-item" id="btnWatermarkOpen"><span>Υδατογράφημα (όλες οι σελ.)</span><em>Proof</em></button>
-            <button class="menu-item" id="btnPageNumsOpen"><span>Αρίθμηση Σελίδων</span><em>1 / N</em></button>
-            <button class="menu-item" id="btnExportImgsOpen"><span>Εξαγωγή σε Εικόνες</span><em>PNG/JPG</em></button>
+            <div class="menu-section-label">Αρχείο &amp; Σελίδες</div>
+            <button class="menu-item" role="menuitem" id="btnMenuOpenPdf"><span>Άνοιγμα άλλου PDF…</span><em>Ctrl+O</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuImgsToPdf"><span>Εικόνες → PDF (με Resize)</span><em>Img→PDF</em></button>
+            <button class="menu-item" role="menuitem" id="btnMergePdf"><span>+ Ένωση με άλλο PDF</span><em>Merge</em></button>
+            <button class="menu-item" role="menuitem" id="btnSplitPdf"><span>Εξαγωγή Σελίδων</span><em>Split</em></button>
+            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή σε Εικόνες (300 DPI)</span><em>PNG/JPG</em></button>
             <div class="menu-sep"></div>
-            <button class="menu-item" id="btnDocInfoOpen"><span>Ιδιότητες &amp; Διαστάσεις (mm)</span><em>Ctrl+D</em></button>
-            <button class="menu-item" id="btnRevealPdf" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Folder</em></button>
+            <div class="menu-section-label">Έγγραφο</div>
+            <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
+            <button class="menu-item" role="menuitem" id="btnWatermarkOpen"><span>Υδατογράφημα (Proof)</span><em>Watermark</em></button>
+            <button class="menu-item" role="menuitem" id="btnPageNumsOpen"><span>Αρίθμηση Σελίδων</span><em>1 / N</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuPrint"><span>Εκτύπωση</span><em>Ctrl+P</em></button>
+            <button class="menu-item" role="menuitem" id="btnDocInfoOpen"><span>Ιδιότητες &amp; Μεταδεδομένα</span><em>Ctrl+D</em></button>
+            <button class="menu-item" role="menuitem" id="btnRevealPdf" hidden><span>Φάκελος (NillyFiles / Explorer)</span><em>Folder</em></button>
           </div>
         </div>
+
         <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Συμπίεση PDF (Ctrl+S)" hidden>Αποθήκευση</button>
         <button id="btnThemeToggle" class="icon-btn" title="Εναλλαγή Dark / Light" aria-label="Θέμα">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
@@ -104,84 +131,130 @@
       <button id="btnSearchClose" class="icon-btn sm" title="Κλείσιμο">✕</button>
     </div>
 
-    <!-- STUDIO TOOL STRIP (Desktop sub-bar / Mobile bottom dock!) -->
+    <!-- CONTEXTUAL EDIT RIBBON (HIDDEN BY DEFAULT — Opens cleanly ONLY when user clicks "Επεξεργασία"!) -->
     <nav id="toolStrip" class="tool-strip" hidden aria-label="Εργαλεία επεξεργασίας">
       <div class="tool-group">
-        <button class="tool-btn active" data-tool="select" title="Επιλογή / Μετακίνηση / Διπλό κλικ για αλλαγή κειμένου (V)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.5L9 21z"/></svg>
+        <button class="tool-btn active" data-tool="select" title="Επιλογή / Μετακίνηση / Πολλαπλή επιλογή (Shift+Click ή drag) (V)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.5L9 21z"/></svg>
           <span>Επιλογή</span>
         </button>
-        <button class="tool-btn" data-tool="edittext" title="Επεξεργασία υπαρχόντων κειμένων PDF — κλικ σε οποιαδήποτε γραμμή (E)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          <span>Επεξεργασία</span>
+        <button class="tool-btn" data-tool="edittext" title="Άμεση επεξεργασία υπαρχόντων κειμένων PDF — κλικ σε οποιαδήποτε γραμμή (E)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          <span>Κείμενο PDF</span>
         </button>
-        <button class="tool-btn" data-tool="text" title="Προσθήκη Νέου Κειμένου — Ελληνικά & Αγγλικά (T)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-          <span>Κείμενο</span>
-        </button>
-        <button class="tool-btn" data-tool="whiteout" title="Whiteout / Κάλυψη παλιού κειμένου (W)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/></svg>
-          <span>Whiteout</span>
-        </button>
-        <button class="tool-btn" data-tool="note" title="Σχόλιο / Sticky Note (N)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-          <span>Σχόλιο</span>
-        </button>
-        <button class="tool-btn" data-tool="highlight" title="Μαρκαδόρος / Highlight (H)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
-          <span>Highlight</span>
-        </button>
-        <button class="tool-btn" data-tool="pen" title="Ελεύθερο Στυλό (P)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
-          <span>Στυλό</span>
-        </button>
-        <button class="tool-btn" data-tool="arrow" title="Βέλος (A)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="10 5 19 5 19 14"/></svg>
-          <span>Βέλος</span>
-        </button>
-        <button class="tool-btn" data-tool="rect" title="Πλαίσιο (R)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="1.5"/></svg>
-          <span>Πλαίσιο</span>
-        </button>
-        <button class="tool-btn" data-tool="sign" title="Υπογραφή (S)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c2-4 4-8 6-8s1 6 3 6 3-4 5-4 2 4 4 4"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
-          <span>Υπογραφή</span>
-        </button>
-        <button class="tool-btn" data-tool="stamp" title="Σφραγίδα (M)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 18h14v3H5z"/><path d="M7 18v-2a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v2"/><circle cx="12" cy="7" r="3"/></svg>
-          <span>Σφραγίδα</span>
+        <button class="tool-btn" data-tool="text" title="Νέο κείμενο (Ελληνικά & Αγγλικά) (T)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          <span>+ Κείμενο</span>
         </button>
         <button class="tool-btn" data-tool="image" title="Εισαγωγή Εικόνας / Λογοτύπου (I)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
           <span>Εικόνα</span>
+        </button>
+        <button class="tool-btn" data-tool="whiteout" title="Έξυπνη κάλυψη / Whiteout (παίρνει αυτόματα το χρώμα φόντου ή λευκό) (W)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/></svg>
+          <span>Κάλυψη</span>
+        </button>
+
+        <!-- Clean Grouped Shapes & Markup Menu (Ariakit Menu — zero sprawling clutter!) -->
+        <div class="menu-anchor" id="drawMenuWrap">
+          <button id="btnDrawMenu" class="tool-btn" title="Σχήματα, Σχόλια, Υπογραφή, Σφραγίδα, Χάρακας" aria-haspopup="menu" aria-expanded="false" aria-controls="drawMenu">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><circle cx="17" cy="7" r="4"/><path d="M3 21l8-8"/><path d="M13 17l4 4 4-8"/></svg>
+            <span id="lblDrawTool">Σχεδίαση</span>
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="drawMenu" class="popover-menu left" role="menu" aria-label="Σχεδίαση και Σημάνσεις" hidden>
+            <button class="menu-item" role="menuitem" data-subtool="rect"><span>Πλαίσιο / Ορθογώνιο</span><em>R</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="ellipse"><span>Έλλειψη / Κύκλος</span><em>O</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="arrow"><span>Βέλος</span><em>A</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="pen"><span>Ελεύθερο Στυλό</span><em>P</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="highlight"><span>Μαρκαδόρος (Highlight)</span><em>H</em></button>
+            <div class="menu-sep"></div>
+            <button class="menu-item" role="menuitem" data-subtool="note"><span>Σχόλιο / Sticky Note</span><em>N</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="sign"><span>Υπογραφή</span><em>S</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="stamp"><span>Σφραγίδα</span><em>M</em></button>
+            <div class="menu-sep"></div>
+            <button class="menu-item" role="menuitem" data-subtool="measure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="eyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
+          </div>
+        </div>
+
+        <button class="tool-btn" data-tool="measure" title="Χάρακας / Μέτρηση ακριβών διαστάσεων σε mm (L)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.3 8.7l-6-6a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11.2-11.2a1 1 0 0 0 0-1.4z"/><line x1="7.5" y1="10.5" x2="9.5" y2="12.5"/><line x1="10.5" y1="7.5" x2="12.5" y2="9.5"/><line x1="13.5" y1="4.5" x2="15.5" y2="6.5"/></svg>
+          <span>Μέτρηση</span>
         </button>
       </div>
 
       <div class="tool-divider"></div>
 
-      <!-- Contextual Ink & Size Controls -->
+      <!-- Compact Pro Style Controls (Color Popover + Typography) -->
       <div class="tool-props" id="toolProps">
-        <div class="ink-dots" id="inkPalette">
-          <button class="ink-dot active" data-color="#DC2626" style="--c:#DC2626" title="Κόκκινο"></button>
-          <button class="ink-dot" data-color="#2563EB" style="--c:#2563EB" title="Μπλε"></button>
-          <button class="ink-dot" data-color="#EAB308" style="--c:#EAB308" title="Κίτρινο"></button>
-          <button class="ink-dot" data-color="#059669" style="--c:#059669" title="Πράσινο"></button>
-          <button class="ink-dot" data-color="#111827" style="--c:#111827" title="Μαύρο"></button>
-          <button class="ink-dot" data-color="#FFFFFF" style="--c:#FFFFFF" title="Λευκό"></button>
+        <div class="menu-anchor" id="colorMenuWrap">
+          <button id="btnColorPop" class="color-trigger" title="Χρώμα, CMYK / 100% K & Διαφάνεια" aria-haspopup="dialog" aria-expanded="false">
+            <span id="activeColorSwatch" class="color-swatch-dot" style="background:#111827"></span>
+            <span id="activeColorCmyk" class="mono-micro">0/0/0/100</span>
+          </button>
+          <div id="colorPopover" class="popover-menu color-popover" hidden>
+            <div class="menu-section-label">Προεπιλογές Εκτύπωσης</div>
+            <div class="ink-dots" id="inkPalette">
+              <button class="ink-dot active" data-color="#000000" style="--c:#000000" title="100% K Καθαρό Μαύρο (0/0/0/100)"></button>
+              <button class="ink-dot" data-color="#FFFFFF" style="--c:#FFFFFF" title="Λευκό (0/0/0/0)"></button>
+              <button class="ink-dot" data-color="#DC2626" style="--c:#DC2626" title="Κόκκινο"></button>
+              <button class="ink-dot" data-color="#FC961F" style="--c:#FC961F" title="Πορτοκαλί"></button>
+              <button class="ink-dot" data-color="#00AEEF" style="--c:#00AEEF" title="Process Cyan"></button>
+              <button class="ink-dot" data-color="#EC008C" style="--c:#EC008C" title="Process Magenta"></button>
+              <button class="ink-dot" data-color="#FFF200" style="--c:#FFF200" title="Process Yellow"></button>
+              <button class="ink-dot" data-color="#059669" style="--c:#059669" title="Πράσινο"></button>
+            </div>
+            <div class="color-custom-row">
+              <input id="inpCustomColor" type="color" value="#000000" title="Επιλογή οποιουδήποτε χρώματος" />
+              <input id="inpHexColor" type="text" class="mini-input mono" value="#000000" maxlength="7" aria-label="HEX" />
+              <button id="btnPick100K" class="toggle-chip" title="Καθαρό 100% K Μαύρο για εκτύπωση">100K</button>
+              <button id="btnSampleColor" class="toggle-chip" title="Πιπέτα από το PDF">Πιπέτα</button>
+            </div>
+            <div id="lblPopCmyk" class="cmyk-readout">CMYK ≈ C0 M0 Y0 K100 · TAC 100%</div>
+            <div class="color-slider-row">
+              <span>Διαφάνεια</span>
+              <input id="rngObjOpacity" type="range" min="10" max="100" value="100" />
+              <strong id="lblObjOpacity">100%</strong>
+            </div>
+            <div class="color-slider-row">
+              <span>Πάχος (pt)</span>
+              <input id="rngObjStroke" type="range" min="0.5" max="12" step="0.5" value="2" />
+              <strong id="lblObjStroke">2.0 pt</strong>
+            </div>
+            <label class="check-row compact-check">
+              <input id="chkShapeFill" type="checkbox" />
+              <span>Γέμισμα σχήματος (Fill)</span>
+            </label>
+          </div>
         </div>
-        <select id="selStrokeSize" class="mini-select" title="Μέγεθος γραμματοσειράς / γραμμής">
-          <option value="10">10</option>
-          <option value="12">12</option>
-          <option value="14">14</option>
-          <option value="16" selected>16</option>
-          <option value="18">18</option>
-          <option value="22">22</option>
-          <option value="28">28</option>
-          <option value="36">36</option>
-          <option value="48">48</option>
+
+        <select id="selFontFamily" class="mini-select" title="Γραμματοσειρά">
+          <option value="sans" selected>Sans</option>
+          <option value="serif">Serif</option>
+          <option value="mono">Mono</option>
         </select>
+
+        <select id="selStrokeSize" class="mini-select" title="Μέγεθος κειμένου (pt)">
+          <option value="7">7 pt</option>
+          <option value="8">8 pt</option>
+          <option value="9">9 pt</option>
+          <option value="10">10 pt</option>
+          <option value="11">11 pt</option>
+          <option value="12">12 pt</option>
+          <option value="14">14 pt</option>
+          <option value="16" selected>16 pt</option>
+          <option value="18">18 pt</option>
+          <option value="22">22 pt</option>
+          <option value="28">28 pt</option>
+          <option value="36">36 pt</option>
+          <option value="48">48 pt</option>
+          <option value="64">64 pt</option>
+        </select>
+
         <button id="btnTextBold" class="toggle-chip active" title="Έντονα (Bold)">B</button>
-        <button id="btnTextBg" class="toggle-chip" title="Λευκό φόντο πίσω από το κείμενο (καλύπτει παλιό κείμενο)">BG</button>
+        <button id="btnTextItalic" class="toggle-chip" title="Πλάγια (Italic)"><em>I</em></button>
+        <button id="btnTextBg" class="toggle-chip" title="Φόντο κάλυψης πίσω από το κείμενο">BG</button>
       </div>
 
       <div class="tool-divider"></div>
@@ -189,15 +262,51 @@
       <div class="tool-group compact">
         <button id="btnUndo" class="icon-btn sm" title="Αναίρεση (Ctrl+Z)">↶</button>
         <button id="btnRedo" class="icon-btn sm" title="Επανάληψη (Ctrl+Y)">↷</button>
-        <button id="btnDelSelected" class="icon-btn sm danger" title="Διαγραφή επιλεγμένου (Del)" aria-label="Διαγραφή" hidden>
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-        </button>
-        <button id="btnExportPng" class="text-btn sm" title="Εξαγωγή τρέχουσας σελίδας σε PNG">PNG</button>
-        <button id="btnPrint" class="icon-btn sm" title="Εκτύπωση (Ctrl+P)" aria-label="Εκτύπωση">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        </button>
+        <button id="btnEditPageBoxes" class="text-btn sm" title="Επεξεργασία διαστάσεων Trim / Bleed σελίδας">Boxes</button>
+        <button id="btnExitEdit" class="secondary-btn sm" title="Έξοδος από Επεξεργασία (Esc)">✓ Τέλος</button>
       </div>
     </nav>
+
+    <!-- LIVE DIMENSIONS & TRANSFORM INSPECTOR BAR (Visible in Edit Mode or when Measuring!) -->
+    <div id="editDimBar" class="dim-bar" hidden>
+      <div class="dim-bar-group">
+        <span class="dim-tag">ΣΕΛΙΔΑ</span>
+        <button id="lblDimPage" class="dim-pill-btn" title="Κλικ για αλλαγή Trim / Bleed σελίδας">—</button>
+        <span class="dim-sep">·</span>
+        <span class="dim-tag">ΣΥΝΟΛΟ</span>
+        <span id="lblDimTotal" class="dim-val">—</span>
+      </div>
+
+      <div class="dim-bar-group" id="selTransformGroup" hidden>
+        <span class="dim-sep">|</span>
+        <span id="lblSelScope" class="dim-tag accent">ΕΠΙΛΟΓΗ</span>
+        <label class="dim-num"><span>X</span><input id="inpSelX" type="number" step="0.5" /></label>
+        <label class="dim-num"><span>Y</span><input id="inpSelY" type="number" step="0.5" /></label>
+        <label class="dim-num"><span>W</span><input id="inpSelW" type="number" step="0.5" min="0.5" /></label>
+        <label class="dim-num"><span>H</span><input id="inpSelH" type="number" step="0.5" min="0.5" /></label>
+        <label class="dim-num deg"><span>°</span><input id="inpSelRot" type="number" step="1" min="-180" max="180" /></label>
+        <span id="lblSafeWarn" class="safe-warn" hidden title="Κοντά στο ξάκρισμα (TrimBox < 3 mm)">⚠ &lt;3mm</span>
+        <button id="btnDupSelected" class="icon-btn xs" title="Αντιγραφή επιλογής (Ctrl+D)">⧉</button>
+        <button id="btnLayerFront" class="icon-btn xs" title="Μπροστά (Bring Forward)">⤒</button>
+        <button id="btnLayerBack" class="icon-btn xs" title="Πίσω (Send Backward)">⤓</button>
+        <button id="btnDelSelected" class="icon-btn xs danger" title="Διαγραφή επιλογής (Del)" aria-label="Διαγραφή">✕</button>
+      </div>
+
+      <div class="dim-bar-group" id="measureReadoutGroup" hidden>
+        <span class="dim-sep">|</span>
+        <span class="dim-tag accent">ΜΕΤΡΗΣΗ</span>
+        <span id="lblMeasureLive" class="dim-val accent">Σύρε πάνω στη σελίδα για μέτρηση…</span>
+      </div>
+
+      <div class="dim-bar-group right">
+        <div class="unit-switch" id="unitSwitch" role="radiogroup" aria-label="Μονάδα μέτρησης">
+          <button class="unit-btn active" role="radio" aria-checked="true" data-unit="mm">mm</button>
+          <button class="unit-btn" role="radio" aria-checked="false" data-unit="cm">cm</button>
+          <button class="unit-btn" role="radio" aria-checked="false" data-unit="pt">pt</button>
+          <button class="unit-btn" role="radio" aria-checked="false" data-unit="in">in</button>
+        </div>
+      </div>
+    </div>
 
     <!-- MAIN WORKSPACE -->
     <main class="workspace" id="dropTarget">
@@ -206,7 +315,7 @@
         <div class="rail-header">
           <span>Σελίδες</span>
           <div class="rail-actions">
-            <button id="btnAddBlankPage" class="text-btn xs" title="Προσθήκη κενής A4 σελίδας">+ Σελίδα</button>
+            <button id="btnAddBlankPage" class="text-btn xs" title="Προσθήκη κενής σελίδας">+ Σελίδα</button>
             <button id="btnCloseThumbs" class="icon-btn xs mobile-only">✕</button>
           </div>
         </div>
@@ -223,13 +332,13 @@
         <div id="emptyState" class="empty-state">
           <div class="empty-card">
             <div class="empty-icon">
-              <img src="./icon.svg" width="54" height="54" alt="NillyDoc Pro" />
+              <img src="./icon.svg?v=160" width="54" height="54" alt="NillyDoc Pro" />
             </div>
             <h1>Άνοιξε PDF ή ρίξε εικόνες εδώ</h1>
-            <p class="empty-sub">Επεξεργασία, σχόλια, υπογραφές, ένωση και έξυπνη μετατροπή πολλών εικόνων σε PDF με επιλογή μεγέθους. Όλα γίνονται 100% τοπικά στη συσκευή σου.</p>
+            <p class="empty-sub">Πανάλαφρο Prepress &amp; PDF Studio: έλεγχος CMYK / RGB / Spot / DPI, οδηγοί Trim &amp; Bleed, ακριβείς διαστάσεις mm και πλήρης επεξεργασία. 100% τοπικά.</p>
             <div class="empty-actions">
               <button id="btnEmptyOpenPdf" class="primary-btn lg">Άνοιγμα PDF</button>
-              <button id="btnEmptyImgsPdf" class="secondary-btn lg">Εικόνες → PDF (με Resize)</button>
+              <button id="btnEmptyImgsPdf" class="secondary-btn lg">Εικόνες → PDF</button>
             </div>
             <div class="empty-links">
               <button id="btnEmptyBlank" class="ghost-link">Δημιουργία κενού εγγράφου A4</button>
@@ -241,7 +350,73 @@
         <div id="stageWrap" class="stage-wrap" hidden>
           <div id="pagesContainer" class="pages-container"></div>
         </div>
+
+        <!-- LIVE FLOATING EYEDROPPER / INK INSPECTOR HUD -->
+        <div id="eyedropHud" class="eyedrop-hud" hidden>
+          <span id="edSwatch" class="ed-swatch"></span>
+          <div class="ed-info">
+            <div id="edPrimary" class="ed-primary">C0 M0 Y0 K100</div>
+            <div id="edSecondary" class="ed-secondary">TAC 100% · #000000</div>
+          </div>
+        </div>
       </section>
+
+      <!-- RIGHT PREPRESS & PREFLIGHT STUDIO DRAWER -->
+      <aside id="prepressRail" class="side-rail right prepress-rail" hidden aria-label="Prepress Preflight Inspector">
+        <div class="rail-header">
+          <span>Prepress &amp; Preflight</span>
+          <div class="rail-actions">
+            <button id="btnPrepressNote" class="text-btn xs" title="Αποστολή πλήρους Prepress Report στο NillyNote Pro">↗ Note</button>
+            <button id="btnPrepressCopy" class="text-btn xs" title="Αντιγραφή Prepress Report">Αντιγρ.</button>
+            <button id="btnClosePrepress" class="icon-btn xs" title="Κλείσιμο">✕</button>
+          </div>
+        </div>
+
+        <!-- Verdict & Interactive Visual Overlays -->
+        <div class="pp-top">
+          <div id="ppVerdict" class="pp-verdict loading">
+            <span class="pp-verdict-title">Ανάλυση PDF…</span>
+            <span class="pp-verdict-sub">Έλεγχος CMYK, RGB, ICC &amp; Effective DPI</span>
+          </div>
+
+          <div class="pp-toggles">
+            <button id="btnOvRgb" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση όλων των RGB αντικειμένων πάνω στις σελίδες">
+              <span class="pp-dot rgb"></span>
+              <span>Επισήμ. RGB</span>
+              <strong id="cntOvRgb">0</strong>
+            </button>
+            <button id="btnOvBoxes" class="pp-toggle-chip" aria-pressed="false" title="Εμφάνιση TrimBox (πράσινο), BleedBox (ματζέντα) & Safe Zone 3mm (πορτοκαλί)">
+              <span class="pp-dot trim"></span>
+              <span>Trim / Bleed</span>
+            </button>
+            <button id="btnOvDpi" class="pp-toggle-chip" aria-pressed="false" title="Επισήμανση εικόνων κάτω από 300 DPI">
+              <span class="pp-dot dpi"></span>
+              <span>Low DPI</span>
+              <strong id="cntOvDpi">0</strong>
+            </button>
+            <button id="btnOvEyedrop" class="pp-toggle-chip" aria-pressed="false" title="Πιπέτα CMYK / RGB / TAC% πάνω στη σελίδα (K)">
+              <span class="pp-dot ink"></span>
+              <span>Πιπέτα CMYK</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Ariakit Tablist -->
+        <div class="pp-tabs" id="ppTabs" role="tablist" aria-label="Ενότητες Prepress">
+          <button class="pp-tab active" role="tab" aria-selected="true" data-pptab="summary">Έλεγχος</button>
+          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="colors">RGB / Χρώμα</button>
+          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="images">DPI</button>
+          <button class="pp-tab" role="tab" aria-selected="false" data-pptab="boxes">Boxes &amp; Fonts</button>
+        </div>
+
+        <!-- Tab Panels -->
+        <div class="pp-body" id="ppBody">
+          <div class="pp-panel" data-pppanel="summary" id="ppPanelSummary"></div>
+          <div class="pp-panel" data-pppanel="colors" id="ppPanelColors" hidden></div>
+          <div class="pp-panel" data-pppanel="images" id="ppPanelImages" hidden></div>
+          <div class="pp-panel" data-pppanel="boxes" id="ppPanelBoxes" hidden></div>
+        </div>
+      </aside>
 
       <!-- RIGHT COMMENTS DRAWER -->
       <aside id="commentsRail" class="side-rail right" hidden>
@@ -253,9 +428,12 @@
       </aside>
     </main>
 
-    <!-- QUIET STUDIO STATUS FOOTER -->
+    <!-- QUIET STUDIO STATUS FOOTER (Shows Live Page Dimensions, Total Doc Summary & Prepress Pill!) -->
     <footer class="studio-footer">
-      <span id="statusText">Έτοιμο · 100% τοπική επεξεργασία</span>
+      <div class="footer-left">
+        <span id="statusText">Έτοιμο · 100% τοπική επεξεργασία</span>
+        <button id="footerPrepressPill" class="footer-pill" title="Άνοιγμα Prepress & Preflight Inspector" hidden></button>
+      </div>
       <a href="https://nillygraphics.com/" target="_blank" rel="noopener" class="brand-credit">created by Nilly graphics (Sotiris Christos) — nillygraphics.com</a>
     </footer>
   </div>
@@ -268,14 +446,14 @@
   <input id="fileSignImg" type="file" accept="image/png,image/jpeg,image/webp" hidden />
 
   <!-- MODAL 1: MULTI-IMAGES TO PDF + SMART SIZE PICKER -->
-  <div id="modalImgPdf" class="modal-backdrop" hidden>
+  <div id="modalImgPdf" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlImgPdf" hidden>
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2>Εικόνες → PDF με επιλογή μεγέθους</h2>
+          <h2 id="ttlImgPdf">Εικόνες → PDF με επιλογή μεγέθους</h2>
           <p id="lblImgPdfMeta" class="modal-sub">Επίλεξε μέγεθος &amp; διάταξη σελίδας</p>
         </div>
-        <button class="icon-btn sm" data-close="modalImgPdf">✕</button>
+        <button class="icon-btn sm" data-close="modalImgPdf" aria-label="Κλείσιμο">✕</button>
       </div>
 
       <div class="modal-body">
@@ -325,14 +503,14 @@
   </div>
 
   <!-- MODAL 2: SMART SAVE & COMPRESS PDF SHEET -->
-  <div id="modalSave" class="modal-backdrop" hidden>
+  <div id="modalSave" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlSave" hidden>
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2>Αποθήκευση &amp; Μέγεθος PDF</h2>
+          <h2 id="ttlSave">Αποθήκευση &amp; Μέγεθος PDF</h2>
           <p id="lblSaveMeta" class="modal-sub">Επίλεξε αν θες αρχική ποιότητα ή συμπίεση</p>
         </div>
-        <button class="icon-btn sm" data-close="modalSave">✕</button>
+        <button class="icon-btn sm" data-close="modalSave" aria-label="Κλείσιμο">✕</button>
       </div>
 
       <div class="modal-body">
@@ -342,8 +520,8 @@
         <label class="field-label">Μέγεθος εξαγωγής</label>
         <div class="size-grid" id="pdfSaveSizeGrid">
           <button class="size-card active" data-mode="vector">
-            <strong>Original Vector</strong>
-            <span>100% καθαρό κείμενο + σχόλια/υπογραφές</span>
+            <strong>Original Vector (Prepress Safe)</strong>
+            <span>Διατηρεί CMYK / Spot / Trim &amp; Bleed + επεξεργασίες</span>
             <em class="est-tag">Άμεσο</em>
           </button>
           <button class="size-card" data-mode="micro">
@@ -388,14 +566,14 @@
   </div>
 
   <!-- MODAL 3: SIGNATURE PAD -->
-  <div id="modalSign" class="modal-backdrop" hidden>
+  <div id="modalSign" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlSign" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Υπογραφή</h2>
+          <h2 id="ttlSign">Υπογραφή</h2>
           <p class="modal-sub">Σχεδίασε με ποντίκι ή δάχτυλο, ή ανέβασε PNG υπογραφή</p>
         </div>
-        <button class="icon-btn sm" data-close="modalSign">✕</button>
+        <button class="icon-btn sm" data-close="modalSign" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <div class="sign-pad-wrap">
@@ -422,21 +600,21 @@
   </div>
 
   <!-- MODAL 4: STAMPS PICKER -->
-  <div id="modalStamp" class="modal-backdrop" hidden>
+  <div id="modalStamp" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlStamp" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Επιλογή Σφραγίδας</h2>
+          <h2 id="ttlStamp">Επιλογή Σφραγίδας</h2>
           <p class="modal-sub">Πάτα μία σφραγίδα και μετά κλικ στη σελίδα</p>
         </div>
-        <button class="icon-btn sm" data-close="modalStamp">✕</button>
+        <button class="icon-btn sm" data-close="modalStamp" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <div class="stamp-grid" id="stampGrid">
           <button class="stamp-opt" data-text="ΕΓΚΡΙΘΗΚΕ" data-color="#059669">ΕΓΚΡΙΘΗΚΕ</button>
           <button class="stamp-opt" data-text="ΠΡΟΣΧΕΔΙΟ" data-color="#D97706">ΠΡΟΣΧΕΔΙΟ</button>
           <button class="stamp-opt" data-text="ΕΜΠΙΣΤΕΥΤΙΚΟ" data-color="#DC2626">ΕΜΠΙΣΤΕΥΤΙΚΟ</button>
-          <button class="stamp-opt" data-text="ΕΞΟΦΛΗΘΗΚΕ" data-color="#2563EB">ΕΞΟΦΛΗΘΗΚΕ</button>
+          <button class="stamp-opt" data-text="ΤΕΛΙΚΟ ΕΚΤΥΠΩΣΗΣ" data-color="#FC961F">ΤΕΛΙΚΟ ΕΚΤΥΠΩΣΗΣ</button>
           <button class="stamp-opt" data-text="NILLY GRAPHICS" data-color="#111827">NILLY GRAPHICS</button>
         </div>
         <div class="custom-stamp-row">
@@ -448,14 +626,14 @@
   </div>
 
   <!-- MODAL 5: SPLIT / EXTRACT PAGES -->
-  <div id="modalSplit" class="modal-backdrop" hidden>
+  <div id="modalSplit" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlSplit" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Εξαγωγή Σελίδων (Split)</h2>
+          <h2 id="ttlSplit">Εξαγωγή Σελίδων (Split)</h2>
           <p id="lblSplitMeta" class="modal-sub">Γράψε τις σελίδες που θες να εξάγεις σε νέο PDF</p>
         </div>
-        <button class="icon-btn sm" data-close="modalSplit">✕</button>
+        <button class="icon-btn sm" data-close="modalSplit" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <label class="field-label" for="inpSplitRange">Σελίδες (π.χ. 1-3, 5, 8)</label>
@@ -469,11 +647,11 @@
   </div>
 
   <!-- MODAL 6: ADD / EDIT TEXT OR COMMENT -->
-  <div id="modalPrompt" class="modal-backdrop" hidden>
+  <div id="modalPrompt" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lblPromptTitle" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <h2 id="lblPromptTitle">Κείμενο</h2>
-        <button class="icon-btn sm" data-close="modalPrompt">✕</button>
+        <button class="icon-btn sm" data-close="modalPrompt" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <textarea id="txtPromptInput" class="text-area" rows="3" placeholder="Γράψε εδώ (Ελληνικά & Αγγλικά)..."></textarea>
@@ -486,14 +664,14 @@
   </div>
 
   <!-- MODAL 7: WATERMARK (ALL PAGES — PROOF / CLIENT PREVIEW) -->
-  <div id="modalWatermark" class="modal-backdrop" hidden>
+  <div id="modalWatermark" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlWm" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Υδατογράφημα (Watermark)</h2>
+          <h2 id="ttlWm">Υδατογράφημα (Watermark)</h2>
           <p class="modal-sub">Εφαρμόζεται καθαρά σε όλες τις σελίδες του PDF</p>
         </div>
-        <button class="icon-btn sm" data-close="modalWatermark">✕</button>
+        <button class="icon-btn sm" data-close="modalWatermark" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <label class="field-label" for="inpWmText">Κείμενο υδατογραφήματος</label>
@@ -503,7 +681,7 @@
           <div class="ink-dots" id="wmColors">
             <button class="ink-dot active" data-color="#64748B" style="--c:#64748B" title="Γκρι"></button>
             <button class="ink-dot" data-color="#DC2626" style="--c:#DC2626" title="Κόκκινο"></button>
-            <button class="ink-dot" data-color="#2563EB" style="--c:#2563EB" title="Μπλε"></button>
+            <button class="ink-dot" data-color="#FC961F" style="--c:#FC961F" title="Πορτοκαλί"></button>
             <button class="ink-dot" data-color="#111827" style="--c:#111827" title="Μαύρο"></button>
           </div>
           <label class="range-inline">
@@ -528,14 +706,14 @@
   </div>
 
   <!-- MODAL 8: PAGE NUMBERS (ALL PAGES) -->
-  <div id="modalPageNums" class="modal-backdrop" hidden>
+  <div id="modalPageNums" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlPn" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Αρίθμηση Σελίδων</h2>
+          <h2 id="ttlPn">Αρίθμηση Σελίδων</h2>
           <p class="modal-sub">Αυτόματη αρίθμηση στο κάτω μέρος κάθε σελίδας</p>
         </div>
-        <button class="icon-btn sm" data-close="modalPageNums">✕</button>
+        <button class="icon-btn sm" data-close="modalPageNums" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <label class="field-label">Θέση</label>
@@ -559,14 +737,14 @@
   </div>
 
   <!-- MODAL 9: EXPORT PAGES TO IMAGES (PNG / JPG) -->
-  <div id="modalExportImgs" class="modal-backdrop" hidden>
+  <div id="modalExportImgs" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlExpImgs" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Εξαγωγή Σελίδων σε Εικόνες</h2>
+          <h2 id="ttlExpImgs">Εξαγωγή Σελίδων σε Εικόνες</h2>
           <p id="lblExportImgsMeta" class="modal-sub">Εξαγωγή σε υψηλή ανάλυση για WhatsApp, social ή εκτύπωση</p>
         </div>
-        <button class="icon-btn sm" data-close="modalExportImgs">✕</button>
+        <button class="icon-btn sm" data-close="modalExportImgs" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <label class="field-label">Ποιες σελίδες</label>
@@ -592,24 +770,24 @@
     </div>
   </div>
 
-  <!-- MODAL 10: PREPRESS DOCUMENT PROPERTIES (mm / cm / pt & Metadata) -->
-  <div id="modalDocInfo" class="modal-backdrop" hidden>
+  <!-- MODAL 10: PREPRESS DOCUMENT PROPERTIES -->
+  <div id="modalDocInfo" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlDocInfo" hidden>
     <div class="modal-sheet compact">
       <div class="modal-head">
         <div>
-          <h2>Ιδιότητες &amp; Διαστάσεις (Prepress)</h2>
-          <p class="modal-sub">Ακριβείς διαστάσεις σελίδας σε mm, cm &amp; pt</p>
+          <h2 id="ttlDocInfo">Ιδιότητες &amp; Μεταδεδομένα</h2>
+          <p class="modal-sub">Διαστάσεις σελίδας, συνόλου &amp; μεταδεδομένα PDF</p>
         </div>
-        <button class="icon-btn sm" data-close="modalDocInfo">✕</button>
+        <button class="icon-btn sm" data-close="modalDocInfo" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
         <div id="docSpecsGrid" class="specs-grid"></div>
         <label class="field-label" for="inpMetaTitle">Τίτλος εγγράφου (PDF Title)</label>
-        <input id="inpMetaTitle" type="text" class="text-input" placeholder="π.χ. Προσφορά Λογοτύπου" />
+        <input id="inpMetaTitle" type="text" class="text-input" placeholder="π.χ. Ετικέτες Συσκευασίας" />
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
-        <p style="margin:12px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v1.5.2 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+        <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
+          NillyDoc Pro v1.6.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
@@ -621,13 +799,57 @@
     </div>
   </div>
 
+  <!-- MODAL 11: TRIMBOX & BLEEDBOX EDITOR (Pro Graphic Design Page Geometry) -->
+  <div id="modalPageBoxes" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlPageBoxes" hidden>
+    <div class="modal-sheet compact">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlPageBoxes">Επεξεργασία TrimBox &amp; BleedBox</h2>
+          <p id="lblPageBoxesMeta" class="modal-sub">Ορισμός καθαρής διάστασης κοπής (Trim) &amp; ξακρίσματος (Bleed) σε mm</p>
+        </div>
+        <button class="icon-btn sm" data-close="modalPageBoxes" aria-label="Κλείσιμο">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="specs-grid">
+          <div class="spec-box"><span>Τρέχον MediaBox</span><strong id="lblCurMediaBox">—</strong></div>
+          <div class="spec-box"><span>Τρέχον TrimBox</span><strong id="lblCurTrimBox">—</strong></div>
+        </div>
+        <label class="field-label">Εφαρμογή σε</label>
+        <div class="seg-row two" id="boxScopeRow">
+          <button class="seg-btn active" data-bscope="current">Τρέχουσα σελίδα</button>
+          <button class="seg-btn" data-bscope="all">Όλες οι σελίδες</button>
+        </div>
+        <label class="field-label" for="inpBleedMm">Ξάκρισμα / Bleed από το MediaBox (mm — 0 έως 20 mm)</label>
+        <div class="sheet-toolbar">
+          <input id="inpBleedMm" type="number" class="text-input" style="max-width:120px" min="0" max="20" step="0.5" value="3" />
+          <div class="row-gap">
+            <button class="secondary-btn sm" data-bleedpreset="0">0 mm</button>
+            <button class="secondary-btn sm" data-bleedpreset="2">2 mm</button>
+            <button class="secondary-btn sm" data-bleedpreset="3">3 mm</button>
+            <button class="secondary-btn sm" data-bleedpreset="5">5 mm</button>
+          </div>
+        </div>
+        <p class="modal-sub" style="margin:0;">Ορίζει το <strong>TrimBox</strong> εσωτερικά κατά το επιλεγμένο Bleed (ή επεκτείνει το MediaBox αν χρειαστεί) και ενημερώνει το <strong>BleedBox</strong> για το τυπογραφείο.</p>
+        <label class="check-row">
+          <input id="chkExpandMedia" type="checkbox" />
+          <span>Επέκταση MediaBox (+Bleed περιμετρικά) αντί συρρίκνωσης TrimBox</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="secondary-btn" data-close="modalPageBoxes">Ακύρωση</button>
+        <button id="btnApplyPageBoxes" class="primary-btn">Εφαρμογή Boxes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- OFFLINE LOCAL PDF ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./app.js?v=152"></script>
-  <script src="./suite-controls.js?v=1"></script>
+  <script src="./prepress.js?v=160"></script>
+  <script src="./app.js?v=160"></script>
+  <script src="./suite-controls.js?v=160"></script>
 </body>
 </html>
