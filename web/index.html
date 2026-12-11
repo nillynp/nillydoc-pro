@@ -54,6 +54,10 @@
           </button>
           <button id="btnSpreadCover" class="text-btn sm active" title="Σελίδα 1 μόνη ως Εξώφυλλο (1 | 2-3 | 4-5)" hidden>Εξώφ.</button>
         </div>
+        <div class="pill-group" id="rotateGroup">
+          <button id="btnRotLeft" class="icon-btn sm" title="Περιστροφή σελίδας αριστερά −90°" aria-label="Περιστροφή −90°">↺</button>
+          <button id="btnRotRight" class="icon-btn sm" title="Περιστροφή σελίδας δεξιά +90°" aria-label="Περιστροφή +90°">↻</button>
+        </div>
       </div>
 
       <div class="topbar-right">
@@ -101,9 +105,10 @@
             <div class="menu-section-label">Αρχείο &amp; Σελίδες</div>
             <button class="menu-item" role="menuitem" id="btnMenuOpenPdf"><span>Άνοιγμα άλλου PDF…</span><em>Ctrl+O</em></button>
             <button class="menu-item" role="menuitem" id="btnMenuImgsToPdf"><span>Εικόνες → PDF (με Resize)</span><em>Img→PDF</em></button>
+            <button class="menu-item" role="menuitem" id="btnMenuRotAll"><span>Περιστροφή όλων των σελίδων +90°</span><em>↻ All</em></button>
             <button class="menu-item" role="menuitem" id="btnMergePdf"><span>+ Ένωση με άλλο PDF</span><em>Merge</em></button>
             <button class="menu-item" role="menuitem" id="btnSplitPdf"><span>Εξαγωγή Σελίδων</span><em>Split</em></button>
-            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή σε Εικόνες (300 DPI)</span><em>PNG/JPG</em></button>
+            <button class="menu-item" role="menuitem" id="btnExportImgsOpen"><span>Εξαγωγή σε… (PNG / JPG / WebP / TIFF / SVG / Word / TXT)</span><em>Export</em></button>
             <div class="menu-sep"></div>
             <div class="menu-section-label">Έγγραφο</div>
             <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
@@ -115,6 +120,10 @@
           </div>
         </div>
 
+        <button id="btnExportTop" class="studio-pill-btn" title="Εξαγωγή σε PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT, Report" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="hide-xs">Export</span>
+        </button>
         <button id="btnSaveOpen" class="primary-btn" title="Αποθήκευση / Συμπίεση PDF (Ctrl+S)" hidden>Αποθήκευση</button>
         <button id="btnThemeToggle" class="icon-btn" title="Εναλλαγή Dark / Light" aria-label="Θέμα">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"/></svg>
@@ -558,6 +567,7 @@
       </div>
 
       <div class="modal-foot">
+        <button id="btnSaveToExport" class="text-btn" style="margin-right:auto;color:var(--accent);" title="Εξαγωγή σε PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT">Εξαγωγή σε άλλη μορφή →</button>
         <button class="secondary-btn" data-close="modalSave">Ακύρωση</button>
         <button id="btnSaveAsDesktop" class="secondary-btn" hidden>Αποθήκευση Ως…</button>
         <button id="btnConfirmSave" class="primary-btn">Αποθήκευση PDF</button>
@@ -736,31 +746,48 @@
     </div>
   </div>
 
-  <!-- MODAL 9: EXPORT PAGES TO IMAGES (PNG / JPG) -->
+  <!-- MODAL 9: UNIVERSAL PRO EXPORT (PNG / JPG / WebP / TIFF / BMP / SVG / Word / TXT / Report) -->
   <div id="modalExportImgs" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlExpImgs" hidden>
-    <div class="modal-sheet compact">
+    <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2 id="ttlExpImgs">Εξαγωγή Σελίδων σε Εικόνες</h2>
-          <p id="lblExportImgsMeta" class="modal-sub">Εξαγωγή σε υψηλή ανάλυση για WhatsApp, social ή εκτύπωση</p>
+          <h2 id="ttlExpImgs">Εξαγωγή PDF (Όλες οι Μορφές)</h2>
+          <p id="lblExportImgsMeta" class="modal-sub">Εικόνες εκτύπωσης/web, διανυσματικό SVG σε mm, Word, TXT ή Prepress Report</p>
         </div>
         <button class="icon-btn sm" data-close="modalExportImgs" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
-        <label class="field-label">Ποιες σελίδες</label>
-        <div class="seg-row two" id="expScopeRow">
-          <button class="seg-btn active" data-scope="current">Τρέχουσα σελίδα</button>
-          <button class="seg-btn" data-scope="all">Όλες οι σελίδες</button>
+        <label class="field-label">Μορφή εξαγωγής</label>
+        <div class="exp-fmt-grid" id="expFmtRow">
+          <button class="seg-btn active" data-fmt="png">PNG</button>
+          <button class="seg-btn" data-fmt="jpeg">JPG</button>
+          <button class="seg-btn" data-fmt="webp">WebP</button>
+          <button class="seg-btn" data-fmt="tiff">TIFF (Print)</button>
+          <button class="seg-btn" data-fmt="bmp">BMP</button>
+          <button class="seg-btn" data-fmt="svg">SVG (mm)</button>
+          <button class="seg-btn" data-fmt="rtf">Word (.rtf)</button>
+          <button class="seg-btn" data-fmt="txt">Κείμενο (.txt)</button>
+          <button class="seg-btn" data-fmt="report">Prepress HTML</button>
         </div>
-        <label class="field-label">Μορφή αρχείου</label>
-        <div class="seg-row two" id="expFmtRow">
-          <button class="seg-btn active" data-fmt="png">PNG (Ασυμπίεστο)</button>
-          <button class="seg-btn" data-fmt="jpeg">JPG (Ελαφρύ)</button>
-        </div>
-        <label class="field-label">Ανάλυση (DPI)</label>
-        <div class="seg-row two" id="expDpiRow">
-          <button class="seg-btn" data-dpi="150">150 DPI (Web)</button>
-          <button class="seg-btn active" data-dpi="300">300 DPI (Εκτύπωση)</button>
+
+        <div id="expRasterOpts">
+          <label class="field-label">Ποιες σελίδες</label>
+          <div class="seg-row two" id="expScopeRow">
+            <button class="seg-btn active" data-scope="current">Τρέχουσα σελίδα</button>
+            <button class="seg-btn" data-scope="all">Όλες οι σελίδες</button>
+          </div>
+          <label class="field-label">Ανάλυση (DPI)</label>
+          <div class="seg-row" id="expDpiRow">
+            <button class="seg-btn" data-dpi="150">150 DPI (Web)</button>
+            <button class="seg-btn active" data-dpi="300">300 DPI (Εκτύπωση)</button>
+            <button class="seg-btn" data-dpi="600">600 DPI (Ultra)</button>
+          </div>
+          <div class="sheet-toolbar" id="expQualityRow" style="margin-top:8px;" hidden>
+            <label class="range-inline" style="width:100%;justify-content:space-between;">
+              <span>Ποιότητα JPG / WebP: <strong id="lblExpQuality">92%</strong></span>
+              <input id="rngExpQuality" type="range" min="60" max="100" value="92" style="width:180px;" />
+            </label>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -787,7 +814,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v1.6.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v1.6.1 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>

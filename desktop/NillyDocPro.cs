@@ -25,8 +25,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyFileVersion("1.6.1.0")]
 
 namespace NillyDocPro
 {
@@ -236,7 +236,7 @@ namespace NillyDocPro
                 {
                     ProcessStartInfo psi = new ProcessStartInfo();
                     psi.FileName = browser;
-                    psi.Arguments = "--app=\"" + url + "\" --window-size=1320,880";
+                    psi.Arguments = "--app=\"" + url + "\" --window-size=1320,880 --no-first-run --no-default-browser-check";
                     psi.UseShellExecute = false;
                     Process.Start(psi);
                     StartTaskbarIconSync();

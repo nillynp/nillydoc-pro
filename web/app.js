@@ -144,6 +144,7 @@
     expScope: 'current',
     expFmt: 'png',
     expDpi: 300,
+    expQuality: 92,
     wmColor: '#64748B',
     wmStyle: 'diag',
     pnPos: 'center',
@@ -182,6 +183,10 @@
     btnViewSingle: $('btnViewSingle'),
     btnViewSpread: $('btnViewSpread'),
     btnSpreadCover: $('btnSpreadCover'),
+    btnRotLeft: $('btnRotLeft'),
+    btnRotRight: $('btnRotRight'),
+    btnMenuRotAll: $('btnMenuRotAll'),
+    btnExportTop: $('btnExportTop'),
 
     btnOpenPdf: $('btnOpenPdf'),
     btnImgsToPdf: $('btnImgsToPdf'),
@@ -374,10 +379,15 @@
 
     modalExportImgs: $('modalExportImgs'),
     lblExportImgsMeta: $('lblExportImgsMeta'),
+    expRasterOpts: $('expRasterOpts'),
+    expQualityRow: $('expQualityRow'),
+    rngExpQuality: $('rngExpQuality'),
+    lblExpQuality: $('lblExpQuality'),
     expScopeRow: $('expScopeRow'),
     expFmtRow: $('expFmtRow'),
     expDpiRow: $('expDpiRow'),
     btnConfirmExportImgs: $('btnConfirmExportImgs'),
+    btnSaveToExport: $('btnSaveToExport'),
 
     modalDocInfo: $('modalDocInfo'),
     docSpecsGrid: $('docSpecsGrid'),
@@ -856,6 +866,10 @@
       el.badgePrepress.textContent = `${pp.lowDpiAll.length} DPI`;
       el.badgePrepress.className = 'inline-pill-badge warn';
       el.badgePrepress.hidden = false;
+    } else if (pp.errorCount > 0) {
+      el.badgePrepress.textContent = `${pp.errorCount} !`;
+      el.badgePrepress.className = 'inline-pill-badge';
+      el.badgePrepress.hidden = false;
     } else {
       el.badgePrepress.textContent = pp.colorModeSummary || 'CMYK';
       el.badgePrepress.className = 'inline-pill-badge ok';
@@ -1175,8 +1189,25 @@
     commitInlineEditor(false);
     try {
       setStatus('Φόρτωση PDF…');
+      // Release previous PDFDocument & canvas buffers immediately so rotating/switching PDFs stays ultra-light
+      if (state.pageObserver) { state.pageObserver.disconnect(); state.pageObserver = null; }
+      for (const pv of state.pageViews) {
+        if (pv.renderTask) { try { pv.renderTask.cancel(); } catch (_) {} pv.renderTask = null; }
+        if (pv.pdfCanvas) { pv.pdfCanvas.width = 0; pv.pdfCanvas.height = 0; }
+        if (pv.annoCanvas) { pv.annoCanvas.width = 0; pv.annoCanvas.height = 0; }
+      }
+      if (state.pdfDoc) {
+        const prevDoc = state.pdfDoc;
+        state.pdfDoc = null;
+        try { await prevDoc.destroy(); } catch (_) {}
+      }
       const copy = new Uint8Array(bytes);
-      const loadingTask = window.pdfjsLib.getDocument({ isEvalSupported: false, data: copy.slice() });
+      const loadingTask = window.pdfjsLib.getDocument({
+        isEvalSupported: false,
+        disableAutoFetch: true,
+        disableStream: true,
+        data: copy.slice()
+      });
       const doc = await loadingTask.promise;
 
       state.pdfBytes = copy;
@@ -1224,6 +1255,7 @@
       el.btnTogglePrepress.hidden = false;
       el.btnSearchToggle.hidden = false;
       el.moreMenuWrap.hidden = false;
+      if (el.btnExportTop) el.btnExportTop.hidden = false;
       el.btnSaveOpen.hidden = false;
 
       if (!options.keepEditMode) {
@@ -1467,7 +1499,7 @@
     view.baseW = vp1.width;
     view.baseH = vp1.height;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
     const cssVp = page.getViewport({ scale: targetZoom });
     const renderVp = page.getViewport({ scale: targetZoom * dpr });
 
@@ -1500,9 +1532,9 @@
     renderNotePinsForPage(view.pageIdx);
     renderTextLayerForPage(view, page, cssVp);
 
-    if (state.pageCount > 24) {
+    if (state.pageCount > 8) {
       for (const other of state.pageViews) {
-        if (Math.abs(other.pageNum - state.currentPage) > 8 && other.renderedZoom > 0) {
+        if (Math.abs(other.pageNum - state.currentPage) > 5 && other.renderedZoom > 0) {
           other.pdfCanvas.width = 0; other.pdfCanvas.height = 0;
           other.annoCanvas.width = 0; other.annoCanvas.height = 0;
           other.textLayer.innerHTML = '';
@@ -1540,6 +1572,7 @@
     }
   }
 
+  let sharedMeasureCtx = null;
   // Native Selectable + Click-to-Edit PDF Text Layer (with live hover mm dimensions!)
   async function renderTextLayerForPage(view, page, cssVp) {
     view.textLayer.innerHTML = '';
@@ -1547,7 +1580,8 @@
       const tc = await page.getTextContent();
       const styles = tc.styles || {};
       const frag = document.createDocumentFragment();
-      const measureCtx = document.createElement('canvas').getContext('2d');
+      if (!sharedMeasureCtx) sharedMeasureCtx = document.createElement('canvas').getContext('2d');
+      const measureCtx = sharedMeasureCtx;
       const rawRuns = [];
 
       for (const it of tc.items) {
@@ -1810,19 +1844,35 @@
     if (!state.pdfBytes) return;
     try {
       let bytes = state.pdfBytes;
-      if (act === 'rot' && state.annotations[idx] && state.annotations[idx].length > 0) {
+      if ((act === 'rot' || act === 'rotL') && state.annotations[idx] && state.annotations[idx].length > 0) {
         bytes = await buildVectorPdfBytes({ onlyPageIdx: idx, embedNotes: false });
         state.annotations[idx] = []; state.undoStack[idx] = []; state.redoStack[idx] = [];
+      } else if (act === 'rotAll' && state.annotations.some((a) => a && a.length > 0)) {
+        bytes = await buildVectorPdfBytes({ embedNotes: false });
+        state.annotations = state.annotations.map(() => []);
+        state.undoStack = state.undoStack.map(() => []);
+        state.redoStack = state.redoStack.map(() => []);
       }
       const srcDoc = await window.PDFLib.PDFDocument.load(bytes);
       const n = srcDoc.getPageCount();
 
-      if (act === 'rot') {
+      if (act === 'rot' || act === 'rotL') {
+        const delta = act === 'rotL' ? 270 : 90;
         const pg = srcDoc.getPage(idx);
-        pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + 90) % 360));
+        pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + delta) % 360));
         stampPdfMetadata(srcDoc);
         await loadPdfBytes(await srcDoc.save(), state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: pageNum, keepAnnotations: true, keepEditMode: state.editMode, markDirty: true });
-        showToast(`Περιστροφή σελίδας ${pageNum} (+90°)`);
+        showToast(`Περιστροφή σελίδας ${pageNum} (${act === 'rotL' ? '−90°' : '+90°'})`);
+        return;
+      }
+      if (act === 'rotAll') {
+        for (let i = 0; i < n; i++) {
+          const pg = srcDoc.getPage(i);
+          pg.setRotation(window.PDFLib.degrees(((pg.getRotation().angle || 0) + 90) % 360));
+        }
+        stampPdfMetadata(srcDoc);
+        await loadPdfBytes(await srcDoc.save(), state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: state.currentPage, keepAnnotations: true, keepEditMode: state.editMode, markDirty: true });
+        showToast(`Περιστροφή όλων των ${n} σελίδων (+90°)`);
         return;
       }
       if (act === 'del') {
@@ -3791,30 +3841,228 @@
     }
   }
 
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // Zero-DLL Baseline 24-bit RGB TIFF 6.0 encoder with real XResolution/YResolution DPI tags!
+  function encodeCanvasToTiffBlob(cv, dpi) {
+    const w = cv.width, h = cv.height;
+    const rgba = cv.getContext('2d').getImageData(0, 0, w, h).data;
+    const rgbLen = w * h * 3;
+    const headerLen = 8;
+    const numTags = 12;
+    const ifdOff = headerLen + rgbLen + (rgbLen % 2);
+    const ifdLen = 2 + numTags * 12 + 4;
+    const extraOff = ifdOff + ifdLen;
+    const extraLen = 6 + 16; // BitsPerSample(3x2) + XRes(8) + YRes(8)
+    const buf = new ArrayBuffer(extraOff + extraLen);
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+
+    // Little-endian TIFF header 'II', magic 42, IFD offset
+    u8[0] = 0x49; u8[1] = 0x49;
+    dv.setUint16(2, 42, true);
+    dv.setUint32(4, ifdOff, true);
+
+    // RGB pixel strip
+    let dst = headerLen;
+    for (let i = 0; i < rgba.length; i += 4) {
+      u8[dst++] = rgba[i];
+      u8[dst++] = rgba[i + 1];
+      u8[dst++] = rgba[i + 2];
+    }
+
+    // Extra values: BitsPerSample [8,8,8], XRes [dpi,1], YRes [dpi,1]
+    const bpsOff = extraOff;
+    dv.setUint16(bpsOff, 8, true); dv.setUint16(bpsOff + 2, 8, true); dv.setUint16(bpsOff + 4, 8, true);
+    const xresOff = bpsOff + 6;
+    dv.setUint32(xresOff, Math.round(dpi || 300), true); dv.setUint32(xresOff + 4, 1, true);
+    const yresOff = xresOff + 8;
+    dv.setUint32(yresOff, Math.round(dpi || 300), true); dv.setUint32(yresOff + 4, 1, true);
+
+    // IFD entries (must be sorted ascending by tag ID)
+    let p = ifdOff;
+    dv.setUint16(p, numTags, true); p += 2;
+    const putTag = (tag, type, count, val) => {
+      dv.setUint16(p, tag, true); dv.setUint16(p + 2, type, true);
+      dv.setUint32(p + 4, count, true); dv.setUint32(p + 8, val, true);
+      p += 12;
+    };
+    putTag(256, 4, 1, w);             // ImageWidth
+    putTag(257, 4, 1, h);             // ImageLength
+    putTag(258, 3, 3, bpsOff);        // BitsPerSample = 8,8,8
+    putTag(259, 3, 1, 1);             // Compression = None
+    putTag(262, 3, 1, 2);             // Photometric = RGB
+    putTag(273, 4, 1, headerLen);     // StripOffsets
+    putTag(277, 3, 1, 3);             // SamplesPerPixel = 3
+    putTag(278, 4, 1, h);             // RowsPerStrip
+    putTag(279, 4, 1, rgbLen);        // StripByteCounts
+    putTag(282, 5, 1, xresOff);       // XResolution
+    putTag(283, 5, 1, yresOff);       // YResolution
+    putTag(296, 3, 1, 2);             // ResolutionUnit = Inch
+    dv.setUint32(p, 0, true);         // Next IFD = 0
+    return new Blob([buf], { type: 'image/tiff' });
+  }
+
+  // Zero-DLL 24-bit Windows BMP encoder
+  function encodeCanvasToBmpBlob(cv, dpi) {
+    const w = cv.width, h = cv.height;
+    const rgba = cv.getContext('2d').getImageData(0, 0, w, h).data;
+    const rowStride = (w * 3 + 3) & ~3;
+    const imgSize = rowStride * h;
+    const buf = new ArrayBuffer(54 + imgSize);
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    u8[0] = 0x42; u8[1] = 0x4D; // BM
+    dv.setUint32(2, 54 + imgSize, true);
+    dv.setUint32(10, 54, true);
+    dv.setUint32(14, 40, true);
+    dv.setInt32(18, w, true);
+    dv.setInt32(22, h, true);
+    dv.setUint16(26, 1, true);
+    dv.setUint16(28, 24, true);
+    dv.setUint32(34, imgSize, true);
+    const ppm = Math.round((dpi || 300) / 0.0254);
+    dv.setInt32(38, ppm, true);
+    dv.setInt32(42, ppm, true);
+    for (let y = 0; y < h; y++) {
+      const dstRow = 54 + (h - 1 - y) * rowStride;
+      const srcRow = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        u8[dstRow + x * 3] = rgba[srcRow + x * 4 + 2];
+        u8[dstRow + x * 3 + 1] = rgba[srcRow + x * 4 + 1];
+        u8[dstRow + x * 3 + 2] = rgba[srcRow + x * 4];
+      }
+    }
+    return new Blob([buf], { type: 'image/bmp' });
+  }
+
+  async function extractDocumentTextPages() {
+    const pagesOut = [];
+    for (let p = 1; p <= state.pageCount; p++) {
+      const page = await state.pdfDoc.getPage(p);
+      const tc = await page.getTextContent();
+      let out = '';
+      let lastY = null;
+      for (const it of tc.items) {
+        if (!it.str) continue;
+        const y = it.transform ? it.transform[5] : 0;
+        if (lastY !== null && Math.abs(y - lastY) > 4) out += '\r\n';
+        else if (out && !out.endsWith(' ') && !out.endsWith('\n')) out += ' ';
+        out += it.str;
+        lastY = y;
+      }
+      pagesOut.push(out.trim());
+    }
+    return pagesOut;
+  }
+
+  function encodeRtfUnicode(str) {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c === 92 || c === 123 || c === 125) out += '\\' + str[i];
+      else if (c === 13) continue;
+      else if (c === 10) out += '\\par\r\n';
+      else if (c < 128) out += str[i];
+      else out += `\\u${c > 32767 ? c - 65536 : c}?`;
+    }
+    return out;
+  }
+
+  function buildPrepressHtmlReport() {
+    const esc = (s) => String(s || '').replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    const txt = (state.prepress && PP) ? PP.formatReportText(state.prepress, state.fileName, state.pdfBytes.byteLength) : state.fileName;
+    return `<!DOCTYPE html><html lang="el"><head><meta charset="UTF-8"><title>Prepress Report — ${esc(state.fileName)}</title>` +
+      `<style>body{font-family:"Segoe UI",Arial,sans-serif;background:#141519;color:#F2F4F8;margin:0;padding:32px;}main{max-width:860px;margin:0 auto;background:#1E2027;border:1px solid #2E323D;border-radius:14px;padding:28px;}h1{margin:0 0 8px;color:#FC961F;font-size:20px;}pre{white-space:pre-wrap;font-family:Consolas,monospace;font-size:13px;line-height:1.6;background:#141519;padding:18px;border-radius:10px;border:1px solid #2A2E38;}</style>` +
+      `</head><body><main><h1>NillyDoc Pro — Prepress Preflight Report</h1><pre>${esc(txt)}</pre></main></body></html>`;
+  }
+
   async function exportPagesToImages(scope = 'current', fmt = 'png', dpi = 300) {
     commitInlineEditor(true);
     if (!state.pdfDoc) return;
-    const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
-    const scale = clamp(dpi / 72, 1.0, 4.2);
-    const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png', ext = fmt === 'jpeg' ? 'jpg' : 'png';
     const base = state.fileName.replace(/\.pdf$/i, '');
+
     try {
+      // Document / Text / Report exports
+      if (fmt === 'txt') {
+        const pgTexts = await extractDocumentTextPages();
+        const body = pgTexts.map((t, i) => `--- Σελίδα ${i + 1} ---\r\n${t}`).join('\r\n\r\n');
+        triggerBlobDownload(new Blob(['\uFEFF' + body], { type: 'text/plain;charset=utf-8' }), `${base}.txt`);
+        showToast(`Εξήχθη κείμενο (${base}.txt)`);
+        return;
+      }
+      if (fmt === 'rtf') {
+        const pgTexts = await extractDocumentTextPages();
+        const rtfBody = pgTexts.map((t, i) => (i > 0 ? '\\page\r\n' : '') + encodeRtfUnicode(t)).join('\r\n');
+        const rtf = `{\\rtf1\\ansi\\ansicpg1253\\deff0{\\fonttbl{\\f0\\fnil\\fcharset161 Segoe UI;}}\\uc1\\f0\\fs22 ${rtfBody}}`;
+        triggerBlobDownload(new Blob([rtf], { type: 'application/rtf' }), `${base}.rtf`);
+        showToast(`Εξήχθη αρχείο Word (${base}.rtf)`);
+        return;
+      }
+      if (fmt === 'report') {
+        triggerBlobDownload(new Blob([buildPrepressHtmlReport()], { type: 'text/html;charset=utf-8' }), `${base}_prepress_report.html`);
+        showToast(`Εξήχθη Prepress Report (${base}_prepress_report.html)`);
+        return;
+      }
+
+      // Image & SVG exports (PNG, JPG, WebP, TIFF, BMP, SVG)
+      const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+      const scale = clamp(dpi / 72, 1.0, 8.34);
+      const qual = clamp((state.expQuality || 92) / 100, 0.5, 1.0);
+      const extMap = { png: 'png', jpeg: 'jpg', webp: 'webp', tiff: 'tif', bmp: 'bmp', svg: 'svg' };
+      const ext = extMap[fmt] || 'png';
+
       for (const p of pages) {
-        const page = await state.pdfDoc.getPage(p), vp = page.getViewport({ scale });
-        const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        const page = await state.pdfDoc.getPage(p);
+        const vp1 = page.getViewport({ scale: 1 });
+        // Cap max dimension at 8192px so huge posters/banners never spike RAM at 600 DPI
+        const safeScale = Math.min(scale, 8192 / Math.max(vp1.width, vp1.height, 1));
+        const vp = page.getViewport({ scale: safeScale });
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width);
+        cv.height = Math.round(vp.height);
         const ctx = cv.getContext('2d', { alpha: false });
-        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, cv.width, cv.height);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
         const list = state.annotations[p - 1] || [];
         if (list.length || (state.watermark && state.watermark.text) || state.pageNumbers) {
           renderAnnoListToContext(ctx, cv.width, cv.height, list, { preloadedImages: await preloadAnnoImages(list), pageNum: p, pageCount: state.pageCount });
         }
-        const a = document.createElement('a'); a.href = cv.toDataURL(mime, 0.92); a.download = `${base}_p${p}.${ext}`;
-        document.body.appendChild(a); a.click(); a.remove();
+
+        const outName = pages.length > 1 ? `${base}_p${p}.${ext}` : `${base}.${ext}`;
+        if (fmt === 'tiff') {
+          triggerBlobDownload(encodeCanvasToTiffBlob(cv, dpi), outName);
+        } else if (fmt === 'bmp') {
+          triggerBlobDownload(encodeCanvasToBmpBlob(cv, dpi), outName);
+        } else if (fmt === 'svg') {
+          const wMm = (vp1.width * PP.PT_TO_MM).toFixed(2);
+          const hMm = (vp1.height * PP.PT_TO_MM).toFixed(2);
+          const pngData = cv.toDataURL('image/png');
+          const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wMm}mm" height="${hMm}mm" viewBox="0 0 ${cv.width} ${cv.height}">\n  <image width="${cv.width}" height="${cv.height}" href="${pngData}" />\n</svg>`;
+          triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), outName);
+        } else {
+          const mime = fmt === 'jpeg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
+          const blob = await new Promise((r) => cv.toBlob(r, mime, qual));
+          if (blob) triggerBlobDownload(blob, outName);
+        }
+        cv.width = 0; cv.height = 0;
         if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
       }
-      showToast(pages.length > 1 ? `Εξήχθησαν ${pages.length} σελίδες (${ext.toUpperCase()} ${dpi} DPI)` : `Εξήχθη η σελίδα ${state.currentPage} (${ext.toUpperCase()})`);
-    } catch (_) { showToast('Σφάλμα εξαγωγής εικόνας.'); }
+      showToast(pages.length > 1 ? `Εξήχθησαν ${pages.length} σελίδες (${ext.toUpperCase()} ${dpi} DPI)` : `Εξήχθη: ${base}.${ext} (${dpi} DPI)`);
+    } catch (err) {
+      console.error('Export error:', err);
+      showToast('Σφάλμα εξαγωγής αρχείου.');
+    }
   }
 
   function detectPaperFormat(wMm, hMm) {
@@ -3970,6 +4218,21 @@
     el.btnViewSingle.addEventListener('click', () => setViewMode('single'));
     el.btnViewSpread.addEventListener('click', () => setViewMode('spread'));
     el.btnSpreadCover.addEventListener('click', () => setViewMode('spread', !state.spreadCover));
+    const syncExportOptsUI = () => {
+      const isDoc = ['txt', 'rtf', 'report'].includes(state.expFmt);
+      if (el.expRasterOpts) el.expRasterOpts.hidden = isDoc;
+      if (el.expQualityRow) el.expQualityRow.hidden = !(state.expFmt === 'jpeg' || state.expFmt === 'webp');
+    };
+    const openExportModal = () => {
+      if (!state.pdfDoc) return;
+      syncExportOptsUI();
+      el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — διάλεξε μορφή εξαγωγής (PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT, Report)`;
+      openModal(el.modalExportImgs);
+    };
+    if (el.btnRotLeft) el.btnRotLeft.addEventListener('click', () => { if (state.pdfDoc) handlePageAction(state.currentPage, 'rotL'); });
+    if (el.btnRotRight) el.btnRotRight.addEventListener('click', () => { if (state.pdfDoc) handlePageAction(state.currentPage, 'rot'); });
+    if (el.btnMenuRotAll) el.btnMenuRotAll.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) handlePageAction(state.currentPage, 'rotAll'); });
+    if (el.btnExportTop) el.btnExportTop.addEventListener('click', openExportModal);
     el.btnPrevPage.addEventListener('click', () => stepPage(-1));
     el.btnNextPage.addEventListener('click', () => stepPage(1));
     el.inpPageNum.addEventListener('change', () => goToPage(parseInt(el.inpPageNum.value, 10) || 1, true));
@@ -4045,9 +4308,8 @@
     });
     el.btnPageNumsOpen.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) openModal(el.modalPageNums); });
     el.btnExportImgsOpen.addEventListener('click', () => {
-      closeAllPopovers(); if (!state.pdfDoc) return;
-      el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — διάλεξε μορφή & DPI`;
-      openModal(el.modalExportImgs);
+      closeAllPopovers();
+      openExportModal();
     });
     el.btnMenuPrint.addEventListener('click', async () => {
       closeAllPopovers();
@@ -4320,8 +4582,20 @@
     el.btnClearPageNums.addEventListener('click', () => { state.pageNumbers = null; closeModal(el.modalPageNums); redrawVisibleAnnotations(); showToast('Αφαιρέθηκε η αρίθμηση σελίδων'); });
 
     el.expScopeRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.expScope = b.dataset.scope; el.expScopeRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
-    el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.expFmt = b.dataset.fmt; el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
+    el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+      state.expFmt = b.dataset.fmt;
+      el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      syncExportOptsUI();
+    }));
     el.expDpiRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.expDpi = parseInt(b.dataset.dpi, 10) || 300; el.expDpiRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
+    if (el.rngExpQuality) el.rngExpQuality.addEventListener('input', () => {
+      state.expQuality = parseInt(el.rngExpQuality.value, 10) || 92;
+      if (el.lblExpQuality) el.lblExpQuality.textContent = state.expQuality + '%';
+    });
+    if (el.btnSaveToExport) el.btnSaveToExport.addEventListener('click', () => {
+      closeModal(el.modalSave);
+      openExportModal();
+    });
     el.btnConfirmExportImgs.addEventListener('click', async () => { closeModal(el.modalExportImgs); await exportPagesToImages(state.expScope, state.expFmt, state.expDpi); });
 
     el.btnSaveDocMeta.addEventListener('click', () => {

@@ -1170,6 +1170,7 @@ button { background: none; border: none; padding: 0; cursor: pointer; touch-acti
 
 .seg-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 3px; background: var(--chrome-elev); border: 1px solid var(--border); border-radius: 9px; }
 .seg-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.exp-fmt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 4px; background: var(--chrome-elev); border: 1px solid var(--border); border-radius: 9px; }
 .seg-btn { height: 29px; border-radius: 6px; font-size: 12px; font-weight: 560; color: var(--text-muted); }
 .seg-btn:hover { color: var(--text); }
 .seg-btn.active { background: var(--accent); color: var(--accent-ink); font-weight: 660; }
