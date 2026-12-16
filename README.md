@@ -1,23 +1,29 @@
 # NillyDoc Pro — Ultra-Light Prepress & Pro PDF Studio
 
-> **Πανάλαφρο (1 μόνο `.exe` ~770 KB!), minimal Prepress & PDF Studio για Windows 10/11 & Κινητό (PWA).**
+> **Πανάλαφρο (1 μόνο `.exe` ~805 KB!), Acrobat Pro+ PDF Object & Point Editor + Prepress Studio για Windows 10/11 & Κινητό (PWA).**
 > **0 MB RAM στο παρασκήνιο** · **100% τοπική επεξεργασία (0 uploads, 0 τηλεμετρία)** · **Χωρίς Electron, χωρίς συνδρομές, χωρίς διαφημίσεις.**
 >
 > **created by [Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)**
 
 ---
 
-## Γιατί NillyDoc Pro v1.6.3;
+## Γιατί NillyDoc Pro v2.0.0;
 
 | Λύση | Μέγεθος στον δίσκο | Background RAM | Prepress CMYK/RGB/DPI | Windows Default `.pdf` | 100% Τοπικό |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Adobe Acrobat Pro | ~2.500 MB | 200–500 MB | Ναι (Συνδρομή) | Ναι | Όχι (Cloud) |
 | PDFgear | 377.6 MB | ~35 MB | Όχι | Ναι | Ναι |
-| **NillyDoc Pro v1.6.3** | **~770 KB (1 EXE)** | **0 MB** | **Ναι (Offline Preflight)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
+| **NillyDoc Pro v2.0.0** | **~805 KB (1 EXE)** | **0 MB** | **Ναι (Offline Preflight)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
 
 ---
 
-## Δυνατότητες NillyDoc Pro v1.6.3
+## Δυνατότητες NillyDoc Pro v2.0.0
+
+- **Πραγματική Επεξεργασία Αντικειμένων & Σημείων PDF (Acrobat Pro+ Engine — Μηδέν Λευκά Πλαίσια!):**
+  - **Διάφανη επεξεργασία κειμένου PDF (χωρίς λευκό κουτί από πίσω):** αφαιρεί το αρχικό κείμενο απευθείας από το PDF content stream, διατηρώντας 100% άθικτες ρίγες, σκούρα banners, gradients & φωτογραφίες από πίσω. Live stepper μεγέθους (`4–220 pt`), 8 λαβές αλλαγής μεγέθους & περιστροφή σε όλες τις λειτουργίες, και αποθήκευση ως πραγματικό selectable vector κείμενο (WinAnsi) + 4× print DPI Ελληνικά.
+  - **Επεξεργασία Ενσωματωμένων Εικόνων PDF:** επιλογή, μετακίνηση, αλλαγή μεγέθους, περιστροφή, αναστροφή (`⇄ / ⇅`), αντικατάσταση ή διαγραφή εικόνων (ακόμα και κυκλικά clipped πορτρέτα!) σε 100% αρχικό DPI χωρίς να μένει λευκό κενό.
+  - **Επεξεργασία Διανυσμάτων & Σημείων / Κόμβων (`Σημεία` / `D`):** άμεση επιλογή & μετακίνηση κόμβων και λαβών καμπυλών Bezier (`m/l/c/h`), προσθήκη κόμβου με κλικ σε γραμμή/καμπύλη, `Alt+Κλικ` διαγραφή κόμβου, αλλαγή χρώματος/πάχους και native αποθήκευση ως πραγματικά διανύσματα PDF.
+  - **Δεξί κλικ Context Menu & Πλήρες Undo/Redo (`Ctrl+Z` / `Ctrl+Y`)** σε όλες τις αλλαγές κειμένων, εικόνων & διανυσμάτων.
 
 - **Ήρεμη Προβολή + Επεξεργασία On-Demand (`E`) & Κατηγοριοποιημένα `Εργαλεία ▾`:**
   - Όταν ανοίγεις ένα PDF βλέπεις καθαρό το έγγραφο χωρίς χύμα μπάρες εργαλείων.
@@ -36,7 +42,7 @@
 
 ## Εγκατάσταση στα Windows 10/11 (1 Μόνο `.exe` — Zero Admin)
 
-1. Κατέβασε το **`NillyDoc-Pro-v1.6.3-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
+1. Κατέβασε το **`NillyDoc-Pro-v2.0.0-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
 2. Τρέξε το **`NillyDocPro.exe`**: εγγράφεται αυτόματα στα Windows για αρχεία `.pdf` (χωρίς Administrator) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.
 3. Για να ανοίγει κάθε `.pdf` με διπλό κλικ: Δεξί κλικ σε `.pdf` → **Άνοιγμα με** → **NillyDoc Pro** → **Πάντα**.
 4. **Απεγκατάσταση:** Τρέξε `NillyDocPro.exe --uninstall`.

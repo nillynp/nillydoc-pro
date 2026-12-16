@@ -1,0 +1,1294 @@
+/* ============================================================================
+ * NillyDoc Pro v2.0 — Native PDF Object-Level Content Stream Editor Engine
+ * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ *
+ * 100% Client-Side, Zero External Dependencies (operates directly on raw PDF
+ * content streams & Form XObjects via bundled pdf-lib):
+ *  - Extracts native PDF Text blocks (BT..ET) with exact byte ranges & colors
+ *  - Extracts native PDF Images (Do XObjects + circular/shape clip groups)
+ *  - Extracts native PDF Vector Paths (m/l/c/v/y/h/re) with editable anchor
+ *    points & Bezier control handles!
+ *  - Mutates real PDF streams losslessly (suppresses original text/objects
+ *    with ZERO white cover boxes, transforms images natively at full DPI,
+ *    and rewrites edited vector paths natively as PDF vector operators!)
+ * ============================================================================ */
+
+(function (global) {
+  'use strict';
+
+  const PP = global.NillyPrepress;
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function mulMat(m1, m2) {
+    return [
+      m1[0] * m2[0] + m1[2] * m2[1],
+      m1[1] * m2[0] + m1[3] * m2[1],
+      m1[0] * m2[2] + m1[2] * m2[3],
+      m1[1] * m2[2] + m1[3] * m2[3],
+      m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+      m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+    ];
+  }
+
+  function applyMat(m, x, y) {
+    return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  }
+
+  function invertMat(m) {
+    const det = m[0] * m[3] - m[1] * m[2];
+    if (Math.abs(det) < 1e-12) return [1, 0, 0, 1, 0, 0];
+    const id = 1 / det;
+    return [
+      m[3] * id,
+      -m[1] * id,
+      -m[2] * id,
+      m[0] * id,
+      (m[2] * m[5] - m[3] * m[4]) * id,
+      (m[1] * m[4] - m[0] * m[5]) * id
+    ];
+  }
+
+  function fmtPdfNum(n) {
+    if (!Number.isFinite(n)) return '0';
+    if (Math.abs(n) < 1e-5) return '0';
+    return Number(n.toFixed(4)).toString();
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map((c) => clamp(Math.round(c), 0, 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+
+  function hexToRgb01(hex) {
+    const clean = String(hex || '#000000').replace('#', '');
+    if (clean.length !== 6) return [0, 0, 0];
+    return [
+      (parseInt(clean.slice(0, 2), 16) || 0) / 255,
+      (parseInt(clean.slice(2, 4), 16) || 0) / 255,
+      (parseInt(clean.slice(4, 6), 16) || 0) / 255
+    ];
+  }
+
+  function cmykToHex(c, m, y, k) {
+    const r = Math.round(255 * (1 - clamp(c, 0, 1)) * (1 - clamp(k, 0, 1)));
+    const g = Math.round(255 * (1 - clamp(m, 0, 1)) * (1 - clamp(k, 0, 1)));
+    const b = Math.round(255 * (1 - clamp(y, 0, 1)) * (1 - clamp(k, 0, 1)));
+    return rgbToHex(r, g, b);
+  }
+
+  function colorStateToHex(csKind, vals) {
+    if (!vals || !vals.length) return '#000000';
+    if (csKind === 'rgb' && vals.length >= 3) {
+      return rgbToHex(vals[0] * 255, vals[1] * 255, vals[2] * 255);
+    }
+    if (csKind === 'cmyk' && vals.length >= 4) {
+      return cmykToHex(vals[0], vals[1], vals[2], vals[3]);
+    }
+    if (csKind === 'gray' && vals.length >= 1) {
+      const g = vals[0] * 255;
+      return rgbToHex(g, g, g);
+    }
+    if (vals.length >= 4) return cmykToHex(vals[0], vals[1], vals[2], vals[3]);
+    if (vals.length === 3) return rgbToHex(vals[0] * 255, vals[1] * 255, vals[2] * 255);
+    const g = vals[0] * 255;
+    return rgbToHex(g, g, g);
+  }
+
+  // Coordinate conversions between PDF User Space and Visual Normalized [0..1]
+  function pdfPtToNorm(px, py, crop, rot) {
+    const cw = crop.w || 1;
+    const ch = crop.h || 1;
+    const u = (px - crop.x0) / cw;
+    const v = (crop.y1 - py) / ch;
+    const r = ((rot % 360) + 360) % 360;
+    if (r === 90) return { x: 1 - v, y: u };
+    if (r === 180) return { x: 1 - u, y: 1 - v };
+    if (r === 270) return { x: v, y: 1 - u };
+    return { x: u, y: v };
+  }
+
+  function normToPdfPt(nx, ny, crop, rot) {
+    const r = ((rot % 360) + 360) % 360;
+    let u = nx, v = ny;
+    if (r === 90) { u = ny; v = 1 - nx; }
+    else if (r === 180) { u = 1 - nx; v = 1 - ny; }
+    else if (r === 270) { u = 1 - ny; v = nx; }
+    return [crop.x0 + u * (crop.w || 1), crop.y1 - v * (crop.h || 1)];
+  }
+
+  function ptsToNormBox(pdfPts, crop, rot) {
+    if (!pdfPts || !pdfPts.length) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < pdfPts.length; i++) {
+      const n = pdfPtToNorm(pdfPts[i][0], pdfPts[i][1], crop, rot);
+      if (n.x < minX) minX = n.x;
+      if (n.y < minY) minY = n.y;
+      if (n.x > maxX) maxX = n.x;
+      if (n.y > maxY) maxY = n.y;
+    }
+    if (!Number.isFinite(minX)) return null;
+    return {
+      x: minX,
+      y: minY,
+      w: Math.max(0.001, maxX - minX),
+      h: Math.max(0.001, maxY - minY)
+    };
+  }
+
+  // ==========================================================================
+  // PDF-LIB LOW-LEVEL HELPERS
+  // ==========================================================================
+  function deref(ctx, obj) {
+    if (!obj) return null;
+    const PL = global.PDFLib;
+    if (PL && obj instanceof PL.PDFRef) {
+      try { return ctx.lookup(obj); } catch (_) { return null; }
+    }
+    return obj;
+  }
+
+  function dictGet(ctx, dict, key) {
+    if (!dict || typeof dict.get !== 'function') return null;
+    try { return deref(ctx, dict.get(global.PDFLib.PDFName.of(key))); } catch (_) { return null; }
+  }
+
+  function dictGetRaw(dict, key) {
+    if (!dict || typeof dict.get !== 'function') return null;
+    try { return dict.get(global.PDFLib.PDFName.of(key)); } catch (_) { return null; }
+  }
+
+  function isDict(obj) {
+    return !!(obj && typeof obj.entries === 'function' && typeof obj.get === 'function');
+  }
+
+  function isArray(obj) {
+    return !!(obj && typeof obj.size === 'function' && typeof obj.get === 'function' && typeof obj.entries !== 'function');
+  }
+
+  function isStream(obj) {
+    return !!(obj && obj.dict && (obj.contents instanceof Uint8Array || typeof obj.getContents === 'function'));
+  }
+
+  function pdfNameStr(obj) {
+    if (!obj) return '';
+    if (typeof obj.decodeText === 'function') {
+      try { return String(obj.decodeText()).replace(/^\//, ''); } catch (_) {}
+    }
+    if (typeof obj.asString === 'function') {
+      try { return String(obj.asString()).replace(/^\//, '').replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); } catch (_) {}
+    }
+    return String(obj).replace(/^\//, '');
+  }
+
+  function pdfNum(obj, fb) {
+    if (!obj) return fb || 0;
+    if (typeof obj.asNumber === 'function') return obj.asNumber();
+    const n = Number(obj);
+    return Number.isFinite(n) ? n : (fb || 0);
+  }
+
+  function pdfArrayNums(ctx, obj) {
+    const arr = deref(ctx, obj);
+    if (!arr || typeof arr.size !== 'function') return null;
+    const out = [];
+    for (let i = 0; i < arr.size(); i++) out.push(pdfNum(deref(ctx, arr.get(i)), 0));
+    return out;
+  }
+
+  function decodeStreamBytes(obj) {
+    if (!obj) return null;
+    const PL = global.PDFLib;
+    if (PL && typeof PL.decodePDFRawStream === 'function' && obj instanceof PL.PDFRawStream) {
+      try {
+        const decoded = PL.decodePDFRawStream(obj).decode();
+        if (decoded && decoded.length) return decoded;
+      } catch (_) {}
+    }
+    if (obj.contents instanceof Uint8Array) return obj.contents;
+    if (typeof obj.getContents === 'function') {
+      try { return obj.getContents(); } catch (_) {}
+    }
+    return null;
+  }
+
+  function getPageCropAndRot(ctx, page, extraRot) {
+    const node = page.node;
+    const mediaArr = pdfArrayNums(ctx, dictGet(ctx, node, 'MediaBox')) || [0, 0, page.getWidth(), page.getHeight()];
+    const cropArr = pdfArrayNums(ctx, dictGet(ctx, node, 'CropBox')) || mediaArr;
+    const x0 = Math.min(cropArr[0], cropArr[2]), y0 = Math.min(cropArr[1], cropArr[3]);
+    const x1 = Math.max(cropArr[0], cropArr[2]), y1 = Math.max(cropArr[1], cropArr[3]);
+    const pageRot = pdfNum(dictGet(ctx, node, 'Rotate'), 0);
+    const totalRot = (((pageRot + (extraRot || 0)) % 360) + 360) % 360;
+    return { crop: { x0, y0, x1, y1, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }, pageRot, totalRot };
+  }
+
+  function getPageContentStreamEntries(ctx, pageNode, pageIdx) {
+    const rawContents = dictGetRaw(pageNode, 'Contents');
+    const contents = deref(ctx, rawContents);
+    const entries = [];
+    if (!contents) return entries;
+    if (isStream(contents)) {
+      const b = decodeStreamBytes(contents);
+      if (b && b.length) {
+        const refKey = rawContents && typeof rawContents.toString === 'function' ? rawContents.toString() : `page:${pageIdx}:0`;
+        entries.push({ streamKey: `p${pageIdx}:s0:${refKey}`, streamObj: contents, ref: rawContents, bytes: b, isPageContent: true, pageIdx, contentIndex: 0 });
+      }
+    } else if (isArray(contents)) {
+      for (let i = 0; i < contents.size(); i++) {
+        const rawItem = contents.get(i);
+        const st = deref(ctx, rawItem);
+        const b = decodeStreamBytes(st);
+        if (b && b.length) {
+          const refKey = rawItem && typeof rawItem.toString === 'function' ? rawItem.toString() : `page:${pageIdx}:${i}`;
+          entries.push({ streamKey: `p${pageIdx}:s${i}:${refKey}`, streamObj: st, ref: rawItem, bytes: b, isPageContent: true, pageIdx, contentIndex: i });
+        }
+      }
+    }
+    return entries;
+  }
+
+  // ==========================================================================
+  // BYTE-EXACT ISO 32000-1 CONTENT STREAM LEXER
+  // Every token records exact byte offsets { t, v, start, end }!
+  // ==========================================================================
+  function isWs(c) {
+    return c === 0 || c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
+  }
+  function isDelim(c) {
+    return c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
+  }
+
+  function tokenizeExact(bytes) {
+    const tokens = [];
+    const len = bytes.length;
+    let i = 0;
+    const MAX_TOKENS = 280000;
+
+    while (i < len && tokens.length < MAX_TOKENS) {
+      let c = bytes[i];
+      if (isWs(c)) { i++; continue; }
+      if (c === 37) { // Comment
+        while (i < len && bytes[i] !== 10 && bytes[i] !== 13) i++;
+        continue;
+      }
+      const start = i;
+      // Literal string (...)
+      if (c === 40) {
+        i++;
+        let depth = 1;
+        let str = '';
+        while (i < len && depth > 0) {
+          c = bytes[i++];
+          if (c === 92) {
+            if (i < len) {
+              const esc = bytes[i++];
+              if (esc === 110) str += '\n';
+              else if (esc === 114) str += '\r';
+              else if (esc === 116) str += '\t';
+              else if (esc >= 48 && esc <= 55) {
+                let oct = esc - 48;
+                if (i < len && bytes[i] >= 48 && bytes[i] <= 55) oct = oct * 8 + (bytes[i++] - 48);
+                if (i < len && bytes[i] >= 48 && bytes[i] <= 55) oct = oct * 8 + (bytes[i++] - 48);
+                str += String.fromCharCode(oct & 0xFF);
+              } else str += String.fromCharCode(esc);
+            }
+          } else if (c === 40) {
+            depth++;
+            str += '(';
+          } else if (c === 41) {
+            depth--;
+            if (depth > 0) str += ')';
+          } else if (str.length < 240) {
+            str += String.fromCharCode(c);
+          }
+        }
+        tokens.push({ t: 'str', v: str, start, end: i });
+        continue;
+      }
+      // Dict << >> or Hex string <...>
+      if (c === 60) {
+        if (i + 1 < len && bytes[i + 1] === 60) {
+          tokens.push({ t: 'delim', v: '<<', start, end: i + 2 });
+          i += 2;
+          continue;
+        }
+        i++;
+        let hexLen = 0;
+        let hexChars = '';
+        while (i < len && bytes[i] !== 62) {
+          if (!isWs(bytes[i])) {
+            hexLen++;
+            if (hexChars.length < 80) hexChars += String.fromCharCode(bytes[i]);
+          }
+          i++;
+        }
+        if (i < len) i++;
+        tokens.push({ t: 'str', v: 'x'.repeat(Math.min(80, Math.ceil(hexLen / 2))), hex: hexChars, start, end: i });
+        continue;
+      }
+      if (c === 62 && i + 1 < len && bytes[i + 1] === 62) {
+        tokens.push({ t: 'delim', v: '>>', start, end: i + 2 });
+        i += 2;
+        continue;
+      }
+      if (c === 91 || c === 93) {
+        tokens.push({ t: 'delim', v: String.fromCharCode(c), start, end: i + 1 });
+        i++;
+        continue;
+      }
+      // Name /Foo
+      if (c === 47) {
+        i++;
+        let name = '';
+        while (i < len && !isWs(bytes[i]) && !isDelim(bytes[i])) {
+          name += String.fromCharCode(bytes[i++]);
+        }
+        name = name.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+        tokens.push({ t: 'name', v: name, start, end: i });
+        continue;
+      }
+      // Number or Operator
+      let word = '';
+      while (i < len && !isWs(bytes[i]) && !isDelim(bytes[i])) {
+        word += String.fromCharCode(bytes[i++]);
+      }
+      if (!word) { i++; continue; }
+
+      if (word === 'BI') {
+        while (i < len) {
+          while (i < len && isWs(bytes[i])) i++;
+          if (i >= len) break;
+          if (bytes[i] === 73 && i + 1 < len && bytes[i + 1] === 68 && (i + 2 >= len || isWs(bytes[i + 2]))) {
+            i += 3;
+            while (i + 2 < len) {
+              if (isWs(bytes[i]) && bytes[i + 1] === 69 && bytes[i + 2] === 73 && (i + 3 >= len || isWs(bytes[i + 3]) || isDelim(bytes[i + 3]))) {
+                i += 3;
+                break;
+              }
+              i++;
+            }
+            break;
+          }
+          i++;
+        }
+        tokens.push({ t: 'inlineImg', v: null, start, end: i });
+        continue;
+      }
+
+      const first = word.charCodeAt(0);
+      if ((first >= 48 && first <= 57) || first === 43 || first === 45 || first === 46) {
+        const num = parseFloat(word);
+        if (Number.isFinite(num)) {
+          tokens.push({ t: 'num', v: num, start, end: i });
+          continue;
+        }
+      }
+      tokens.push({ t: 'op', v: word, start, end: i });
+    }
+    return tokens;
+  }
+
+  // ==========================================================================
+  // STREAM OBJECT EXTRACTOR (TEXT OPS, IMAGES + CLIP GROUPS, VECTOR PATHS!)
+  // ==========================================================================
+  function extractFontMetaMap(ctx, resDict) {
+    const map = new Map();
+    if (!isDict(resDict)) return map;
+    const fDict = dictGet(ctx, resDict, 'Font');
+    if (!isDict(fDict)) return map;
+    for (const [kObj, rawVal] of fDict.entries()) {
+      const key = pdfNameStr(kObj);
+      const f = deref(ctx, rawVal);
+      if (!isDict(f)) continue;
+      const base = pdfNameStr(dictGet(ctx, f, 'BaseFont')) || key;
+      const clean = base.replace(/^[A-Z]{6}\+/, '');
+      const bold = /bold|semi|heavy|black|demi|med|600|700|800/i.test(clean);
+      const italic = /italic|oblique|slant/i.test(clean);
+      const family = /times|georgia|serif|garamond|cambria|palatino|minion/i.test(clean)
+        ? 'serif'
+        : (/courier|mono|consolas|code|fira/i.test(clean) ? 'mono' : 'sans');
+      map.set(key, { name: clean, bold, italic, family });
+    }
+    return map;
+  }
+
+  async function scanPageObjects(pdfBytes, pageIdx, extraRot, pdfJsTextContent, pdfJsViewport) {
+    const empty = { pageIdx, texts: [], images: [], paths: [], textOps: [], crop: null, totalRot: 0 };
+    if (!pdfBytes || !global.PDFLib) return empty;
+    try {
+      const pdfDoc = await global.PDFLib.PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+      const ctx = pdfDoc.context;
+      const pages = pdfDoc.getPages();
+      if (pageIdx < 0 || pageIdx >= pages.length) return empty;
+      const page = pages[pageIdx];
+      const { crop, totalRot } = getPageCropAndRot(ctx, page, extraRot);
+      const pageRes = dictGet(ctx, page.node, 'Resources');
+      const contentEntries = getPageContentStreamEntries(ctx, page.node, pageIdx);
+
+      const textOps = [];
+      const images = [];
+      const paths = [];
+      let opCounter = 0;
+
+      const walkStream = (streamKey, bytes, resDict, parentCtm, formDepth, formStack, parentClipDepth) => {
+        if (!bytes || !bytes.length || formDepth > 8) return;
+        const tokens = tokenizeExact(bytes);
+        const fontMap = extractFontMetaMap(ctx, resDict);
+        const xoDict = isDict(resDict) ? dictGet(ctx, resDict, 'XObject') : null;
+
+        let gs = {
+          ctm: parentCtm ? parentCtm.slice() : [1, 0, 0, 1, 0, 0],
+          fillKind: 'gray',
+          strokeKind: 'gray',
+          fillVal: [0],
+          strokeVal: [0],
+          lineWidth: 1,
+          fontKey: '',
+          fontSize: 12,
+          charSpace: 0,
+          horizScale: 100
+        };
+        const stack = [];
+        // Track q/Q scopes to detect clipped image groups (e.g. circular portrait photo: q ... W n ... /ImX Do Q)
+        const qStack = [];
+
+        let args = [];
+        let inArray = false;
+        let arrStart = 0;
+        let curArr = [];
+        let inText = false;
+        let tm = [1, 0, 0, 1, 0, 0];
+        let tlm = [1, 0, 0, 1, 0, 0];
+        let leading = 0;
+
+        // Current path accumulator (in local user space of this stream, with exact byte start!)
+        let curSub = [];
+        let pathStartByte = -1;
+        let curPt = [0, 0];
+        let subStartPt = [0, 0];
+        let pathClosed = false;
+
+        const clearPath = () => {
+          curSub = [];
+          pathStartByte = -1;
+          pathClosed = false;
+        };
+
+        const markPathStart = (bytePos) => {
+          if (pathStartByte < 0) pathStartByte = bytePos;
+        };
+
+        for (let ti = 0; ti < tokens.length; ti++) {
+          const tok = tokens[ti];
+          if (tok.t === 'delim') {
+            if (tok.v === '[') { inArray = true; arrStart = tok.start; curArr = []; }
+            else if (tok.v === ']') { inArray = false; args.push({ t: 'arr', v: curArr, start: arrStart, end: tok.end }); curArr = []; }
+            else if (tok.v === '<<') {
+              let d = 1;
+              while (ti + 1 < tokens.length && d > 0) {
+                ti++;
+                if (tokens[ti].t === 'delim' && tokens[ti].v === '<<') d++;
+                else if (tokens[ti].t === 'delim' && tokens[ti].v === '>>') d--;
+              }
+            }
+            continue;
+          }
+          if (tok.t !== 'op') {
+            if (inArray) curArr.push(tok);
+            else args.push(tok);
+            continue;
+          }
+
+          const op = tok.v;
+          const argNums = () => args.filter((a) => a.t === 'num').map((a) => a.v);
+          const stmtStart = args.length ? args[0].start : tok.start;
+          const stmtEnd = tok.end;
+
+          // Graphics state stack
+          if (op === 'q') {
+            stack.push({
+              ctm: gs.ctm.slice(), fillKind: gs.fillKind, strokeKind: gs.strokeKind,
+              fillVal: gs.fillVal.slice(), strokeVal: gs.strokeVal.slice(),
+              lineWidth: gs.lineWidth, fontKey: gs.fontKey, fontSize: gs.fontSize,
+              charSpace: gs.charSpace, horizScale: gs.horizScale
+            });
+            qStack.push({ qStart: tok.start, qCtm: gs.ctm.slice(), hasClip: false, imageIdxList: [], otherPaintCount: 0, formDepth });
+          } else if (op === 'Q') {
+            if (stack.length) gs = stack.pop();
+            if (qStack.length) {
+              const scope = qStack.pop();
+              // If this q..Q block contained ONLY a single image + clip path (e.g. round avatar),
+              // attach the whole q..Q byte range as the image's clipGroup so moving/resizing moves BOTH photo & circle mask!
+              if (scope.imageIdxList.length === 1 && scope.otherPaintCount === 0 && scope.hasClip) {
+                const imgObj = images[scope.imageIdxList[0]];
+                if (imgObj && !imgObj.clipGroup) {
+                  imgObj.clipGroup = { start: scope.qStart, end: tok.end, preCtm: scope.qCtm };
+                }
+              }
+              if (qStack.length) {
+                const parentScope = qStack[qStack.length - 1];
+                if (scope.imageIdxList.length === 1 && scope.otherPaintCount === 0 && !scope.hasClip) {
+                  // Propagate nested q <cm> /ImX Do Q up into an enclosing clipped q ... W n ... Q!
+                  parentScope.imageIdxList.push(scope.imageIdxList[0]);
+                } else {
+                  parentScope.otherPaintCount += scope.otherPaintCount + (scope.imageIdxList.length > 0 ? 1 : 0);
+                }
+              }
+            }
+          } else if (op === 'cm') {
+            const ns = argNums();
+            if (ns.length >= 6) gs.ctm = mulMat(gs.ctm, ns.slice(-6));
+          } else if (op === 'w') {
+            const ns = argNums();
+            if (ns.length >= 1) gs.lineWidth = Math.abs(ns[ns.length - 1]);
+          }
+          // Colors
+          else if (op === 'g') { const ns = argNums(); if (ns.length >= 1) { gs.fillKind = 'gray'; gs.fillVal = [ns[ns.length - 1]]; } }
+          else if (op === 'G') { const ns = argNums(); if (ns.length >= 1) { gs.strokeKind = 'gray'; gs.strokeVal = [ns[ns.length - 1]]; } }
+          else if (op === 'rg') { const ns = argNums(); if (ns.length >= 3) { gs.fillKind = 'rgb'; gs.fillVal = ns.slice(-3); } }
+          else if (op === 'RG') { const ns = argNums(); if (ns.length >= 3) { gs.strokeKind = 'rgb'; gs.strokeVal = ns.slice(-3); } }
+          else if (op === 'k') { const ns = argNums(); if (ns.length >= 4) { gs.fillKind = 'cmyk'; gs.fillVal = ns.slice(-4); } }
+          else if (op === 'K') { const ns = argNums(); if (ns.length >= 4) { gs.strokeKind = 'cmyk'; gs.strokeVal = ns.slice(-4); } }
+          else if (op === 'cs') {
+            const nm = args.find((a) => a.t === 'name');
+            if (nm) {
+              const v = nm.v.toLowerCase();
+              if (v.includes('cmyk')) gs.fillKind = 'cmyk';
+              else if (v.includes('rgb')) gs.fillKind = 'rgb';
+              else if (v.includes('gray')) gs.fillKind = 'gray';
+            }
+          } else if (op === 'CS') {
+            const nm = args.find((a) => a.t === 'name');
+            if (nm) {
+              const v = nm.v.toLowerCase();
+              if (v.includes('cmyk')) gs.strokeKind = 'cmyk';
+              else if (v.includes('rgb')) gs.strokeKind = 'rgb';
+              else if (v.includes('gray')) gs.strokeKind = 'gray';
+            }
+          } else if (op === 'sc' || op === 'scn') {
+            const ns = argNums();
+            if (ns.length) gs.fillVal = ns;
+          } else if (op === 'SC' || op === 'SCN') {
+            const ns = argNums();
+            if (ns.length) gs.strokeVal = ns;
+          }
+          // Path construction
+          else if (op === 'm') {
+            const ns = argNums();
+            if (ns.length >= 2) {
+              markPathStart(stmtStart);
+              curPt = [ns[0], ns[1]];
+              subStartPt = [ns[0], ns[1]];
+              curSub.push({ cmd: 'M', x: ns[0], y: ns[1] });
+            }
+          } else if (op === 'l') {
+            const ns = argNums();
+            if (ns.length >= 2) {
+              markPathStart(stmtStart);
+              curPt = [ns[0], ns[1]];
+              curSub.push({ cmd: 'L', x: ns[0], y: ns[1] });
+            }
+          } else if (op === 'c') {
+            const ns = argNums();
+            if (ns.length >= 6) {
+              markPathStart(stmtStart);
+              curSub.push({ cmd: 'C', c1x: ns[0], c1y: ns[1], c2x: ns[2], c2y: ns[3], x: ns[4], y: ns[5] });
+              curPt = [ns[4], ns[5]];
+            }
+          } else if (op === 'v') {
+            const ns = argNums();
+            if (ns.length >= 4) {
+              markPathStart(stmtStart);
+              curSub.push({ cmd: 'C', c1x: curPt[0], c1y: curPt[1], c2x: ns[0], c2y: ns[1], x: ns[2], y: ns[3] });
+              curPt = [ns[2], ns[3]];
+            }
+          } else if (op === 'y') {
+            const ns = argNums();
+            if (ns.length >= 4) {
+              markPathStart(stmtStart);
+              curSub.push({ cmd: 'C', c1x: ns[0], c1y: ns[1], c2x: ns[2], c2y: ns[3], x: ns[2], y: ns[3] });
+              curPt = [ns[2], ns[3]];
+            }
+          } else if (op === 're') {
+            const ns = argNums();
+            if (ns.length >= 4) {
+              markPathStart(stmtStart);
+              const rx = ns[0], ry = ns[1], rw = ns[2], rh = ns[3];
+              curSub.push({ cmd: 'M', x: rx, y: ry });
+              curSub.push({ cmd: 'L', x: rx + rw, y: ry });
+              curSub.push({ cmd: 'L', x: rx + rw, y: ry + rh });
+              curSub.push({ cmd: 'L', x: rx, y: ry + rh });
+              curSub.push({ cmd: 'Z' });
+              curPt = [rx, ry];
+              subStartPt = [rx, ry];
+              pathClosed = true;
+            }
+          } else if (op === 'h') {
+            if (curSub.length) {
+              curSub.push({ cmd: 'Z' });
+              curPt = [subStartPt[0], subStartPt[1]];
+              pathClosed = true;
+            }
+          } else if (op === 'W' || op === 'W*') {
+            if (qStack.length) qStack[qStack.length - 1].hasClip = true;
+          } else if (op === 'n') {
+            clearPath();
+          } else if (op === 'f' || op === 'F' || op === 'f*' || op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') {
+            if (qStack.length) qStack[qStack.length - 1].otherPaintCount++;
+            if (curSub.length >= 2 && curSub.length <= 240 && pathStartByte >= 0 && paths.length < 350) {
+              const hasFill = op === 'f' || op === 'F' || op === 'f*' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*';
+              const hasStroke = op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*';
+              const closed = pathClosed || op === 's' || op === 'b' || op === 'b*';
+              const pdfPts = [];
+              const normNodes = [];
+              for (let k = 0; k < curSub.length; k++) {
+                const seg = curSub[k];
+                if (seg.cmd === 'Z') {
+                  normNodes.push({ cmd: 'Z' });
+                  continue;
+                }
+                const wp = applyMat(gs.ctm, seg.x, seg.y);
+                pdfPts.push(wp);
+                const np = pdfPtToNorm(wp[0], wp[1], crop, totalRot);
+                if (seg.cmd === 'C') {
+                  const wc1 = applyMat(gs.ctm, seg.c1x, seg.c1y);
+                  const wc2 = applyMat(gs.ctm, seg.c2x, seg.c2y);
+                  pdfPts.push(wc1, wc2);
+                  const nc1 = pdfPtToNorm(wc1[0], wc1[1], crop, totalRot);
+                  const nc2 = pdfPtToNorm(wc2[0], wc2[1], crop, totalRot);
+                  normNodes.push({ cmd: 'C', x: np.x, y: np.y, c1x: nc1.x, c1y: nc1.y, c2x: nc2.x, c2y: nc2.y });
+                } else {
+                  normNodes.push({ cmd: seg.cmd, x: np.x, y: np.y });
+                }
+              }
+              const box = ptsToNormBox(pdfPts, crop, totalRot);
+              // Ignore microscopic noise (< 1pt) or full-page white paper background fills
+              const isFullPageBg = box && box.w > 0.96 && box.h > 0.96 && hasFill && !hasStroke;
+              if (box && (box.w > 0.0025 || box.h > 0.0025) && !isFullPageBg) {
+                const ctmScale = (Math.hypot(gs.ctm[0], gs.ctm[1]) + Math.hypot(gs.ctm[2], gs.ctm[3])) / 2;
+                paths.push({
+                  id: `pdfp_${pageIdx}_${++opCounter}`,
+                  kind: 'pdf-path',
+                  pageIdx,
+                  streamKey,
+                  opStart: pathStartByte,
+                  opEnd: stmtEnd,
+                  paintOp: op,
+                  ctm: gs.ctm.slice(),
+                  invCtm: invertMat(gs.ctm),
+                  hasFill,
+                  hasStroke,
+                  closed,
+                  fillHex: colorStateToHex(gs.fillKind, gs.fillVal),
+                  strokeHex: colorStateToHex(gs.strokeKind, gs.strokeVal),
+                  lineWidthPt: Math.max(0.25, gs.lineWidth * (ctmScale || 1)),
+                  x: box.x, y: box.y, w: box.w, h: box.h,
+                  nodes: normNodes
+                });
+              }
+            }
+            clearPath();
+          }
+          // Text state & text painting
+          else if (op === 'BT') {
+            inText = true;
+            tm = [1, 0, 0, 1, 0, 0];
+            tlm = [1, 0, 0, 1, 0, 0];
+          } else if (op === 'ET') {
+            inText = false;
+          } else if (op === 'Tf') {
+            const nm = args.find((a) => a.t === 'name');
+            const ns = argNums();
+            if (nm) gs.fontKey = nm.v;
+            if (ns.length) gs.fontSize = Math.abs(ns[ns.length - 1]) || 12;
+          } else if (op === 'TL') {
+            const ns = argNums();
+            if (ns.length) leading = ns[ns.length - 1];
+          } else if (op === 'Tc') {
+            const ns = argNums();
+            if (ns.length) gs.charSpace = ns[ns.length - 1];
+          } else if (op === 'Tz') {
+            const ns = argNums();
+            if (ns.length) gs.horizScale = ns[ns.length - 1] || 100;
+          } else if (op === 'Tm' && inText) {
+            const ns = argNums();
+            if (ns.length >= 6) { tm = ns.slice(-6); tlm = tm.slice(); }
+          } else if ((op === 'Td' || op === 'TD') && inText) {
+            const ns = argNums();
+            if (ns.length >= 2) {
+              const tx = ns[ns.length - 2], ty = ns[ns.length - 1];
+              if (op === 'TD') leading = -ty;
+              tlm = mulMat(tlm, [1, 0, 0, 1, tx, ty]);
+              tm = tlm.slice();
+            }
+          } else if (op === 'T*' && inText) {
+            tlm = mulMat(tlm, [1, 0, 0, 1, 0, -leading]);
+            tm = tlm.slice();
+          } else if ((op === 'Tj' || op === 'TJ' || op === "'" || op === '"') && inText) {
+            if (qStack.length) qStack[qStack.length - 1].otherPaintCount++;
+            if (op === "'" || op === '"') {
+              tlm = mulMat(tlm, [1, 0, 0, 1, 0, -leading]);
+              tm = tlm.slice();
+            }
+            let approxChars = 0;
+            let rawStr = '';
+            if (op === 'TJ') {
+              const arrArg = args.find((a) => a.t === 'arr');
+              if (arrArg && arrArg.v) {
+                for (const el of arrArg.v) {
+                  if (el.t === 'str') { approxChars += el.v.length; rawStr += el.v; }
+                }
+              }
+            } else {
+              const strArg = args.find((a) => a.t === 'str');
+              if (strArg) { approxChars = strArg.v.length; rawStr = strArg.v; }
+            }
+
+            if (approxChars > 0) {
+              const comb = mulMat(gs.ctm, tm);
+              const effSizePt = Math.max(2, Math.hypot(comb[2], comb[3]) * Math.abs(gs.fontSize || 12));
+              const scaleX = Math.hypot(comb[0], comb[1]) || 1;
+              const estW = Math.max(effSizePt * 0.55, effSizePt * 0.52 * approxChars);
+              const p0 = applyMat(comb, 0, -0.22 * gs.fontSize);
+              const p1 = applyMat(comb, estW / scaleX, 0.92 * gs.fontSize);
+              const p2 = applyMat(comb, 0, 0.92 * gs.fontSize);
+              const p3 = applyMat(comb, estW / scaleX, -0.22 * gs.fontSize);
+              const box = ptsToNormBox([p0, p1, p2, p3], crop, totalRot);
+              const basePt = applyMat(comb, 0, 0);
+              const baseNorm = pdfPtToNorm(basePt[0], basePt[1], crop, totalRot);
+              const fMeta = fontMap.get(gs.fontKey) || { name: '', bold: false, italic: false, family: 'sans' };
+              const angleRad = Math.atan2(comb[1], comb[0]);
+
+              if (box) {
+                textOps.push({
+                  id: `pdft_${pageIdx}_${++opCounter}`,
+                  streamKey,
+                  opStart: stmtStart,
+                  opEnd: stmtEnd,
+                  opName: op,
+                  box,
+                  baseNorm,
+                  fontSizePt: effSizePt,
+                  colorHex: colorStateToHex(gs.fillKind, gs.fillVal),
+                  bold: fMeta.bold,
+                  italic: fMeta.italic,
+                  family: fMeta.family,
+                  fontName: fMeta.name,
+                  angleRad,
+                  rawStr
+                });
+              }
+              // Advance estimated horizontal text position for consecutive Tj inside same BT..ET
+              tm = mulMat(tm, [1, 0, 0, 1, estW / scaleX, 0]);
+            }
+          }
+          // XObject (Image or nested Form XObject)
+          else if (op === 'Do') {
+            const nm = args.find((a) => a.t === 'name');
+            if (nm && xoDict && isDict(xoDict)) {
+              const rawXo = dictGetRaw(xoDict, nm.v);
+              const xo = deref(ctx, rawXo);
+              if (isStream(xo)) {
+                const sub = pdfNameStr(dictGet(ctx, xo.dict, 'Subtype'));
+                if (sub === 'Image') {
+                  const p0 = applyMat(gs.ctm, 0, 0), p1 = applyMat(gs.ctm, 1, 0);
+                  const p2 = applyMat(gs.ctm, 1, 1), p3 = applyMat(gs.ctm, 0, 1);
+                  const box = ptsToNormBox([p0, p1, p2, p3], crop, totalRot);
+                  const pxW = pdfNum(dictGet(ctx, xo.dict, 'Width'), 0);
+                  const pxH = pdfNum(dictGet(ctx, xo.dict, 'Height'), 0);
+                  const placedPtW = Math.hypot(gs.ctm[0], gs.ctm[1]);
+                  const placedPtH = Math.hypot(gs.ctm[2], gs.ctm[3]);
+                  if (box && placedPtW > 4 && placedPtH > 4 && (box.w < 0.985 || box.h < 0.985)) {
+                    const imgIdx = images.length;
+                    images.push({
+                      id: `pdfi_${pageIdx}_${++opCounter}`,
+                      kind: 'pdf-image',
+                      pageIdx,
+                      streamKey,
+                      opStart: stmtStart,
+                      opEnd: stmtEnd,
+                      xoName: nm.v,
+                      ctm: gs.ctm.slice(),
+                      parentCtm: parentCtm ? parentCtm.slice() : [1, 0, 0, 1, 0, 0],
+                      x: box.x, y: box.y, w: box.w, h: box.h,
+                      pxW, pxH,
+                      dpi: placedPtW > 1 ? Math.round(pxW / (placedPtW / 72)) : 0,
+                      clipGroup: null
+                    });
+                    if (qStack.length) qStack[qStack.length - 1].imageIdxList.push(imgIdx);
+                  }
+                } else if (sub === 'Form') {
+                  const fRefKey = rawXo && typeof rawXo.toString === 'function' ? rawXo.toString() : `form:${nm.v}:${formDepth}`;
+                  if (!formStack.has(fRefKey)) {
+                    const fMat = pdfArrayNums(ctx, dictGet(ctx, xo.dict, 'Matrix')) || [1, 0, 0, 1, 0, 0];
+                    const nextCtm = mulMat(gs.ctm, fMat);
+                    const fRes = dictGet(ctx, xo.dict, 'Resources') || resDict;
+                    const fBytes = decodeStreamBytes(xo);
+                    if (fBytes && fBytes.length) {
+                      const nextStack = new Set(formStack);
+                      nextStack.add(fRefKey);
+                      walkStream(`form:${fRefKey}`, fBytes, fRes, nextCtm, formDepth + 1, nextStack, qStack.length);
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          args = [];
+        }
+      };
+
+      for (const entry of contentEntries) {
+        walkStream(entry.streamKey, entry.bytes, pageRes, [1, 0, 0, 1, 0, 0], 0, new Set(), 0);
+      }
+
+      // Build grouped editable PDF text blocks by fusing pdf.js Unicode runs + exact stream opIds!
+      const texts = buildEditableTextBlocks(pageIdx, textOps, pdfJsTextContent, pdfJsViewport, crop);
+
+      return { pageIdx, texts, images, paths, textOps, crop, totalRot };
+    } catch (err) {
+      console.warn('PdfEditorEngine scan warning:', err);
+      return empty;
+    }
+  }
+
+  function buildEditableTextBlocks(pageIdx, textOps, pdfJsTextContent, cssVp, crop) {
+    const blocks = [];
+    if (!pdfJsTextContent || !pdfJsTextContent.items || !cssVp) return blocks;
+    const styles = pdfJsTextContent.styles || {};
+    const vpW = cssVp.width || 1, vpH = cssVp.height || 1;
+    const runs = [];
+
+    for (const it of pdfJsTextContent.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const tx = global.pdfjsLib.Util.transform(cssVp.transform, it.transform);
+      const fontH = Math.hypot(tx[2], tx[3]);
+      if (fontH < 2) continue;
+      const angle = Math.atan2(tx[1], tx[0]);
+      const cosA = Math.cos(angle), sinA = Math.sin(angle);
+      const targetW = (it.width || 0) * cssVp.scale;
+      const estW = targetW > 1 ? targetW : (fontH * it.str.length * 0.55);
+      let leftPx = tx[4];
+      let topPx = tx[5] - fontH * 0.88;
+      let boxW = estW;
+      let boxH = fontH;
+      if (Math.abs(angle) > 0.05) {
+        // Compute exact axis-aligned screen bbox for rotated text runs!
+        const bx = tx[4], by = tx[5];
+        const ux = cosA * estW, uy = sinA * estW;
+        const vx = sinA * fontH * 0.9, vy = -cosA * fontH * 0.9;
+        const xs = [bx, bx + ux, bx + vx, bx + ux + vx];
+        const ys = [by, by + uy, by + vy, by + uy + vy];
+        leftPx = Math.min(...xs);
+        topPx = Math.min(...ys);
+        boxW = Math.max(fontH, Math.max(...xs) - leftPx);
+        boxH = Math.max(fontH, Math.max(...ys) - topPx);
+      }
+
+      const st = styles[it.fontName] || {};
+      const fnCombo = String(it.fontName || '') + ' ' + String(st.fontFamily || '');
+      const isBold = /bold|semi|heavy|black|demi|med|600|700|800/i.test(fnCombo);
+      const isItalic = /italic|oblique/i.test(fnCombo);
+      const fam = /serif|times|georgia|garamond/i.test(fnCombo) ? 'serif' : (/mono|courier|consolas/i.test(fnCombo) ? 'mono' : 'sans');
+
+      runs.push({
+        str: it.str,
+        x: leftPx / vpW,
+        y: topPx / vpH,
+        baseY: tx[5] / vpH,
+        w: boxW / vpW,
+        h: boxH / vpH,
+        fontSizePt: (fontH / cssVp.scale),
+        bold: isBold,
+        italic: isItalic,
+        family: fam,
+        angleDeg: Math.round((angle * 180) / Math.PI)
+      });
+    }
+
+    // Group runs cleanly into lines (same baseline, compatible font size & angle)
+    runs.sort((a, b) => (Math.abs(a.baseY - b.baseY) > Math.min(a.h, b.h) * 0.45) ? (a.baseY - b.baseY) : (a.x - b.x));
+    const lines = [];
+    for (const r of runs) {
+      let joined = false;
+      for (let i = lines.length - 1; i >= Math.max(0, lines.length - 6); i--) {
+        const ln = lines[i];
+        const angleDiff = Math.abs(r.angleDeg - ln.angleDeg);
+        const sizeRatio = r.h / ln.h;
+        const sameLine = Math.abs(r.baseY - ln.baseY) <= Math.max(r.h, ln.h) * 0.45;
+        const gap = r.x - (ln.x + ln.w);
+        if (angleDiff <= 4 && sameLine && sizeRatio >= 0.78 && sizeRatio <= 1.28 && gap >= -ln.h * 0.5 && gap <= ln.h * 1.65) {
+          const needSpace = gap > ln.h * 0.16 && !ln.text.endsWith(' ') && !r.str.startsWith(' ');
+          ln.text += (needSpace ? ' ' : '') + r.str;
+          const newRight = Math.max(ln.x + ln.w, r.x + r.w);
+          ln.x = Math.min(ln.x, r.x);
+          ln.y = Math.min(ln.y, r.y);
+          ln.w = newRight - ln.x;
+          ln.h = Math.max(ln.h, r.h);
+          ln.fontSizePt = Math.max(ln.fontSizePt, r.fontSizePt);
+          if (r.bold) ln.bold = true;
+          if (r.italic) ln.italic = true;
+          joined = true;
+          break;
+        }
+      }
+      if (!joined) {
+        lines.push({
+          text: r.str, x: r.x, y: r.y, baseY: r.baseY, w: r.w, h: r.h,
+          fontSizePt: r.fontSizePt, bold: r.bold, italic: r.italic, family: r.family, angleDeg: r.angleDeg
+        });
+      }
+    }
+
+    // Assign each raw PDF textOp to its SINGLE BEST matching visual line (column-safe, zero bleed across columns!)
+    const validLines = lines
+      .map((ln) => ({ ...ln, cleanTxt: ln.text.replace(/\s+/g, ' ').trim(), matchedOps: [] }))
+      .filter((ln) => ln.cleanTxt.length > 0);
+
+    for (const op of textOps) {
+      let bestLine = null;
+      let bestScore = -1;
+      const b = op.box;
+      const bx1 = b.x, bx2 = b.x + b.w, by1 = b.y, by2 = b.y + b.h;
+      const bCx = (bx1 + bx2) / 2;
+
+      for (const ln of validLines) {
+        const tolX = Math.max(0.008, Math.min(0.025, ln.h * 0.6));
+        const tolY = Math.max(0.006, ln.h * 0.65);
+        const lx1 = ln.x - tolX, lx2 = ln.x + ln.w + tolX;
+        const ly1 = ln.y - tolY, ly2 = ln.y + ln.h * 1.25 + tolY;
+        const baseDiff = Math.abs(op.baseNorm.y - ln.baseY);
+        const baseNear = baseDiff <= Math.max(ln.h * 0.78, 0.013);
+        const ovX = Math.min(bx2, lx2) - Math.max(bx1, lx1);
+        const ovY = Math.min(by2, ly2) - Math.max(by1, ly1);
+        const startInside = op.baseNorm.x >= lx1 && op.baseNorm.x <= lx2;
+
+        if (!((baseNear && (startInside || ovX > 0)) || (ovX > 0 && ovY > 0))) continue;
+        // Require either startInside or meaningful horizontal overlap so adjacent columns never collide!
+        if (!startInside && (bCx < lx1 || bCx > lx2) && ovX < Math.min(b.w, ln.w) * 0.25) continue;
+
+        const sizeDiff = Math.abs(op.fontSizePt - ln.fontSizePt) / Math.max(6, ln.fontSizePt);
+        if (sizeDiff > 0.65) continue;
+
+        const score = (startInside ? 2.0 : 0) + Math.max(0, ovX / Math.max(0.005, b.w)) * 2.0 - baseDiff * 30 - sizeDiff * 1.5;
+        if (score > bestScore) {
+          bestScore = score;
+          bestLine = ln;
+        }
+      }
+      if (bestLine) bestLine.matchedOps.push(op);
+    }
+
+    validLines.forEach((ln, idx) => {
+      let bestColor = null;
+      let bestBold = ln.bold;
+      let bestItalic = ln.italic;
+      let bestFamily = ln.family;
+      if (ln.matchedOps.length) {
+        const firstOp = ln.matchedOps[0];
+        bestColor = firstOp.colorHex;
+        if (firstOp.bold) bestBold = true;
+        if (firstOp.italic) bestItalic = true;
+        if (firstOp.family) bestFamily = firstOp.family;
+      }
+
+      blocks.push({
+        id: `txtblk_${pageIdx}_${idx}`,
+        kind: 'pdf-text',
+        pageIdx,
+        text: ln.cleanTxt,
+        x: ln.x,
+        y: ln.y,
+        w: Math.max(0.012, ln.w),
+        h: Math.max(0.01, ln.h * 1.22),
+        fontSizePt: clamp(ln.fontSizePt, 5, 180),
+        bold: bestBold,
+        italic: bestItalic,
+        family: bestFamily,
+        colorHex: bestColor, // null if unmatched -> app falls back to smart foreground sampling
+        angleDeg: Math.abs(ln.angleDeg) < 2 ? 0 : ln.angleDeg,
+        ops: ln.matchedOps.map((o) => ({ streamKey: o.streamKey, opStart: o.opStart, opEnd: o.opEnd, opName: o.opName }))
+      });
+    });
+
+    return blocks;
+  }
+
+  // ==========================================================================
+  // LOSSLESS PDF CONTENT-STREAM MUTATION ENGINE
+  // Applies all native text removals, image moves/resizes/deletes, and
+  // vector path / anchor-point edits directly into real PDF bytes!
+  // ==========================================================================
+  function encodeAscii(str) {
+    const out = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xFF;
+    return out;
+  }
+
+  function applyBytePatches(origBytes, patches) {
+    if (!patches || !patches.length) return origBytes;
+    // Sort by start offset ascending, filter out overlapping duplicates cleanly
+    const sorted = patches.slice().sort((a, b) => a.start - b.start || b.end - a.end);
+    const clean = [];
+    let lastEnd = 0;
+    for (const p of sorted) {
+      if (p.start < 0 || p.end > origBytes.length || p.start > p.end) continue;
+      if (p.start < lastEnd) continue;
+      clean.push(p);
+      lastEnd = p.end;
+    }
+    if (!clean.length) return origBytes;
+
+    const chunks = [];
+    let cursor = 0;
+    let totalLen = 0;
+    for (const p of clean) {
+      if (p.start > cursor) {
+        const pre = origBytes.subarray(cursor, p.start);
+        chunks.push(pre);
+        totalLen += pre.length;
+      }
+      const rep = typeof p.replacement === 'string' ? encodeAscii(p.replacement) : p.replacement;
+      if (rep && rep.length) {
+        chunks.push(rep);
+        totalLen += rep.length;
+      }
+      cursor = p.end;
+    }
+    if (cursor < origBytes.length) {
+      const tail = origBytes.subarray(cursor);
+      chunks.push(tail);
+      totalLen += tail.length;
+    }
+    const out = new Uint8Array(totalLen);
+    let off = 0;
+    for (const ch of chunks) {
+      out.set(ch, off);
+      off += ch.length;
+    }
+    return out;
+  }
+
+  function buildVectorPathPdfSnippet(pathEdit, crop, totalRot) {
+    // Convert edited normalized nodes back into native PDF User Space vector commands!
+    const invCtm = pathEdit.invCtm || [1, 0, 0, 1, 0, 0];
+    const parts = ['\nq'];
+    if (pathEdit.hasFill && pathEdit.fillHex) {
+      const [r, g, b] = hexToRgb01(pathEdit.fillHex);
+      parts.push(`${fmtPdfNum(r)} ${fmtPdfNum(g)} ${fmtPdfNum(b)} rg`);
+    }
+    if (pathEdit.hasStroke && pathEdit.strokeHex) {
+      const [r, g, b] = hexToRgb01(pathEdit.strokeHex);
+      parts.push(`${fmtPdfNum(r)} ${fmtPdfNum(g)} ${fmtPdfNum(b)} RG`);
+      const ctm = pathEdit.ctm || [1, 0, 0, 1, 0, 0];
+      const sc = (Math.hypot(ctm[0], ctm[1]) + Math.hypot(ctm[2], ctm[3])) / 2 || 1;
+      parts.push(`${fmtPdfNum((pathEdit.lineWidthPt || 1) / sc)} w`);
+    }
+    for (const nd of (pathEdit.nodes || [])) {
+      if (nd.cmd === 'Z') {
+        parts.push('h');
+        continue;
+      }
+      const wp = normToPdfPt(nd.x, nd.y, crop, totalRot);
+      const lp = applyMat(invCtm, wp[0], wp[1]);
+      if (nd.cmd === 'M') {
+        parts.push(`${fmtPdfNum(lp[0])} ${fmtPdfNum(lp[1])} m`);
+      } else if (nd.cmd === 'L') {
+        parts.push(`${fmtPdfNum(lp[0])} ${fmtPdfNum(lp[1])} l`);
+      } else if (nd.cmd === 'C') {
+        const wc1 = normToPdfPt(nd.c1x, nd.c1y, crop, totalRot);
+        const wc2 = normToPdfPt(nd.c2x, nd.c2y, crop, totalRot);
+        const lc1 = applyMat(invCtm, wc1[0], wc1[1]);
+        const lc2 = applyMat(invCtm, wc2[0], wc2[1]);
+        parts.push(`${fmtPdfNum(lc1[0])} ${fmtPdfNum(lc1[1])} ${fmtPdfNum(lc2[0])} ${fmtPdfNum(lc2[1])} ${fmtPdfNum(lp[0])} ${fmtPdfNum(lp[1])} c`);
+      }
+    }
+    parts.push(pathEdit.paintOp || (pathEdit.hasFill && pathEdit.hasStroke ? 'B' : (pathEdit.hasFill ? 'f' : 'S')));
+    parts.push('Q\n');
+    return parts.join('\n');
+  }
+
+  function buildImageTransformMatrix(imgEdit, crop, totalRot) {
+    // Compute exact affine matrix in PDF User Space mapping origBox -> newBox (with optional rotation & flip!)
+    const oBox = imgEdit.origBox;
+    const nBox = imgEdit.newBox;
+    const oTL = normToPdfPt(oBox.x, oBox.y, crop, totalRot);
+    const oBR = normToPdfPt(oBox.x + oBox.w, oBox.y + oBox.h, crop, totalRot);
+    const oCx = (oTL[0] + oBR[0]) / 2, oCy = (oTL[1] + oBR[1]) / 2;
+    const oW = Math.abs(oBR[0] - oTL[0]) || 1, oH = Math.abs(oBR[1] - oTL[1]) || 1;
+
+    const nTL = normToPdfPt(nBox.x, nBox.y, crop, totalRot);
+    const nBR = normToPdfPt(nBox.x + nBox.w, nBox.y + nBox.h, crop, totalRot);
+    const nCx = (nTL[0] + nBR[0]) / 2, nCy = (nTL[1] + nBR[1]) / 2;
+    const nW = Math.abs(nBR[0] - nTL[0]) || 1, nH = Math.abs(nBR[1] - nTL[1]) || 1;
+
+    const sx = (nW / oW) * (imgEdit.flipH ? -1 : 1);
+    const sy = (nH / oH) * (imgEdit.flipV ? -1 : 1);
+    const rad = -((imgEdit.rot || 0) * Math.PI) / 180; // PDF Y is up -> negate CSS clockwise angle
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+
+    // M_world = T(nCx, nCy) * R(rad) * S(sx, sy) * T(-oCx, -oCy)
+    let m = [1, 0, 0, 1, -oCx, -oCy];
+    m = mulMat([sx, 0, 0, sy, 0, 0], m);
+    m = mulMat([cos, sin, -sin, cos, 0, 0], m);
+    m = mulMat([1, 0, 0, 1, nCx, nCy], m);
+
+    // Convert into exact local coordinate space active right before the wrapped slice:
+    // We want C_active * X = M_world * C_active  =>  X = C_active^-1 * M_world * C_active!
+    const activeCtm = (imgEdit.clipGroup && imgEdit.clipGroup.preCtm) ? imgEdit.clipGroup.preCtm : (imgEdit.ctm || [1, 0, 0, 1, 0, 0]);
+    const invActive = invertMat(activeCtm);
+    return mulMat(invActive, mulMat(m, activeCtm));
+  }
+
+  function hasAnyMutations(mutationsByPage) {
+    if (!mutationsByPage) return false;
+    for (const k of Object.keys(mutationsByPage)) {
+      const m = mutationsByPage[k];
+      if (!m) continue;
+      if ((m.suppressedOps && m.suppressedOps.length) ||
+          (m.imageEdits && Object.keys(m.imageEdits).length) ||
+          (m.pathEdits && Object.keys(m.pathEdits).length)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function applyMutationsToPdfBytes(originalPdfBytes, mutationsByPage, pageRotations) {
+    if (!hasAnyMutations(mutationsByPage)) return originalPdfBytes;
+    const PL = global.PDFLib;
+    const pdfDoc = await PL.PDFDocument.load(originalPdfBytes, { ignoreEncryption: true });
+    const ctx = pdfDoc.context;
+    const pages = pdfDoc.getPages();
+
+    // Map every streamKey -> { streamObj, ref, bytes, patches: [] }
+    const streamMap = new Map();
+    const collectFormStreams = (resDict, visited) => {
+      if (!isDict(resDict)) return;
+      const xoDict = dictGet(ctx, resDict, 'XObject');
+      if (!isDict(xoDict)) return;
+      for (const [, rawXo] of xoDict.entries()) {
+        const refKey = rawXo && typeof rawXo.toString === 'function' ? rawXo.toString() : null;
+        if (!refKey || visited.has(refKey)) continue;
+        const xo = deref(ctx, rawXo);
+        if (!isStream(xo)) continue;
+        if (pdfNameStr(dictGet(ctx, xo.dict, 'Subtype')) === 'Form') {
+          visited.add(refKey);
+          const sk = `form:${refKey}`;
+          if (!streamMap.has(sk)) {
+            const b = decodeStreamBytes(xo);
+            if (b) streamMap.set(sk, { streamObj: xo, ref: rawXo, bytes: b, patches: [] });
+          }
+          collectFormStreams(dictGet(ctx, xo.dict, 'Resources'), visited);
+        }
+      }
+    };
+
+    const visitedForms = new Set();
+    for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+      const m = mutationsByPage[pIdx];
+      if (!m) continue;
+      const pg = pages[pIdx];
+      const extraRot = (pageRotations && pageRotations[pIdx]) || 0;
+      const { crop, totalRot } = getPageCropAndRot(ctx, pg, extraRot);
+
+      for (const entry of getPageContentStreamEntries(ctx, pg.node, pIdx)) {
+        if (!streamMap.has(entry.streamKey)) {
+          streamMap.set(entry.streamKey, { streamObj: entry.streamObj, ref: entry.ref, bytes: entry.bytes, patches: [], pageNode: pg.node, isPageContent: true });
+        }
+      }
+      collectFormStreams(dictGet(ctx, pg.node, 'Resources'), visitedForms);
+
+      // 1. Suppressed Text Ops (TRUE text removal — ZERO white boxes!)
+      for (const sop of (m.suppressedOps || [])) {
+        const target = streamMap.get(sop.streamKey);
+        if (!target) continue;
+        // Preserve vertical line leading for ' and " operators!
+        const rep = (sop.opName === "'" || sop.opName === '"') ? ' T* ' : ' ';
+        target.patches.push({ start: sop.opStart, end: sop.opEnd, replacement: rep });
+      }
+
+      // 2. Native PDF Image Mutations (Delete, Move, Resize, Rotate, Flip — 100% original print DPI!)
+      for (const imgId of Object.keys(m.imageEdits || {})) {
+        const ie = m.imageEdits[imgId];
+        if (!ie) continue;
+        const target = streamMap.get(ie.streamKey);
+        if (!target) continue;
+        const rangeStart = ie.clipGroup ? ie.clipGroup.start : ie.opStart;
+        const rangeEnd = ie.clipGroup ? ie.clipGroup.end : ie.opEnd;
+        if (ie.deleted || ie.replaced) {
+          target.patches.push({ start: rangeStart, end: rangeEnd, replacement: ' ' });
+        } else if (ie.newBox) {
+          const origSlice = target.bytes.subarray(rangeStart, rangeEnd);
+          const mat = buildImageTransformMatrix(ie, crop, totalRot);
+          const pre = encodeAscii(`\nq ${mat.map(fmtPdfNum).join(' ')} cm\n`);
+          const post = encodeAscii('\nQ\n');
+          const combined = new Uint8Array(pre.length + origSlice.length + post.length);
+          combined.set(pre, 0);
+          combined.set(origSlice, pre.length);
+          combined.set(post, pre.length + origSlice.length);
+          target.patches.push({ start: rangeStart, end: rangeEnd, replacement: combined });
+        }
+      }
+
+      // 3. Native PDF Vector Path & Anchor Point Mutations!
+      for (const pathId of Object.keys(m.pathEdits || {})) {
+        const pe = m.pathEdits[pathId];
+        if (!pe) continue;
+        const target = streamMap.get(pe.streamKey);
+        if (!target) continue;
+        if (pe.deleted) {
+          target.patches.push({ start: pe.opStart, end: pe.opEnd, replacement: ' n ' });
+        } else if (pe.nodes && pe.nodes.length >= 2) {
+          const snippet = ' n ' + buildVectorPathPdfSnippet(pe, crop, totalRot);
+          target.patches.push({ start: pe.opStart, end: pe.opEnd, replacement: snippet });
+        }
+      }
+    }
+
+    // Write all patched streams cleanly back into pdfDoc!
+    for (const [, st] of streamMap.entries()) {
+      if (!st.patches.length) continue;
+      const newBytes = applyBytePatches(st.bytes, st.patches);
+      // Clone existing stream dictionary (keeps Form /BBox /Matrix /Resources intact!), drop old /Filter & /DecodeParms
+      const newDict = st.streamObj.dict.clone(ctx);
+      newDict.delete(PL.PDFName.of('Filter'));
+      newDict.delete(PL.PDFName.of('DecodeParms'));
+      newDict.delete(PL.PDFName.of('Length'));
+      const newStream = ctx.flateStream(newBytes, newDict);
+      if (st.ref instanceof PL.PDFRef) {
+        ctx.assign(st.ref, newStream);
+      } else if (st.isPageContent && st.pageNode) {
+        st.pageNode.set(PL.PDFName.of('Contents'), ctx.register(newStream));
+      }
+    }
+
+    return await pdfDoc.save({ useObjectStreams: false });
+  }
+
+  // ==========================================================================
+  // PURE VECTOR ANNOTATION WRITER FOR FINAL SAVE (pdf-lib native operators!)
+  // ==========================================================================
+  function isWinAnsiSafe(str) {
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c === 10 || c === 13 || c === 9) continue;
+      if (c < 32 || (c > 126 && c < 160) || c > 255) return false;
+    }
+    return true;
+  }
+
+  global.NillyPdfEditor = {
+    scanPageObjects,
+    applyMutationsToPdfBytes,
+    hasAnyMutations,
+    pdfPtToNorm,
+    normToPdfPt,
+    hexToRgb01,
+    isWinAnsiSafe,
+    fmtPdfNum
+  };
+})(window);

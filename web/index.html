@@ -116,11 +116,15 @@
     <!-- CONTEXTUAL EDIT RIBBON (HIDDEN BY DEFAULT — Opens cleanly ONLY when user clicks "Επεξεργασία"!) -->
     <nav id="toolStrip" class="tool-strip" hidden aria-label="Εργαλεία επεξεργασίας">
       <div class="tool-group">
-        <button class="tool-btn active" data-tool="select" title="Επιλογή / Μετακίνηση / Πολλαπλή επιλογή (Shift+Click ή drag) (V)">
+        <button class="tool-btn active" data-tool="select" title="Επιλογή, Μετακίνηση, Αλλαγή Μεγέθους & Περιστροφή όλων (Κείμενα, Εικόνες, Σχήματα) (V)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.5L9 21z"/></svg>
           <span>Επιλογή</span>
         </button>
-        <button class="tool-btn" data-tool="edittext" title="Άμεση επεξεργασία υπαρχόντων κειμένων PDF — κλικ σε οποιαδήποτε γραμμή (E)">
+        <button class="tool-btn" data-tool="points" title="Επεξεργασία Σημείων / Κόμβων & Καμπυλών Bezier (D)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18C8 6 16 6 20 18"/><rect x="2.5" y="16.5" width="3" height="3" fill="currentColor"/><rect x="18.5" y="16.5" width="3" height="3" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><line x1="6" y1="8" x2="18" y2="8" stroke-width="1.3"/></svg>
+          <span>Σημεία</span>
+        </button>
+        <button class="tool-btn" data-tool="edittext" title="Άμεση επεξεργασία υπαρχόντων κειμένων PDF χωρίς λευκό πλαίσιο (E)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           <span>Κείμενο PDF</span>
         </button>
@@ -221,22 +225,11 @@
           <option value="mono">Mono</option>
         </select>
 
-        <select id="selStrokeSize" class="mini-select" title="Μέγεθος κειμένου (pt)">
-          <option value="7">7 pt</option>
-          <option value="8">8 pt</option>
-          <option value="9">9 pt</option>
-          <option value="10">10 pt</option>
-          <option value="11">11 pt</option>
-          <option value="12">12 pt</option>
-          <option value="14">14 pt</option>
-          <option value="16" selected>16 pt</option>
-          <option value="18">18 pt</option>
-          <option value="22">22 pt</option>
-          <option value="28">28 pt</option>
-          <option value="36">36 pt</option>
-          <option value="48">48 pt</option>
-          <option value="64">64 pt</option>
-        </select>
+        <div class="font-stepper" title="Μέγεθος κειμένου σε pt (4–220)">
+          <button id="btnFontDec" type="button" class="step-btn" title="Μείωση μεγέθους (−1 pt)" aria-label="Μείωση μεγέθους">−</button>
+          <input id="inpFontSize" type="number" class="step-num" min="4" max="220" step="1" value="14" aria-label="Μέγεθος κειμένου (pt)" />
+          <button id="btnFontInc" type="button" class="step-btn" title="Αύξηση μεγέθους (+1 pt)" aria-label="Αύξηση μεγέθους">+</button>
+        </div>
 
         <button id="btnTextBold" class="toggle-chip active" title="Έντονα (Bold)">B</button>
         <button id="btnTextItalic" class="toggle-chip" title="Πλάγια (Italic)"><em>I</em></button>
@@ -272,6 +265,10 @@
         <label class="dim-num"><span>H</span><input id="inpSelH" type="number" step="0.5" min="0.5" /></label>
         <label class="dim-num deg"><span>°</span><input id="inpSelRot" type="number" step="1" min="-180" max="180" /></label>
         <span id="lblSafeWarn" class="safe-warn" hidden title="Κοντά στο ξάκρισμα (TrimBox < 3 mm)">⚠ &lt;3mm</span>
+        <button id="btnEditObjPoints" class="toggle-chip xs" hidden title="Επεξεργασία Σημείων / Κόμβων (D)">Σημεία</button>
+        <button id="btnReplacePdfImg" class="toggle-chip xs" hidden title="Αντικατάσταση εικόνας από αρχείο">Αντικατ.</button>
+        <button id="btnFlipObjH" class="icon-btn xs" hidden title="Οριζόντια αναστροφή (Flip H)">⇄</button>
+        <button id="btnFlipObjV" class="icon-btn xs" hidden title="Κάθετη αναστροφή (Flip V)">⇅</button>
         <button id="btnDupSelected" class="icon-btn xs" title="Αντιγραφή επιλογής (Ctrl+D)">⧉</button>
         <button id="btnLayerFront" class="icon-btn xs" title="Μπροστά (Bring Forward)">⤒</button>
         <button id="btnLayerBack" class="icon-btn xs" title="Πίσω (Send Backward)">⤓</button>
@@ -425,6 +422,7 @@
   <input id="fileMergePdf" type="file" accept="application/pdf,.pdf" multiple hidden />
   <input id="fileImgsToPdf" type="file" accept="image/*" multiple hidden />
   <input id="fileInsertImg" type="file" accept="image/*" hidden />
+  <input id="fileReplaceImg" type="file" accept="image/*" hidden />
   <input id="fileSignImg" type="file" accept="image/png,image/jpeg,image/webp" hidden />
 
   <!-- MODAL 1: MULTI-IMAGES TO PDF + SMART SIZE PICKER -->
@@ -843,14 +841,30 @@
     </div>
   </div>
 
+  <!-- OBJECT CONTEXT MENU (Right-Click in Edit Mode — Ariakit Monochrome) -->
+  <div id="objContextMenu" class="popover-menu obj-context-menu" role="menu" aria-label="Ενέργειες αντικειμένου" hidden>
+    <button class="menu-item" role="menuitem" data-ctx="edit-text"><span>Επεξεργασία κειμένου</span><em>Enter</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="edit-points"><span>Επεξεργασία σημείων</span><em>D</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="replace-img"><span>Αντικατάσταση εικόνας…</span><em>Img</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="flip-h"><span>Οριζόντια αναστροφή</span><em>⇄</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="flip-v"><span>Κάθετη αναστροφή</span><em>⇅</em></button>
+    <div class="menu-sep" data-ctx-sep="1"></div>
+    <button class="menu-item" role="menuitem" data-ctx="duplicate"><span>Διπλότυπο</span><em>Ctrl+D</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="front"><span>Φέρε μπροστά</span><em>⤒</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="back"><span>Στείλε πίσω</span><em>⤓</em></button>
+    <div class="menu-sep"></div>
+    <button class="menu-item danger" role="menuitem" data-ctx="delete"><span>Διαγραφή</span><em>Del</em></button>
+  </div>
+
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- OFFLINE LOCAL PDF ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=160"></script>
-  <script src="./app.js?v=160"></script>
-  <script src="./suite-controls.js?v=160"></script>
+  <script src="./prepress.js?v=200"></script>
+  <script src="./pdf-editor-engine.js?v=200"></script>
+  <script src="./app.js?v=200"></script>
+  <script src="./suite-controls.js?v=200"></script>
 </body>
 </html>

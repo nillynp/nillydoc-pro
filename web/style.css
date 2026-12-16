@@ -439,14 +439,68 @@ body.has-doc .brand-name { display: none; }
   align-items: center;
   gap: 5px;
   height: 29px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 530;
   white-space: nowrap;
   transition: background 110ms ease, color 110ms ease;
 }
+
+/* Compact Ariakit Numeric Font Size Stepper (− 14 +) */
+.font-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--bevel);
+  overflow: hidden;
+}
+.font-stepper .step-btn {
+  width: 22px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 100ms ease, color 100ms ease;
+}
+.font-stepper .step-btn:hover { background: var(--surface-hover); color: var(--text); }
+.font-stepper .step-num {
+  width: 36px;
+  height: 100%;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  -moz-appearance: textfield;
+}
+.font-stepper .step-num::-webkit-inner-spin-button,
+.font-stepper .step-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.toggle-chip.xs { height: 22px; padding: 0 7px; font-size: 10.8px; border-radius: 5px; }
+
+.obj-context-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 95;
+  min-width: 205px;
+  margin-top: 0;
+}
+.obj-context-menu .menu-item.danger { color: var(--danger); }
+.obj-context-menu .menu-item.danger:hover { background: rgba(244, 63, 94, 0.14); color: var(--danger); }
 .tool-btn:hover { background: var(--surface-hover); color: var(--text); }
 .tool-btn.active {
   background: var(--accent);
@@ -565,23 +619,29 @@ body.has-doc .brand-name { display: none; }
  * LIVE DIMENSIONS & TRANSFORM BAR (Page · Total · Selected X/Y/W/H/° mm)
  * ============================================================================ */
 .dim-bar {
+  height: var(--dimbar-h);
   min-height: var(--dimbar-h);
   background: var(--chrome);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 3px 12px;
-  font-size: 11.5px;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 11.2px;
   z-index: 23;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
+.dim-bar::-webkit-scrollbar { display: none; }
 .dim-bar-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 .dim-bar-group.right { margin-left: auto; }
 .dim-tag {
@@ -622,7 +682,7 @@ body.has-doc .brand-name { display: none; }
 }
 .dim-num span { font-size: 10px; font-weight: 700; color: var(--text-dim); font-family: var(--font-mono); }
 .dim-num input {
-  width: 50px;
+  width: 44px;
   border: none;
   background: transparent;
   outline: none;
@@ -1056,35 +1116,25 @@ body.has-doc .brand-name { display: none; }
 .anno-canvas.drawing-mode { touch-action: none; cursor: crosshair; }
 .anno-canvas.text-mode { cursor: text; }
 .anno-canvas.move-mode { cursor: default; }
+.anno-canvas.points-mode { cursor: default; }
 .anno-canvas.eyedrop-mode { cursor: crosshair; }
 
-/* Native Text Layer (NO foreign blue — strictly Nilly Amber!) */
+/* Native Text Layer (ONLY active for copy/select in calm Reader mode — Edit mode handles ALL objects natively on canvas!) */
 .text-layer { position: absolute; inset: 0; z-index: 3; overflow: hidden; line-height: 1; pointer-events: none; user-select: none; }
 .text-layer.selectable { pointer-events: auto; user-select: text; cursor: text; }
-.text-layer.text-edit-mode, .text-layer.edit-all-mode { pointer-events: auto; user-select: none; cursor: text; }
 .text-layer span { position: absolute; color: transparent; white-space: pre; transform-origin: 0% 0%; cursor: text; }
-.text-layer .edit-line { position: absolute; display: none; border-radius: 3px; cursor: text; z-index: 2; transition: background 80ms ease, outline 80ms ease; }
-.text-layer.edit-all-mode span, .text-layer.text-edit-mode span { pointer-events: none; }
-.text-layer.edit-all-mode .edit-line {
-  display: block;
-  outline: 1px dashed rgba(252, 150, 31, 0.55);
-  background: rgba(252, 150, 31, 0.05);
-}
-.text-layer.text-edit-mode .edit-line { display: block; }
-.text-layer.edit-all-mode .edit-line:hover,
-.text-layer.text-edit-mode .edit-line:hover {
-  background: rgba(252, 150, 31, 0.16);
-  outline: 1.5px solid var(--accent);
-}
+.text-layer .edit-line { display: none; }
 .text-layer span::selection { background: rgba(252, 150, 31, 0.30); color: transparent; }
 
 .pin-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 
+/* TRUE TRANSPARENT WYSIWYG INLINE TEXT EDITOR (ZERO white cover box behind letters!) */
 .inline-editor {
-  position: absolute; z-index: 12; min-width: 80px; min-height: 24px; padding: 2px 5px; margin: 0;
-  border: 1.5px solid var(--accent); border-radius: 3px;
-  box-shadow: 0 4px 18px rgba(252, 150, 31, 0.32); outline: none; resize: none; overflow: hidden;
-  white-space: pre; line-height: 1.28; user-select: text; cursor: text;
+  position: absolute; z-index: 12; min-width: 36px; min-height: 18px; padding: 0 2px; margin: 0;
+  background: transparent;
+  border: 1px dashed var(--accent); border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(252, 150, 31, 0.28); outline: none; resize: none; overflow: hidden;
+  white-space: pre; line-height: 1.24; user-select: text; cursor: text;
 }
 
 .page-badge {
