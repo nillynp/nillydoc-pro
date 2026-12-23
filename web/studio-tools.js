@@ -430,6 +430,229 @@
     return best;
   }
 
+  // ==========================================================================
+  // 6. PRO TYPOGRAPHY ENGINE (System Fonts, Alignments, Justify, Tracking,
+  //    Line Height, Greek ALL CAPS, Underline/Strike, Corel Behind-Fill Outline & Shadow)
+  // ==========================================================================
+  const BASE_FONT_STACKS = {
+    sans: '"Segoe UI", -apple-system, Arial, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    mono: 'ui-monospace, "Cascadia Mono", Consolas, monospace'
+  };
+
+  function resolveFontCss(fontName) {
+    const key = String(fontName || 'sans').trim();
+    if (BASE_FONT_STACKS[key]) return BASE_FONT_STACKS[key];
+    const safe = key.replace(/["'`;\\<>]/g, '').trim();
+    if (!safe) return BASE_FONT_STACKS.sans;
+    return `"${safe}", "Segoe UI", Arial, sans-serif`;
+  }
+
+  function formatDisplayText(str, uppercase) {
+    const s = String(str || '');
+    if (!uppercase) return s;
+    return s.toLocaleUpperCase('el-GR')
+      .replace(/Ά/g, 'Α').replace(/Έ/g, 'Ε').replace(/Ή/g, 'Η')
+      .replace(/Ί/g, 'Ι').replace(/Ό/g, 'Ο').replace(/Ύ/g, 'Υ').replace(/Ώ/g, 'Ω');
+  }
+
+  function fontSpecForText(a, ptSf) {
+    const fs = Math.max(2, (a.size || 14) * ptSf);
+    const weight = a.bold === false ? '400' : '600';
+    const italic = a.italic ? 'italic ' : '';
+    return `${italic}${weight} ${fs}px ${resolveFontCss(a.font)}`;
+  }
+
+  function measureLineWithTracking(ctx, line, trackPx) {
+    if (!line) return 0;
+    if (!trackPx || Math.abs(trackPx) < 0.04) return ctx.measureText(line).width;
+    const chars = Array.from(line);
+    let w = 0;
+    for (let i = 0; i < chars.length; i++) {
+      w += ctx.measureText(chars[i]).width;
+      if (i < chars.length - 1) w += trackPx;
+    }
+    return Math.max(0, w);
+  }
+
+  function drawLineWithTracking(ctx, line, x, y, trackPx, mode) {
+    if (!line) return;
+    if (!trackPx || Math.abs(trackPx) < 0.04) {
+      if (mode === 'stroke') ctx.strokeText(line, x, y);
+      else ctx.fillText(line, x, y);
+      return;
+    }
+    const chars = Array.from(line);
+    let cx = x;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (mode === 'stroke') ctx.strokeText(ch, cx, y);
+      else ctx.fillText(ch, cx, y);
+      cx += ctx.measureText(ch).width + trackPx;
+    }
+  }
+
+  function measureStyledTextBlock(ctx, a, W, H, pageBaseW) {
+    const ptSf = W / (pageBaseW || 595.28);
+    const fs = Math.max(2, (a.size || 14) * ptSf);
+    const lineHeight = clamp(Number(a.lineHeight) || 1.24, 0.75, 3.5);
+    const lh = fs * lineHeight;
+    const trackPx = (Number(a.letterSpacing) || 0) * fs;
+    const displayStr = formatDisplayText(a.text || '', !!a.uppercase);
+    const lines = displayStr.split('\n');
+
+    ctx.save();
+    ctx.font = fontSpecForText(a, ptSf);
+    const lineWidths = lines.map((ln) => measureLineWithTracking(ctx, ln, trackPx));
+    ctx.restore();
+
+    let maxLineW = 24 * ptSf;
+    for (const lw of lineWidths) if (lw > maxLineW) maxLineW = lw;
+    const explicitW = a.boxW && a.boxW > 0 ? a.boxW * W : 0;
+    const blockW = Math.max(maxLineW, explicitW);
+    const strokePad = (a.textStrokeColor && (Number(a.textStrokePt) || 0) > 0)
+      ? Math.max(0, Number(a.textStrokePt) * ptSf) : 0;
+    const totalH = Math.max(lh, lines.length * lh);
+    return { lines, lineWidths, fs, lh, lineHeight, trackPx, maxLineW, blockW, totalH, strokePad, ptSf };
+  }
+
+  function drawStyledTextOnCtx(ctx, a, W, H, pageBaseW, originOverride) {
+    const m = measureStyledTextBlock(ctx, a, W, H, pageBaseW);
+    const { lines, lineWidths, fs, lh, trackPx, blockW, totalH, strokePad, ptSf } = m;
+    const startX = originOverride ? originOverride.x : (a.x * W + 1 * ptSf);
+    const startY = originOverride ? originOverride.y : (a.y * H);
+    const align = a.align || 'left';
+
+    ctx.save();
+    ctx.font = fontSpecForText(a, ptSf);
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+
+    if (!originOverride && a.coverBox) {
+      ctx.fillStyle = a.bg || '#FFFFFF';
+      const pad = 2.0 * ptSf;
+      ctx.fillRect(a.coverBox.x * W - pad, a.coverBox.y * H - pad, a.coverBox.w * W + pad * 2, a.coverBox.h * H + pad * 2);
+    }
+    if (a.bg) {
+      ctx.fillStyle = a.bg;
+      ctx.fillRect(
+        startX - 3 * ptSf - strokePad,
+        startY - 1.5 * ptSf - strokePad,
+        blockW + 6 * ptSf + strokePad * 2,
+        totalH + 3 * ptSf + strokePad * 2
+      );
+    }
+
+    const hasShadow = !!a.shadow;
+    const hasOutline = !!(a.textStrokeColor && (Number(a.textStrokePt) || 0) > 0);
+    const fillCol = a.color || '#000000';
+
+    const applyShadow = () => {
+      if (!hasShadow) return;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.38)';
+      ctx.shadowBlur = Math.max(2, fs * 0.16);
+      ctx.shadowOffsetX = fs * 0.05;
+      ctx.shadowOffsetY = fs * 0.08;
+    };
+    const clearShadow = () => {
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+    };
+
+    const drawSingleLine = (ln, li, ly, pass) => {
+      const lw = lineWidths[li] || 0;
+      const isLastLine = li === lines.length - 1;
+      const words = ln.trim().split(/\s+/).filter(Boolean);
+      const canJustify = align === 'justify' && words.length >= 2 && blockW > lw + 1.5 && (!isLastLine || (a.boxW && a.boxW * W > lw + 4));
+
+      if (canJustify) {
+        let wordsTotalW = 0;
+        const wordWidths = words.map((w) => {
+          const ww = measureLineWithTracking(ctx, w, trackPx);
+          wordsTotalW += ww;
+          return ww;
+        });
+        const gap = Math.max(ctx.measureText(' ').width + trackPx, (blockW - wordsTotalW) / (words.length - 1));
+        let wx = startX;
+        for (let wi = 0; wi < words.length; wi++) {
+          drawLineWithTracking(ctx, words[wi], wx, ly, trackPx, pass);
+          wx += wordWidths[wi] + gap;
+        }
+        return { rx: startX, rw: blockW };
+      }
+
+      let lx = startX;
+      if (align === 'center') lx = startX + (blockW - lw) / 2;
+      else if (align === 'right') lx = startX + (blockW - lw);
+      drawLineWithTracking(ctx, ln, lx, ly, trackPx, pass);
+      return { rx: lx, rw: lw };
+    };
+
+    const lineSpans = [];
+    // Pass 1: CorelDRAW-style "Behind Fill" Text Outline (never thins out glyphs!)
+    if (hasOutline) {
+      ctx.save();
+      applyShadow();
+      ctx.strokeStyle = a.textStrokeColor;
+      ctx.lineWidth = Math.max(0.8, Number(a.textStrokePt) * ptSf * 2);
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      for (let li = 0; li < lines.length; li++) {
+        drawSingleLine(lines[li], li, startY + li * lh, 'stroke');
+      }
+      ctx.restore();
+    }
+
+    // Pass 2: Main Text Fill
+    ctx.save();
+    if (!hasOutline) applyShadow();
+    else clearShadow();
+    ctx.fillStyle = fillCol;
+    for (let li = 0; li < lines.length; li++) {
+      const span = drawSingleLine(lines[li], li, startY + li * lh, 'fill');
+      lineSpans.push({ ...span, ly: startY + li * lh, empty: !lines[li].trim() });
+    }
+    ctx.restore();
+
+    // Pass 3: Underline & Strikethrough
+    if (a.underline || a.strike) {
+      ctx.save();
+      clearShadow();
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = Math.max(1, fs * 0.065);
+      ctx.lineCap = 'butt';
+      for (const sp of lineSpans) {
+        if (sp.empty || sp.rw <= 0) continue;
+        if (a.underline) {
+          const uy = sp.ly + fs * 1.02;
+          ctx.beginPath(); ctx.moveTo(sp.rx, uy); ctx.lineTo(sp.rx + sp.rw, uy); ctx.stroke();
+        }
+        if (a.strike) {
+          const sy = sp.ly + fs * 0.56;
+          ctx.beginPath(); ctx.moveTo(sp.rx, sy); ctx.lineTo(sp.rx + sp.rw, sy); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+    return m;
+  }
+
+  function isPlainWinAnsiStyledText(a) {
+    if (!a) return false;
+    const fam = a.font || 'sans';
+    if (fam !== 'sans' && fam !== 'serif' && fam !== 'mono') return false;
+    if (a.underline || a.strike || a.uppercase || a.shadow) return false;
+    if (a.textStrokeColor && (Number(a.textStrokePt) || 0) > 0) return false;
+    if (a.align && a.align !== 'left') return false;
+    if (Math.abs((Number(a.lineHeight) || 1.24) - 1.24) > 0.02) return false;
+    if (Math.abs(Number(a.letterSpacing) || 0) > 0.005) return false;
+    return true;
+  }
+
   global.NillyStudioTools = {
     PRINT_SWATCHES,
     cmykPctToHex,
@@ -441,6 +664,12 @@
     drawPenToolOverlay,
     drawCanvasRulers,
     drawGuidesOnPage,
-    snapCoordToGuides
+    snapCoordToGuides,
+    resolveFontCss,
+    formatDisplayText,
+    fontSpecForText,
+    measureStyledTextBlock,
+    drawStyledTextOnCtx,
+    isPlainWinAnsiStyledText
   };
 })(window);

@@ -111,7 +111,17 @@
     fontFamily: 'sans',
     textBold: true,
     textItalic: false,
+    textUnderline: false,
+    textStrike: false,
+    textUppercase: false,
+    textAlign: 'left',
+    textLineHeight: 1.24,
+    textLetterSpacing: 0,
+    textShadow: false,
+    textStrokeColor: null,
+    textStrokePt: 0,
     textBg: false,
+    systemFontsLoaded: false,
     shapeFill: false,
     objOpacity: 100,
     watermark: null,
@@ -260,6 +270,7 @@
     btnSearchClose: $('btnSearchClose'),
 
     toolStrip: $('toolStrip'),
+    leftToolDock: $('leftToolDock'),
     drawMenuWrap: $('drawMenuWrap'),
     btnDrawMenu: $('btnDrawMenu'),
     drawMenu: $('drawMenu'),
@@ -286,6 +297,23 @@
     btnFontInc: $('btnFontInc'),
     btnTextBold: $('btnTextBold'),
     btnTextItalic: $('btnTextItalic'),
+    btnTextUnderline: $('btnTextUnderline'),
+    btnTextStrike: $('btnTextStrike'),
+    btnTextUppercase: $('btnTextUppercase'),
+    textAlignGroup: $('textAlignGroup'),
+    typoMenuWrap: $('typoMenuWrap'),
+    btnTypoPop: $('btnTypoPop'),
+    typoPopover: $('typoPopover'),
+    rngLineHeight: $('rngLineHeight'),
+    lblLineHeight: $('lblLineHeight'),
+    rngLetterSpacing: $('rngLetterSpacing'),
+    lblLetterSpacing: $('lblLetterSpacing'),
+    rngTextStrokePt: $('rngTextStrokePt'),
+    lblTextStrokePt: $('lblTextStrokePt'),
+    inpTextStrokeColor: $('inpTextStrokeColor'),
+    btnTextStrokeNone: $('btnTextStrokeNone'),
+    chkTextShadow: $('chkTextShadow'),
+    btnResetTypo: $('btnResetTypo'),
     btnTextBg: $('btnTextBg'),
     btnUndo: $('btnUndo'),
     btnRedo: $('btnRedo'),
@@ -653,6 +681,7 @@
     if (el.moreMenu) { el.moreMenu.hidden = true; el.btnMoreMenu.setAttribute('aria-expanded', 'false'); }
     if (el.drawMenu) { el.drawMenu.hidden = true; el.btnDrawMenu.setAttribute('aria-expanded', 'false'); }
     if (el.colorPopover) { el.colorPopover.hidden = true; el.btnColorPop.setAttribute('aria-expanded', 'false'); }
+    if (el.typoPopover) { el.typoPopover.hidden = true; if (el.btnTypoPop) el.btnTypoPop.setAttribute('aria-expanded', 'false'); }
     if (el.objContextMenu) el.objContextMenu.hidden = true;
   }
 
@@ -732,6 +761,8 @@
   function applySwatchColor(hex, slot) {
     const targetSlot = slot || state.activeColorSlot || 'fill';
     state.activeColorSlot = targetSlot;
+    const selAnnos = getSelectedAnnos();
+    const isTextTarget = !!state.inlineEditor || (selAnnos.length > 0 && selAnnos.every((a) => a.type === 'text'));
     if (targetSlot === 'fill') {
       state.fillColor = hex;
       state.shapeFill = !!hex;
@@ -744,10 +775,19 @@
       state.strokeColor = hex;
       if (hex) syncColorControlsUI(hex, true);
       else syncSwatchDockUI();
-      applyStyleToSelection({ strokeColor: hex });
+      if (isTextTarget) {
+        // CorelDRAW-style Right-click swatch on Text sets crisp Text Outline (Behind Fill)!
+        const nextPt = hex ? (state.textStrokePt > 0 ? state.textStrokePt : 1.5) : 0;
+        state.textStrokeColor = hex;
+        state.textStrokePt = nextPt;
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ textStrokeColor: hex, textStrokePt: nextPt });
+      } else {
+        applyStyleToSelection({ strokeColor: hex });
+      }
     }
     showToast(hex
-      ? `${targetSlot === 'fill' ? 'Γέμισμα (Fill)' : 'Περίγραμμα (Stroke)'}: ${hex}`
+      ? `${targetSlot === 'fill' ? 'Γέμισμα (Fill)' : (isTextTarget ? 'Περίγραμμα Κειμένου' : 'Περίγραμμα (Stroke)')}: ${hex}`
       : `${targetSlot === 'fill' ? 'Γέμισμα' : 'Περίγραμμα'}: Χωρίς χρώμα (None)`, 1800);
   }
 
@@ -765,9 +805,11 @@
     el.btnEditMode.setAttribute('aria-pressed', String(next));
     el.toolStrip.hidden = !next;
     el.editDimBar.hidden = !(next || state.tool === 'measure');
+    if (el.leftToolDock) el.leftToolDock.hidden = !next;
     if (el.swatchDock) el.swatchDock.hidden = !next;
     syncRulersUI();
     syncSwatchDockUI();
+    syncTypographyToolbarUI();
     if (next) {
       setTool(state.tool === 'measure' || state.tool === 'eyedrop' ? state.tool : 'select', true);
       ensurePageObjectsScanned(state.currentPage - 1).then(() => refreshDocumentSwatches());
@@ -889,10 +931,74 @@
   }
 
   function syncFontSizeUI(pt) {
-    const v = clamp(Math.round((Number(pt) || 14) * 10) / 10, 4, 220);
+    const v = clamp(Math.round((Number(pt) || 14) * 10) / 10, 4, 300);
     state.strokeSize = v;
     if (el.inpFontSize && document.activeElement !== el.inpFontSize) {
       el.inpFontSize.value = String(Math.round(v));
+    }
+  }
+
+  function ensureFontOptionPresent(fontVal) {
+    if (!el.selFontFamily || !fontVal) return;
+    const exists = Array.from(el.selFontFamily.options).some((o) => o.value === fontVal);
+    if (!exists) {
+      const opt = document.createElement('option');
+      opt.value = fontVal;
+      opt.textContent = fontVal;
+      el.selFontFamily.appendChild(opt);
+    }
+  }
+
+  function syncTypographyToolbarUI(src) {
+    const s = src || {
+      font: state.fontFamily,
+      size: state.strokeSize,
+      bold: state.textBold,
+      italic: state.textItalic,
+      underline: state.textUnderline,
+      strike: state.textStrike,
+      uppercase: state.textUppercase,
+      align: state.textAlign,
+      lineHeight: state.textLineHeight,
+      letterSpacing: state.textLetterSpacing,
+      shadow: state.textShadow,
+      textStrokeColor: state.textStrokeColor,
+      textStrokePt: state.textStrokePt,
+      bg: state.textBg ? '#FFFFFF' : null
+    };
+    const fam = s.font || 'sans';
+    ensureFontOptionPresent(fam);
+    if (el.selFontFamily && document.activeElement !== el.selFontFamily) el.selFontFamily.value = fam;
+    syncFontSizeUI(s.size || state.strokeSize || 14);
+    if (el.btnTextBold) el.btnTextBold.classList.toggle('active', s.bold !== false);
+    if (el.btnTextItalic) el.btnTextItalic.classList.toggle('active', !!s.italic);
+    if (el.btnTextUnderline) el.btnTextUnderline.classList.toggle('active', !!s.underline);
+    if (el.btnTextStrike) el.btnTextStrike.classList.toggle('active', !!s.strike);
+    if (el.btnTextUppercase) el.btnTextUppercase.classList.toggle('active', !!s.uppercase);
+    if (el.btnTextBg) el.btnTextBg.classList.toggle('active', !!s.bg);
+
+    const align = s.align || 'left';
+    if (el.textAlignGroup) {
+      el.textAlignGroup.querySelectorAll('[data-text-align]').forEach((b) => {
+        const act = b.dataset.textAlign === align;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-checked', String(act));
+      });
+    }
+    const lh = clamp(Number(s.lineHeight) || 1.24, 0.8, 3.0);
+    const ls = clamp(Number(s.letterSpacing) || 0, -0.08, 0.6);
+    const tsp = clamp(Number(s.textStrokePt) || 0, 0, 10);
+    if (el.rngLineHeight) el.rngLineHeight.value = lh.toFixed(2);
+    if (el.lblLineHeight) el.lblLineHeight.textContent = lh.toFixed(2);
+    if (el.rngLetterSpacing) el.rngLetterSpacing.value = ls.toFixed(2);
+    if (el.lblLetterSpacing) el.lblLetterSpacing.textContent = String(Math.round(ls * 1000));
+    if (el.rngTextStrokePt) el.rngTextStrokePt.value = String(tsp);
+    if (el.lblTextStrokePt) el.lblTextStrokePt.textContent = tsp > 0 ? `${tsp.toFixed(1)} pt` : '0 pt';
+    if (el.inpTextStrokeColor && s.textStrokeColor) el.inpTextStrokeColor.value = s.textStrokeColor;
+    if (el.chkTextShadow) el.chkTextShadow.checked = !!s.shadow;
+    if (el.btnTypoPop) {
+      const hasAdv = !!s.shadow || (!!s.textStrokeColor && tsp > 0) || Math.abs(lh - 1.24) > 0.03 || Math.abs(ls) > 0.005;
+      el.btnTypoPop.classList.toggle('active', hasAdv);
     }
   }
 
@@ -1038,11 +1144,20 @@
             el.lblObjOpacity.textContent = Math.round(single.opacity) + '%';
           }
           if (single.type === 'text') {
-            syncFontSizeUI(single.size || 14);
-            el.btnTextBold.classList.toggle('active', single.bold !== false);
-            el.btnTextItalic.classList.toggle('active', !!single.italic);
-            el.btnTextBg.classList.toggle('active', !!single.bg);
-            if (single.font) el.selFontFamily.value = single.font;
+            state.fontFamily = single.font || 'sans';
+            state.textBold = single.bold !== false;
+            state.textItalic = !!single.italic;
+            state.textUnderline = !!single.underline;
+            state.textStrike = !!single.strike;
+            state.textUppercase = !!single.uppercase;
+            state.textAlign = single.align || 'left';
+            state.textLineHeight = single.lineHeight || 1.24;
+            state.textLetterSpacing = single.letterSpacing || 0;
+            state.textShadow = !!single.shadow;
+            state.textStrokeColor = single.textStrokeColor || null;
+            state.textStrokePt = single.textStrokePt || 0;
+            state.textBg = !!single.bg;
+            syncTypographyToolbarUI(single);
           }
         }
       }
@@ -1163,7 +1278,7 @@
       if (a.type === 'text') {
         a.x = nx;
         a.y = ny;
-        if (Math.abs(sy - 1) > 0.015) a.size = clamp(Math.round((a.size || 14) * sy * 2) / 2, 4, 220);
+        if (Math.abs(sy - 1) > 0.015) a.size = clamp(Math.round((a.size || 14) * sy * 2) / 2, 4, 300);
       } else if (a.type === 'path' && a.nodes) {
         a.nodes = transformNodesBox(a.nodes, { x: cur.nx, y: cur.ny, w: cur.nw, h: cur.nh }, { x: nx, y: ny, w: nw, h: nh });
       } else if (a.type === 'pen' && a.pts) {
@@ -1541,7 +1656,7 @@
       for (const op of txtObj.ops) mut.suppressedOps.push(op);
     }
 
-    const sizePt = clamp(Math.round((txtObj.fontSizePt || 12) * 10) / 10, 5, 220);
+    const sizePt = clamp(Math.round((txtObj.fontSizePt || 12) * 10) / 10, 5, 300);
     const item = {
       id: uid(),
       type: 'text',
@@ -1552,6 +1667,15 @@
       size: sizePt,
       bold: !!txtObj.bold,
       italic: !!txtObj.italic,
+      underline: false,
+      strike: false,
+      uppercase: false,
+      align: 'left',
+      lineHeight: 1.24,
+      letterSpacing: 0,
+      shadow: false,
+      textStrokeColor: null,
+      textStrokePt: 0,
       font: txtObj.family || 'sans',
       bg: fallbackBg,          // NULL when native stream suppression succeeded -> ZERO white box!!
       coverBox: fallbackCover, // NULL when native stream suppression succeeded -> stripes stay 100% intact!!
@@ -1565,15 +1689,20 @@
     state.selectedPageIdx = pageIdx;
     state.selectedIds = [item.id];
     syncColorControlsUI(item.color);
-    syncFontSizeUI(item.size);
+    state.fontFamily = item.font;
     state.textBold = item.bold;
     state.textItalic = item.italic;
-    state.fontFamily = item.font;
+    state.textUnderline = false;
+    state.textStrike = false;
+    state.textUppercase = false;
+    state.textAlign = 'left';
+    state.textLineHeight = 1.24;
+    state.textLetterSpacing = 0;
+    state.textShadow = false;
+    state.textStrokeColor = null;
+    state.textStrokePt = 0;
     state.textBg = !!item.bg;
-    el.btnTextBold.classList.toggle('active', item.bold);
-    el.btnTextItalic.classList.toggle('active', item.italic);
-    el.btnTextBg.classList.toggle('active', !!item.bg);
-    el.selFontFamily.value = item.font;
+    syncTypographyToolbarUI(item);
 
     // Trigger lossless PDF content-stream removal so original glyphs vanish cleanly underneath!
     if (hasStreamOps) {
@@ -1586,7 +1715,9 @@
       openInlineEditor({
         pageIdx, existingId: item.id, initialText: item.text,
         x: item.x, y: item.y, size: item.size, color: item.color,
-        bold: item.bold, italic: item.italic, font: item.font, bg: item.bg, coverBox: item.coverBox, rot: item.rot
+        bold: item.bold, italic: item.italic, underline: false, strike: false, uppercase: false,
+        align: 'left', lineHeight: 1.24, letterSpacing: 0, shadow: false, textStrokeColor: null, textStrokePt: 0,
+        font: item.font, bg: item.bg, coverBox: item.coverBox, rot: item.rot
       });
     }
     return item;
@@ -2060,6 +2191,9 @@
         el.btnEditMode.setAttribute('aria-pressed', 'false');
         el.toolStrip.hidden = true;
         el.editDimBar.hidden = true;
+        if (el.leftToolDock) el.leftToolDock.hidden = true;
+        if (el.swatchDock) el.swatchDock.hidden = true;
+        syncRulersUI();
       }
 
       if (window.innerWidth > 960 && state.pageCount > 1) {
@@ -2887,6 +3021,7 @@
   }
 
   function fontSpecForAnno(a, ptSf) {
+    if (ST && ST.fontSpecForText) return ST.fontSpecForText(a, ptSf);
     const fs = (a.size || 14) * ptSf;
     const weight = a.bold === false ? '400' : '600';
     const italic = a.italic ? 'italic ' : '';
@@ -2898,16 +3033,25 @@
     const sf = W / REF_PAGE_WIDTH;
     const ptSf = W / (pageBaseW || state.pageBaseW || 595.28);
     if (a.type === 'text') {
-      const fs = (a.size || 14) * ptSf;
-      ctx.save();
-      ctx.font = fontSpecForAnno(a, ptSf);
-      const lines = String(a.text || '').split('\n');
-      let maxW = 24 * ptSf;
-      for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
-      ctx.restore();
-      const lh = fs * 1.24;
-      let bx = a.x * W, by = a.y * H;
-      let bw = maxW + 4 * ptSf, bh = Math.max(lh, lines.length * lh) + 2 * ptSf;
+      let bx, by, bw, bh;
+      if (ST && ST.measureStyledTextBlock) {
+        const m = ST.measureStyledTextBlock(ctx, a, W, H, pageBaseW || state.pageBaseW || 595.28);
+        bx = a.x * W - m.strokePad;
+        by = a.y * H - m.strokePad;
+        bw = m.blockW + 4 * m.ptSf + m.strokePad * 2;
+        bh = m.totalH + 2 * m.ptSf + m.strokePad * 2;
+      } else {
+        const fs = (a.size || 14) * ptSf;
+        ctx.save();
+        ctx.font = fontSpecForAnno(a, ptSf);
+        const lines = String(a.text || '').split('\n');
+        let maxW = 24 * ptSf;
+        for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
+        ctx.restore();
+        const lh = fs * 1.24;
+        bx = a.x * W; by = a.y * H;
+        bw = maxW + 4 * ptSf; bh = Math.max(lh, lines.length * lh) + 2 * ptSf;
+      }
       if (a.coverBox) {
         const cx = a.coverBox.x * W, cy = a.coverBox.y * H;
         const cw = a.coverBox.w * W, ch = a.coverBox.h * H;
@@ -3168,24 +3312,28 @@
         for (let i = 1; i < a.pts.length; i++) ctx.lineTo(a.pts[i][0] * W, a.pts[i][1] * H);
         ctx.stroke();
       } else if (a.type === 'text') {
-        const fs = (a.size || 14) * ptSf;
-        ctx.font = fontSpecForAnno(a, ptSf);
-        ctx.textBaseline = 'top';
-        const lines = String(a.text || '').split('\n');
-        const lh = fs * 1.24;
-        if (a.coverBox) {
-          ctx.fillStyle = a.bg || '#FFFFFF';
-          const pad = 2.0 * ptSf;
-          ctx.fillRect(a.coverBox.x * W - pad, a.coverBox.y * H - pad, a.coverBox.w * W + pad * 2, a.coverBox.h * H + pad * 2);
+        if (ST && ST.drawStyledTextOnCtx) {
+          ST.drawStyledTextOnCtx(ctx, a, W, H, pageBaseW);
+        } else {
+          const fs = (a.size || 14) * ptSf;
+          ctx.font = fontSpecForAnno(a, ptSf);
+          ctx.textBaseline = 'top';
+          const lines = String(a.text || '').split('\n');
+          const lh = fs * 1.24;
+          if (a.coverBox) {
+            ctx.fillStyle = a.bg || '#FFFFFF';
+            const pad = 2.0 * ptSf;
+            ctx.fillRect(a.coverBox.x * W - pad, a.coverBox.y * H - pad, a.coverBox.w * W + pad * 2, a.coverBox.h * H + pad * 2);
+          }
+          if (a.bg) {
+            let maxW = 16 * ptSf;
+            for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
+            ctx.fillStyle = a.bg;
+            ctx.fillRect(a.x * W - 2 * ptSf, a.y * H - 1 * ptSf, maxW + 6 * ptSf, lines.length * lh + 2 * ptSf);
+          }
+          ctx.fillStyle = a.color || '#000000';
+          lines.forEach((ln, i) => ctx.fillText(ln, a.x * W + 1 * ptSf, a.y * H + i * lh));
         }
-        if (a.bg) {
-          let maxW = 16 * ptSf;
-          for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
-          ctx.fillStyle = a.bg;
-          ctx.fillRect(a.x * W - 2 * ptSf, a.y * H - 1 * ptSf, maxW + 6 * ptSf, lines.length * lh + 2 * ptSf);
-        }
-        ctx.fillStyle = a.color || '#000000';
-        lines.forEach((ln, i) => ctx.fillText(ln, a.x * W + 1 * ptSf, a.y * H + i * lh));
       } else if (a.type === 'stamp') {
         const bx = a.x * W, by = a.y * H, bw = (a.w || 0.24) * W, bh = (a.h || 0.068) * H;
         const col = a.color || '#059669';
@@ -3308,11 +3456,13 @@
         const b = sn.curBox;
         const pxBox = { x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H };
         ctx.save();
-        // If actively dragging/scaling a native vector path, draw its live reshaped vector preview!
+        // If actively dragging/scaling a native vector path, draw its live reshaped vector preview crisply!
         if (sn.kind === 'pdf-path' && state.nativeDragPreview && state.nativeDragPreview.id === sn.id && sn.nodes) {
           traceNodesOnCtx(ctx, sn.nodes, W, H);
-          if (sn.hasFill) { ctx.fillStyle = sn.fillHex || '#FC961F'; ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1; }
-          if (sn.hasStroke) { ctx.strokeStyle = sn.strokeHex || '#FC961F'; ctx.lineWidth = Math.max(1.2, (sn.lineWidthPt || 1) * ptSf); ctx.stroke(); }
+          if (sn.hasFill) { ctx.fillStyle = sn.fillHex || '#FC961F'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1; }
+          ctx.strokeStyle = sn.hasStroke ? (sn.strokeHex || '#FC961F') : '#FC961F';
+          ctx.lineWidth = Math.max(1.2, (sn.hasStroke ? (sn.lineWidthPt || 1) : 1.1) * ptSf);
+          ctx.stroke();
         }
         // If actively dragging/rotating a native PDF image, draw crisp ghost rectangle at target angle!
         if (sn.kind === 'pdf-image' && state.nativeDragPreview && state.nativeDragPreview.id === sn.id) {
@@ -3687,7 +3837,7 @@
     const ta = document.createElement('textarea');
     ta.className = 'inline-editor';
     ta.value = opts.initialText || '';
-    ta.placeholder = 'Γράψε κείμενο… (Enter = OK)';
+    ta.placeholder = 'Γράψε κείμενο… (Enter = OK · Shift+Enter = νέα γραμμή)';
     ta.rows = Math.max(1, (opts.initialText || '').split('\n').length);
 
     const ptSf = view.stageW / (view.baseW || 595.28);
@@ -3695,52 +3845,94 @@
     const color = opts.color || state.color;
     const bold = opts.bold !== undefined ? opts.bold : state.textBold;
     const italic = opts.italic !== undefined ? opts.italic : state.textItalic;
-    const font = opts.font || state.fontFamily;
+    const underline = opts.underline !== undefined ? !!opts.underline : !!state.textUnderline;
+    const strike = opts.strike !== undefined ? !!opts.strike : !!state.textStrike;
+    const uppercase = opts.uppercase !== undefined ? !!opts.uppercase : !!state.textUppercase;
+    const align = opts.align || state.textAlign || 'left';
+    const lineHeight = clamp(Number(opts.lineHeight !== undefined ? opts.lineHeight : state.textLineHeight) || 1.24, 0.8, 3.0);
+    const letterSpacing = clamp(Number(opts.letterSpacing !== undefined ? opts.letterSpacing : state.textLetterSpacing) || 0, -0.08, 0.6);
+    const shadow = opts.shadow !== undefined ? !!opts.shadow : !!state.textShadow;
+    const textStrokeColor = opts.textStrokeColor !== undefined ? opts.textStrokeColor : state.textStrokeColor;
+    const textStrokePt = clamp(Number(opts.textStrokePt !== undefined ? opts.textStrokePt : state.textStrokePt) || 0, 0, 10);
+    const font = opts.font || state.fontFamily || 'sans';
     const bg = opts.bg !== undefined ? opts.bg : (state.textBg ? '#FFFFFF' : null);
 
-    syncFontSizeUI(size);
     syncColorControlsUI(color);
+    state.fontFamily = font;
     state.textBold = !!bold;
     state.textItalic = !!italic;
-    state.fontFamily = font;
+    state.textUnderline = underline;
+    state.textStrike = strike;
+    state.textUppercase = uppercase;
+    state.textAlign = align;
+    state.textLineHeight = lineHeight;
+    state.textLetterSpacing = letterSpacing;
+    state.textShadow = shadow;
+    state.textStrokeColor = textStrokeColor || null;
+    state.textStrokePt = textStrokePt;
     state.textBg = !!bg;
-    el.btnTextBold.classList.toggle('active', !!bold);
-    el.btnTextItalic.classList.toggle('active', !!italic);
-    el.btnTextBg.classList.toggle('active', !!bg);
-    el.selFontFamily.value = font;
+    syncTypographyToolbarUI({
+      font, size, bold, italic, underline, strike, uppercase, align,
+      lineHeight, letterSpacing, shadow, textStrokeColor, textStrokePt, bg
+    });
+
+    const edObj = {
+      el: ta, pageIdx: opts.pageIdx, existingId: opts.existingId || null,
+      x: opts.x, y: opts.y, size, color, bold, italic, underline, strike, uppercase,
+      align, lineHeight, letterSpacing, shadow, textStrokeColor, textStrokePt,
+      font, bg, boxW: opts.boxW || 0, coverBox: opts.coverBox || null, rot: opts.rot || 0, autoSize: null
+    };
+
+    const applyVisualCss = () => {
+      const curPtSf = view.stageW / (view.baseW || 595.28);
+      const curFs = Math.max(7, (edObj.size || 14) * curPtSf);
+      ta.style.fontSize = curFs + 'px';
+      ta.style.fontWeight = edObj.bold ? '600' : '400';
+      ta.style.fontStyle = edObj.italic ? 'italic' : 'normal';
+      ta.style.fontFamily = ST ? ST.resolveFontCss(edObj.font) : (FONT_MAP[edObj.font] || FONT_MAP.sans);
+      ta.style.color = edObj.color;
+      ta.style.background = edObj.bg || 'transparent';
+      ta.style.lineHeight = String(edObj.lineHeight || 1.24);
+      ta.style.letterSpacing = (edObj.letterSpacing || 0) + 'em';
+      ta.style.textAlign = edObj.align || 'left';
+      const decs = [];
+      if (edObj.underline) decs.push('underline');
+      if (edObj.strike) decs.push('line-through');
+      ta.style.textDecoration = decs.length ? decs.join(' ') : 'none';
+      ta.style.textTransform = edObj.uppercase ? 'uppercase' : 'none';
+      ta.style.textShadow = edObj.shadow ? `1px 2px ${Math.max(3, Math.round(curFs * 0.16))}px rgba(0,0,0,0.42)` : 'none';
+      if (edObj.textStrokeColor && edObj.textStrokePt > 0) {
+        ta.style.webkitTextStroke = `${Math.max(0.5, edObj.textStrokePt * curPtSf * 0.65).toFixed(1)}px ${edObj.textStrokeColor}`;
+      } else {
+        ta.style.webkitTextStroke = '';
+      }
+      return { curPtSf, curFs };
+    };
 
     ta.style.left = (opts.x * 100) + '%';
     ta.style.top = (opts.y * 100) + '%';
-    ta.style.fontSize = Math.max(7, size * ptSf) + 'px';
-    ta.style.fontWeight = bold ? '600' : '400';
-    ta.style.fontStyle = italic ? 'italic' : 'normal';
-    ta.style.fontFamily = FONT_MAP[font] || FONT_MAP.sans;
-    ta.style.color = color;
-    // TRUE TRANSPARENT EDITING — ZERO white cover box behind letters unless user explicitly enabled BG!
-    ta.style.background = bg || 'transparent';
     if (opts.rot && Math.abs(opts.rot) > 0.5) {
       ta.style.transformOrigin = '0% 0%';
       ta.style.transform = `rotate(${opts.rot}deg)`;
     }
 
-    const edObj = {
-      el: ta, pageIdx: opts.pageIdx, existingId: opts.existingId || null,
-      x: opts.x, y: opts.y, size, color, bold, italic, font, bg,
-      coverBox: opts.coverBox || null, rot: opts.rot || 0, autoSize: null
-    };
-
     const autoSize = () => {
-      const curPtSf = view.stageW / (view.baseW || 595.28);
-      const curFs = Math.max(7, (edObj.size || 14) * curPtSf);
-      ta.style.fontSize = curFs + 'px';
-      const lines = (ta.value || ta.placeholder).split('\n');
+      const { curPtSf, curFs } = applyVisualCss();
+      const raw = ta.value || ta.placeholder;
+      const disp = ST ? ST.formatDisplayText(raw, edObj.uppercase) : raw;
+      const lines = disp.split('\n');
       const mctx = sharedMeasureCtx || (sharedMeasureCtx = document.createElement('canvas').getContext('2d'));
-      mctx.font = `${edObj.italic ? 'italic ' : ''}${edObj.bold ? '600' : '400'} ${curFs}px ${FONT_MAP[edObj.font] || FONT_MAP.sans}`;
-      let maxPx = 48;
-      for (const l of lines) maxPx = Math.max(maxPx, mctx.measureText(l).width);
-      ta.style.width = Math.min(Math.max(60, view.stageW - edObj.x * view.stageW - 4), Math.max(64, maxPx + 18)) + 'px';
+      mctx.font = ST ? ST.fontSpecForText(edObj, curPtSf) : `${edObj.italic ? 'italic ' : ''}${edObj.bold ? '600' : '400'} ${curFs}px ${FONT_MAP[edObj.font] || FONT_MAP.sans}`;
+      const trackPx = (edObj.letterSpacing || 0) * curFs;
+      let maxPx = edObj.boxW ? edObj.boxW * view.stageW : 56;
+      for (const l of lines) {
+        const lw = mctx.measureText(l).width + Math.max(0, l.length - 1) * Math.max(0, trackPx);
+        maxPx = Math.max(maxPx, lw);
+      }
+      ta.style.width = Math.min(Math.max(72, view.stageW - edObj.x * view.stageW - 4), Math.max(72, maxPx + 24)) + 'px';
       ta.style.height = 'auto';
-      ta.style.height = Math.max(Math.ceil(curFs * 1.28) + 2, ta.scrollHeight + 2) + 'px';
+      const minH = Math.ceil(curFs * (edObj.lineHeight || 1.24) * Math.max(1, lines.length)) + 4;
+      ta.style.height = Math.max(minH, ta.scrollHeight + 2) + 'px';
     };
     edObj.autoSize = autoSize;
 
@@ -3763,12 +3955,21 @@
   function updateLiveInlineEditor(patch) {
     const ed = state.inlineEditor;
     if (!ed) return;
-    if (patch.color !== undefined) { ed.color = patch.color; ed.el.style.color = patch.color; }
-    if (patch.size !== undefined) { ed.size = clamp(patch.size, 4, 220); }
-    if (patch.bold !== undefined) { ed.bold = !!patch.bold; ed.el.style.fontWeight = ed.bold ? '600' : '400'; }
-    if (patch.italic !== undefined) { ed.italic = !!patch.italic; ed.el.style.fontStyle = ed.italic ? 'italic' : 'normal'; }
-    if (patch.font !== undefined) { ed.font = patch.font; ed.el.style.fontFamily = FONT_MAP[ed.font] || FONT_MAP.sans; }
-    if (patch.bg !== undefined) { ed.bg = patch.bg; ed.el.style.background = ed.bg || 'transparent'; }
+    if (patch.color !== undefined) ed.color = patch.color;
+    if (patch.size !== undefined) ed.size = clamp(patch.size, 4, 300);
+    if (patch.bold !== undefined) ed.bold = !!patch.bold;
+    if (patch.italic !== undefined) ed.italic = !!patch.italic;
+    if (patch.underline !== undefined) ed.underline = !!patch.underline;
+    if (patch.strike !== undefined) ed.strike = !!patch.strike;
+    if (patch.uppercase !== undefined) ed.uppercase = !!patch.uppercase;
+    if (patch.align !== undefined) ed.align = patch.align || 'left';
+    if (patch.lineHeight !== undefined) ed.lineHeight = clamp(Number(patch.lineHeight) || 1.24, 0.8, 3.0);
+    if (patch.letterSpacing !== undefined) ed.letterSpacing = clamp(Number(patch.letterSpacing) || 0, -0.08, 0.6);
+    if (patch.shadow !== undefined) ed.shadow = !!patch.shadow;
+    if (patch.textStrokeColor !== undefined) ed.textStrokeColor = patch.textStrokeColor;
+    if (patch.textStrokePt !== undefined) ed.textStrokePt = clamp(Number(patch.textStrokePt) || 0, 0, 10);
+    if (patch.font !== undefined) ed.font = patch.font;
+    if (patch.bg !== undefined) ed.bg = patch.bg;
     if (typeof ed.autoSize === 'function') ed.autoSize();
   }
 
@@ -3779,8 +3980,17 @@
     ed.el.remove();
     state.inlineEditor = null;
 
+    let createdNew = false;
     if (save) {
       const list = getPageAnnos(ed.pageIdx);
+      const typoPayload = {
+        text: val, size: ed.size, color: ed.color, bold: ed.bold, italic: ed.italic,
+        underline: !!ed.underline, strike: !!ed.strike, uppercase: !!ed.uppercase,
+        align: ed.align || 'left', lineHeight: ed.lineHeight || 1.24,
+        letterSpacing: ed.letterSpacing || 0, shadow: !!ed.shadow,
+        textStrokeColor: ed.textStrokeColor || null, textStrokePt: ed.textStrokePt || 0,
+        font: ed.font || 'sans', bg: ed.bg || null, boxW: ed.boxW || 0
+      };
       if (ed.existingId) {
         const idx = list.findIndex((x) => x.id === ed.existingId);
         if (idx >= 0) {
@@ -3789,7 +3999,7 @@
             list.splice(idx, 1);
             state.selectedIds = state.selectedIds.filter((id) => id !== ed.existingId);
           } else {
-            Object.assign(list[idx], { text: val, size: ed.size, color: ed.color, bold: ed.bold, italic: ed.italic, font: ed.font, bg: ed.bg });
+            Object.assign(list[idx], typoPayload);
             state.selectedPageIdx = ed.pageIdx;
             state.selectedIds = [list[idx].id];
           }
@@ -3797,13 +4007,20 @@
       } else if (val) {
         pushUndo(ed.pageIdx);
         const item = {
-          id: uid(), type: 'text', x: ed.x, y: ed.y, text: val, color: ed.color,
-          size: ed.size, bold: ed.bold, italic: ed.italic, font: ed.font, bg: ed.bg, coverBox: ed.coverBox, opacity: state.objOpacity, rot: ed.rot || 0
+          id: uid(), type: 'text', x: ed.x, y: ed.y, ...typoPayload,
+          coverBox: ed.coverBox, opacity: state.objOpacity, rot: ed.rot || 0
         };
         list.push(item);
         state.selectedPageIdx = ed.pageIdx;
         state.selectedIds = [item.id];
+        createdNew = true;
       }
+    }
+    // CorelDRAW / Studio UX: right after placing a new text object, switch seamlessly to Pick/Move (`select`)
+    // keeping the text selected so the user can IMMEDIATELY grab & move it on the very next drag!
+    if (createdNew && state.tool === 'text') {
+      state.tool = 'select';
+      syncToolStripButtonsUI();
     }
     drawAnnotationsForPage(ed.pageIdx);
     updateDimensionsUI();
@@ -4036,12 +4253,13 @@
   }
 
   function syncToolStripButtonsUI() {
-    el.toolStrip.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tool === state.tool);
+    const activeVisualTool = state.tool === 'edittext' ? 'text' : state.tool;
+    document.querySelectorAll('#leftToolDock .tool-btn[data-tool], #toolStrip .tool-btn[data-tool]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tool === activeVisualTool);
     });
     const isSub = !!SUBTOOL_LABELS[state.tool];
-    el.btnDrawMenu.classList.toggle('active', isSub);
-    el.lblDrawTool.textContent = isSub ? SUBTOOL_LABELS[state.tool] : 'Σχήματα';
+    if (el.btnDrawMenu) el.btnDrawMenu.classList.toggle('active', isSub);
+    if (el.lblDrawTool) el.lblDrawTool.textContent = isSub ? SUBTOOL_LABELS[state.tool] : 'Σχήματα';
     applyToolClassesToAllPages();
   }
 
@@ -4455,10 +4673,10 @@
       }
 
       // =====================================================================
-      // HANDLE & ROTATION HIT-TESTING FIRST IN BOTH `select` AND `edittext`!
-      // (Fixes resize handles not working when `Κείμενο PDF` is active!)
+      // HANDLE & ROTATION HIT-TESTING FIRST IN `select`, `text` & `edittext`!
+      // 100% SYNCHRONOUS — NEVER awaits before capturing pointer!
       // =====================================================================
-      if (state.editMode && (state.tool === 'select' || state.tool === 'edittext')) {
+      if (state.editMode && (state.tool === 'select' || state.tool === 'text' || state.tool === 'edittext')) {
         const singleSel = state.selectedPageIdx === pageIdx && state.selectedIds.length === 1
           ? getPageAnnos(pageIdx).find((x) => x.id === state.selectedIds[0]) : null;
         if (singleSel && isResizable(singleSel)) {
@@ -4540,15 +4758,16 @@
       }
 
       // =====================================================================
-      // UNIFIED ACROBAT PRO+ SELECT MODE (Moves/Selects ALL Text, Images, Vectors!)
+      // CORELDRAW-SMOOTH PICK / MOVE MODE (`select` / `V`)
+      // CRITICAL: Check overlay annotations & cached native objects 100% SYNCHRONOUSLY
+      // BEFORE any `await` so setPointerCapture & 60fps dragging NEVER drop on heavy .cdr/.pdf files!
       // =====================================================================
       if (state.tool === 'select') {
         if (!state.editMode) return; // Calm Reader mode: native copy/select text!
 
-        await ensurePageObjectsScanned(pageIdx);
         const prevSelPage = state.selectedPageIdx;
 
-        // 1. Existing overlay annotations
+        // 1. Existing overlay annotations (Text, Shapes, Pen, Brush, Images) — 0ms SYNCHRONOUS!
         const hit = hitTestAnno(view, pt.x, pt.y);
         if (hit) {
           e.preventDefault();
@@ -4586,13 +4805,24 @@
           return;
         }
 
+        // Track pointerup across any async scan/promotion so fast clicks NEVER stick in dragging state!
+        let ptrUpDuringAsync = false;
+        const onEarlyUp = () => { ptrUpDuringAsync = true; };
+        if (!state.pageObjects[pageIdx]) {
+          window.addEventListener('pointerup', onEarlyUp, { once: true });
+          await ensurePageObjectsScanned(pageIdx);
+          window.removeEventListener('pointerup', onEarlyUp);
+        }
+
         // 2. Native PDF Text -> promote seamlessly (ZERO white box!) & allow instant drag-move!
         const hitTxt = hitTestNativeText(pageIdx, pt.x, pt.y);
         if (hitTxt) {
           e.preventDefault();
           try { window.getSelection().removeAllRanges(); } catch (_) {}
+          if (!ptrUpDuringAsync) window.addEventListener('pointerup', onEarlyUp, { once: true });
           const promoted = await promoteNativeTextToEditable(pageIdx, hitTxt, false);
-          if (promoted) {
+          window.removeEventListener('pointerup', onEarlyUp);
+          if (promoted && !ptrUpDuringAsync) {
             state.dragOrigSnapshots = new Map([[promoted.id, JSON.parse(JSON.stringify(promoted))]]);
             state.dragging = true;
             state.dragPageIdx = pageIdx;
@@ -4603,40 +4833,44 @@
           return;
         }
 
-        // 3. Native PDF Embedded Image (including circular clipped photos!)
+        // 3. Native PDF Embedded Image (including circular clipped photos!) — SYNCHRONOUS when scanned!
         const hitImg = hitTestNativeImage(pageIdx, pt.x, pt.y);
         if (hitImg) {
           e.preventDefault();
           state.selectedIds = []; state.selectedPageIdx = -1; state.activePointTarget = null;
           state.selectedNativeObj = { pageIdx, kind: 'pdf-image', id: hitImg.id };
-          pushUndo(pageIdx);
-          state.dragOrigSnapshots = { kind: 'pdf-image', id: hitImg.id, origBox: { ...hitImg.curBox }, rot: hitImg.rot || 0 };
-          state.dragging = true;
-          state.dragPageIdx = pageIdx;
-          state.dragMode = 'native-move';
-          state.dragStartNorm = pt;
-          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          if (!ptrUpDuringAsync) {
+            pushUndo(pageIdx);
+            state.dragOrigSnapshots = { kind: 'pdf-image', id: hitImg.id, origBox: { ...hitImg.curBox }, rot: hitImg.rot || 0 };
+            state.dragging = true;
+            state.dragPageIdx = pageIdx;
+            state.dragMode = 'native-move';
+            state.dragStartNorm = pt;
+            try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          }
           drawAnnotationsForPage(pageIdx);
           updateDimensionsUI();
           return;
         }
 
-        // 4. Native PDF Vector Path (bars, icons, banners, curves!)
+        // 4. Native CorelDRAW / Illustrator / PDF Vector Path — SYNCHRONOUS when scanned!
         const hitPath = hitTestNativePath(pageIdx, pt.x, pt.y);
         if (hitPath) {
           e.preventDefault();
           state.selectedIds = []; state.selectedPageIdx = -1; state.activePointTarget = null;
           state.selectedNativeObj = { pageIdx, kind: 'pdf-path', id: hitPath.id };
-          pushUndo(pageIdx);
-          state.dragOrigSnapshots = {
-            kind: 'pdf-path', id: hitPath.id, origBox: { ...hitPath.curBox }, rot: hitPath.rot || 0,
-            origNodes: JSON.parse(JSON.stringify(hitPath.nodes))
-          };
-          state.dragging = true;
-          state.dragPageIdx = pageIdx;
-          state.dragMode = 'native-move';
-          state.dragStartNorm = pt;
-          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          if (!ptrUpDuringAsync) {
+            pushUndo(pageIdx);
+            state.dragOrigSnapshots = {
+              kind: 'pdf-path', id: hitPath.id, origBox: { ...hitPath.curBox }, rot: hitPath.rot || 0,
+              origNodes: JSON.parse(JSON.stringify(hitPath.nodes))
+            };
+            state.dragging = true;
+            state.dragPageIdx = pageIdx;
+            state.dragMode = 'native-move';
+            state.dragStartNorm = pt;
+            try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          }
           drawAnnotationsForPage(pageIdx);
           updateDimensionsUI();
           return;
@@ -4645,31 +4879,51 @@
         // 5. Empty space -> Marquee multi-select box!
         e.preventDefault();
         if (!e.shiftKey) clearSelection();
-        state.dragging = true;
-        state.dragPageIdx = pageIdx;
-        state.dragMode = 'marquee';
-        state.marquee = { pageIdx, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
-        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        if (!ptrUpDuringAsync) {
+          state.dragging = true;
+          state.dragPageIdx = pageIdx;
+          state.dragMode = 'marquee';
+          state.marquee = { pageIdx, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        }
         drawAnnotationsForPage(pageIdx);
         return;
       }
 
-      // DIRECT TEXT TOOL (`text` = +Κείμενο, `edittext` = Κείμενο PDF — ZERO white cover box!)
+      // DIRECT PRO TEXT TOOL (`text` / `edittext` — ZERO white cover box!
+      // Dragging an ALREADY-selected text moves it smoothly; single click or dblclick edits it!)
       if (state.tool === 'text' || state.tool === 'edittext') {
         e.preventDefault();
-        await ensurePageObjectsScanned(pageIdx);
         const hitAnno = hitTestAnno(view, pt.x, pt.y);
         if (hitAnno && hitAnno.type === 'text') {
+          const alreadySelected = state.selectedPageIdx === pageIdx && state.selectedIds.includes(hitAnno.id);
           state.selectedNativeObj = null;
           state.selectedPageIdx = pageIdx;
           state.selectedIds = [hitAnno.id];
+          if (alreadySelected) {
+            // Allow dragging already-selected text immediately even without switching to Pick tool!
+            state.dragOrigSnapshots = new Map([[hitAnno.id, JSON.parse(JSON.stringify(hitAnno))]]);
+            state.dragging = true;
+            state.dragPageIdx = pageIdx;
+            state.dragMode = 'move-or-edit';
+            state.dragStartNorm = pt;
+            state._moveOrEditTarget = { pageIdx, id: hitAnno.id, clientX: e.clientX, clientY: e.clientY, undoPushed: false };
+            try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+            drawAnnotationsForPage(pageIdx);
+            updateDimensionsUI();
+            return;
+          }
           openInlineEditor({
             pageIdx, existingId: hitAnno.id, initialText: hitAnno.text, x: hitAnno.x, y: hitAnno.y,
             size: hitAnno.size, color: hitAnno.color, bold: hitAnno.bold, italic: hitAnno.italic,
-            font: hitAnno.font, bg: hitAnno.bg, coverBox: hitAnno.coverBox, rot: hitAnno.rot || 0
+            underline: hitAnno.underline, strike: hitAnno.strike, uppercase: hitAnno.uppercase,
+            align: hitAnno.align, lineHeight: hitAnno.lineHeight, letterSpacing: hitAnno.letterSpacing,
+            shadow: hitAnno.shadow, textStrokeColor: hitAnno.textStrokeColor, textStrokePt: hitAnno.textStrokePt,
+            boxW: hitAnno.boxW, font: hitAnno.font, bg: hitAnno.bg, coverBox: hitAnno.coverBox, rot: hitAnno.rot || 0
           });
           return;
         }
+        if (!state.pageObjects[pageIdx]) await ensurePageObjectsScanned(pageIdx);
         const hitTxt = hitTestNativeText(pageIdx, pt.x, pt.y);
         if (hitTxt) {
           await promoteNativeTextToEditable(pageIdx, hitTxt, true);
@@ -4677,7 +4931,11 @@
         }
         openInlineEditor({
           pageIdx, initialText: '', x: pt.x, y: pt.y, size: state.strokeSize, color: state.color,
-          bold: state.textBold, italic: state.textItalic, font: state.fontFamily, bg: state.textBg ? '#FFFFFF' : null
+          bold: state.textBold, italic: state.textItalic, underline: state.textUnderline,
+          strike: state.textStrike, uppercase: state.textUppercase, align: state.textAlign,
+          lineHeight: state.textLineHeight, letterSpacing: state.textLetterSpacing,
+          shadow: state.textShadow, textStrokeColor: state.textStrokeColor, textStrokePt: state.textStrokePt,
+          font: state.fontFamily, bg: state.textBg ? '#FFFFFF' : null
         });
         return;
       }
@@ -4767,9 +5025,9 @@
 
       // Live hover feedback & dynamic resize/rotate cursor in Edit mode!
       if (!state.dragging) {
-        if (state.editMode && (state.tool === 'select' || state.tool === 'edittext' || state.tool === 'points')) {
+        if (state.editMode && (state.tool === 'select' || state.tool === 'text' || state.tool === 'edittext' || state.tool === 'points')) {
           const cv = view.annoCanvas;
-          let cur = state.tool === 'edittext' ? 'text' : 'default';
+          let cur = (state.tool === 'text' || state.tool === 'edittext') ? 'text' : 'default';
           const singleSel = state.selectedPageIdx === view.pageIdx && state.selectedIds.length === 1
             ? getPageAnnos(view.pageIdx).find((x) => x.id === state.selectedIds[0]) : null;
           const selNative = getSelectedNativeObject();
@@ -4965,6 +5223,8 @@
       if ((state.dragMode === 'native-move' || state.dragMode === 'native-resize') && state.dragOrigSnapshots) {
         const snap = state.dragOrigSnapshots;
         const dx = pt.x - state.dragStartNorm.x, dy = pt.y - state.dragStartNorm.y;
+        // Ignore sub-pixel click tremor on single click-to-select so we don't trigger a redundant PDF rebuild!
+        if (state.dragMode === 'native-move' && !state.nativeDragPreview && Math.hypot(dx, dy) < 0.0012) return;
         const ob = snap.origBox;
         let nb = { ...ob };
         if (state.dragMode === 'native-move') {
@@ -5000,6 +5260,16 @@
       if (!state.dragOrigSnapshots || !(state.dragOrigSnapshots instanceof Map)) return;
       const dx = pt.x - state.dragStartNorm.x;
       const dy = pt.y - state.dragStartNorm.y;
+
+      if (state.dragMode === 'move-or-edit' && state._moveOrEditTarget) {
+        if (Math.hypot(e.clientX - state._moveOrEditTarget.clientX, e.clientY - state._moveOrEditTarget.clientY) < 4) return;
+        if (!state._moveOrEditTarget.undoPushed) {
+          pushUndo(view.pageIdx);
+          state._moveOrEditTarget.undoPushed = true;
+        }
+        state.dragMode = 'move';
+        state._moveOrEditTarget = null;
+      }
 
       if (state.dragMode === 'move') {
         let sDx = dx, sDy = dy;
@@ -5046,7 +5316,7 @@
             scale = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy;
           }
           scale = clamp(scale, 0.25, 10);
-          const nextSize = clamp(Math.round((orig.size || 14) * scale * 2) / 2, 4, 220);
+          const nextSize = clamp(Math.round((orig.size || 14) * scale * 2) / 2, 4, 300);
           const actualScale = nextSize / Math.max(4, orig.size || 14);
           sel.size = nextSize;
           sel.x = h.includes('w') ? orig.x + ow * (1 - actualScale) : orig.x;
@@ -5140,6 +5410,24 @@
         return;
       }
       state.nativeDragPreview = null;
+
+      if (mode === 'move-or-edit' && state._moveOrEditTarget) {
+        const t = state._moveOrEditTarget;
+        state._moveOrEditTarget = null;
+        const hitAnno = getPageAnnos(t.pageIdx).find((x) => x.id === t.id);
+        if (hitAnno && hitAnno.type === 'text') {
+          openInlineEditor({
+            pageIdx: t.pageIdx, existingId: hitAnno.id, initialText: hitAnno.text, x: hitAnno.x, y: hitAnno.y,
+            size: hitAnno.size, color: hitAnno.color, bold: hitAnno.bold, italic: hitAnno.italic,
+            underline: hitAnno.underline, strike: hitAnno.strike, uppercase: hitAnno.uppercase,
+            align: hitAnno.align, lineHeight: hitAnno.lineHeight, letterSpacing: hitAnno.letterSpacing,
+            shadow: hitAnno.shadow, textStrokeColor: hitAnno.textStrokeColor, textStrokePt: hitAnno.textStrokePt,
+            boxW: hitAnno.boxW, font: hitAnno.font, bg: hitAnno.bg, coverBox: hitAnno.coverBox, rot: hitAnno.rot || 0
+          });
+        }
+        return;
+      }
+      state._moveOrEditTarget = null;
 
       if (mode === 'bezierpen-handle') {
         if (state.bezierPen) state.bezierPen.draggingHandle = false;
@@ -5274,7 +5562,10 @@
         openInlineEditor({
           pageIdx: view.pageIdx, existingId: hit.id, initialText: hit.text, x: hit.x, y: hit.y,
           size: hit.size, color: hit.color, bold: hit.bold, italic: hit.italic,
-          font: hit.font, bg: hit.bg, coverBox: hit.coverBox, rot: hit.rot || 0
+          underline: hit.underline, strike: hit.strike, uppercase: hit.uppercase,
+          align: hit.align, lineHeight: hit.lineHeight, letterSpacing: hit.letterSpacing,
+          shadow: hit.shadow, textStrokeColor: hit.textStrokeColor, textStrokePt: hit.textStrokePt,
+          boxW: hit.boxW, font: hit.font, bg: hit.bg, coverBox: hit.coverBox, rot: hit.rot || 0
         });
         return;
       }
@@ -5535,9 +5826,18 @@
         a.filled = patch.filled;
         a.fillColor = patch.filled ? (a.fillColor || a.color || state.fillColor || '#000000') : null;
       }
-      if (patch.size !== undefined && a.type === 'text') a.size = clamp(patch.size, 4, 220);
+      if (patch.size !== undefined && a.type === 'text') a.size = clamp(patch.size, 4, 300);
       if (patch.bold !== undefined && a.type === 'text') a.bold = patch.bold;
       if (patch.italic !== undefined && a.type === 'text') a.italic = patch.italic;
+      if (patch.underline !== undefined && a.type === 'text') a.underline = !!patch.underline;
+      if (patch.strike !== undefined && a.type === 'text') a.strike = !!patch.strike;
+      if (patch.uppercase !== undefined && a.type === 'text') a.uppercase = !!patch.uppercase;
+      if (patch.align !== undefined && a.type === 'text') a.align = patch.align || 'left';
+      if (patch.lineHeight !== undefined && a.type === 'text') a.lineHeight = clamp(Number(patch.lineHeight) || 1.24, 0.8, 3.0);
+      if (patch.letterSpacing !== undefined && a.type === 'text') a.letterSpacing = clamp(Number(patch.letterSpacing) || 0, -0.08, 0.6);
+      if (patch.shadow !== undefined && a.type === 'text') a.shadow = !!patch.shadow;
+      if (patch.textStrokeColor !== undefined && a.type === 'text') a.textStrokeColor = patch.textStrokeColor;
+      if (patch.textStrokePt !== undefined && a.type === 'text') a.textStrokePt = clamp(Number(patch.textStrokePt) || 0, 0, 10);
       if (patch.font !== undefined && a.type === 'text') a.font = patch.font;
       if (patch.bg !== undefined && a.type === 'text') a.bg = patch.bg;
     }
@@ -6041,15 +6341,16 @@
           }
           const op01 = clamp((a.opacity !== undefined ? a.opacity : 100) / 100, 0.05, 1);
 
-          // 1. REAL SELECTABLE VECTOR PDF TEXT (WinAnsi) OR CRISP 4x TIGHT-CROPPED TRANSPARENT PNG (Greek/Unicode)!
+          // 1. REAL SELECTABLE VECTOR PDF TEXT (Plain WinAnsi) OR CRISP 4x TIGHT-CROPPED TRANSPARENT PNG (Greek/System Fonts/Pro Typography)!
           if (a.type === 'text' && !a.coverBox) {
             const textStr = String(a.text || '');
-            const fsPt = clamp(a.size || 14, 4, 220);
+            const fsPt = clamp(a.size || 14, 4, 300);
             const lines = textStr.split('\n');
-            const lhPt = fsPt * 1.24;
+            const lhPt = fsPt * (Number(a.lineHeight) || 1.24);
             const winSafe = PE && PE.isWinAnsiSafe(textStr);
+            const isPlain = !ST || ST.isPlainWinAnsiStyledText(a);
 
-            if (winSafe && Math.abs(a.rot || 0) < 0.5) {
+            if (winSafe && isPlain && Math.abs(a.rot || 0) < 0.5) {
               try {
                 const font = await getStdFont(a.font, a.bold !== false, !!a.italic);
                 const px = bx0 + a.x * bw;
@@ -6079,35 +6380,32 @@
               } catch (_) {}
             }
 
-            // Tight-cropped 4x print-DPI transparent PNG for Greek/Unicode or rotated text (ZERO full-page raster!)
+            // Tight-cropped 4x print-DPI transparent PNG for Greek, System Fonts, Align/Justify, Outline & Shadow (ZERO full-page raster!)
             if (Math.abs(a.rot || 0) < 0.5) {
               try {
                 const scale = 4.0;
                 const mctx = sharedMeasureCtx || (sharedMeasureCtx = document.createElement('canvas').getContext('2d'));
-                mctx.font = fontSpecForAnno(a, scale);
-                let maxPx = 20 * scale;
-                for (const ln of lines) maxPx = Math.max(maxPx, mctx.measureText(ln).width);
-                const padPx = 4 * scale;
-                const cw = Math.ceil(maxPx + padPx * 2);
-                const ch = Math.ceil(Math.max(lhPt * scale, lines.length * lhPt * scale) + padPx * 2);
-                const tcv = document.createElement('canvas');
-                tcv.width = Math.max(4, cw); tcv.height = Math.max(4, ch);
-                const tctx = tcv.getContext('2d');
-                tctx.globalAlpha = op01;
-                if (a.bg) { tctx.fillStyle = a.bg; tctx.fillRect(0, 0, cw, ch); }
-                tctx.font = fontSpecForAnno(a, scale);
-                tctx.textBaseline = 'top';
-                tctx.fillStyle = a.color || '#000000';
-                lines.forEach((ln, li) => tctx.fillText(ln, padPx, padPx + li * lhPt * scale));
-                const blob = await new Promise((r) => tcv.toBlob(r, 'image/png'));
-                tcv.width = 0; tcv.height = 0;
-                if (blob) {
-                  const emb = await pdfDoc.embedPng(new Uint8Array(await blob.arrayBuffer()));
-                  const wPt = cw / scale, hPt = ch / scale;
-                  const px = bx0 + a.x * bw - (padPx / scale) + 1;
-                  const pyTop = by0 + bh - a.y * bh + (padPx / scale);
-                  pg.drawImage(emb, { x: px, y: pyTop - hPt, width: wPt, height: hPt });
-                  continue;
+                if (ST && ST.measureStyledTextBlock && ST.drawStyledTextOnCtx) {
+                  const m = ST.measureStyledTextBlock(mctx, a, bw * scale, bh * scale, bw);
+                  const shadowPad = a.shadow ? Math.ceil(m.fs * 0.35) : 0;
+                  const padPx = Math.ceil(4 * scale + m.strokePad + shadowPad);
+                  const cw = Math.ceil(m.blockW + padPx * 2);
+                  const ch = Math.ceil(m.totalH + padPx * 2 + m.fs * 0.16);
+                  const tcv = document.createElement('canvas');
+                  tcv.width = Math.max(4, cw); tcv.height = Math.max(4, ch);
+                  const tctx = tcv.getContext('2d');
+                  tctx.globalAlpha = op01;
+                  ST.drawStyledTextOnCtx(tctx, a, bw * scale, bh * scale, bw, { x: padPx, y: padPx });
+                  const blob = await new Promise((r) => tcv.toBlob(r, 'image/png'));
+                  tcv.width = 0; tcv.height = 0;
+                  if (blob) {
+                    const emb = await pdfDoc.embedPng(new Uint8Array(await blob.arrayBuffer()));
+                    const wPt = cw / scale, hPt = ch / scale;
+                    const px = bx0 + a.x * bw - (padPx / scale) + 1;
+                    const pyTop = by0 + bh - a.y * bh + (padPx / scale);
+                    pg.drawImage(emb, { x: px, y: pyTop - hPt, width: wPt, height: hPt });
+                    continue;
+                  }
                 }
               } catch (_) {}
             }
@@ -6662,6 +6960,24 @@
     fetch(`/api/suite-theme?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.status === 200 ? r.text() : '').then((th) => {
       if (th === 'light' || th === 'dark') applyTheme(th);
     }).catch(() => {});
+    // Load real installed Windows Fonts into #selFontFamily (async, zero startup cost!)
+    fetch(`/api/fonts?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.ok ? r.json() : null).then((fonts) => {
+      if (!Array.isArray(fonts) || !fonts.length || !el.selFontFamily) return;
+      const existing = new Set(Array.from(el.selFontFamily.options).map((o) => o.value.toLowerCase()));
+      const grp = document.createElement('optgroup');
+      grp.label = `Γραμματοσειρές Windows (${fonts.length})`;
+      let added = 0;
+      for (const name of fonts) {
+        if (!name || existing.has(name.toLowerCase())) continue;
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        grp.appendChild(opt);
+        added++;
+      }
+      if (added > 0) el.selFontFamily.appendChild(grp);
+      state.systemFontsLoaded = true;
+    }).catch(() => {});
     setTimeout(() => {
       fetch(`/api/update-info?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.ok ? r.json() : null).then((d) => {
         if (!d || !d.available || !d.latest) return;
@@ -6816,8 +7132,23 @@
       el.btnColorPop.setAttribute('aria-expanded', String(willOpen));
     });
     el.colorPopover.addEventListener('click', (e) => e.stopPropagation());
+    if (el.btnTypoPop && el.typoPopover) {
+      el.btnTypoPop.addEventListener('mousedown', (e) => { if (state.inlineEditor) e.preventDefault(); });
+      el.btnTypoPop.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el.typoPopover.hidden;
+        closeAllPopovers();
+        el.typoPopover.hidden = !willOpen;
+        el.btnTypoPop.setAttribute('aria-expanded', String(willOpen));
+      });
+      el.typoPopover.addEventListener('click', (e) => e.stopPropagation());
+      el.typoPopover.addEventListener('mousedown', (e) => {
+        if (state.inlineEditor && e.target.tagName !== 'INPUT') e.preventDefault();
+      });
+    }
     document.addEventListener('click', (e) => {
-      if (!el.moreMenuWrap.contains(e.target) && !el.drawMenuWrap.contains(e.target) && !el.colorMenuWrap.contains(e.target)) {
+      const inTypo = el.typoMenuWrap && el.typoMenuWrap.contains(e.target);
+      if (!el.moreMenuWrap.contains(e.target) && !el.drawMenuWrap.contains(e.target) && !el.colorMenuWrap.contains(e.target) && !inTypo) {
         closeAllPopovers();
       }
     });
@@ -6867,8 +7198,10 @@
     if (mSplit) mSplit.addEventListener('click', () => { el.thumbRail.hidden = true; el.btnSplitPdf.click(); });
     el.btnConfirmSplit.addEventListener('click', splitAndDownload);
 
-    // Edit Ribbon Tools & Grouped Shapes Menu
-    el.toolStrip.querySelectorAll('.tool-btn[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+    // Left Vertical Tool Dock + Top Strip Tool Buttons & Shapes Flyout
+    document.querySelectorAll('#leftToolDock .tool-btn[data-tool], #toolStrip .tool-btn[data-tool]').forEach((b) => {
+      b.addEventListener('click', () => { closeAllPopovers(); setTool(b.dataset.tool); });
+    });
     el.drawMenu.querySelectorAll('[data-subtool]').forEach((b) => b.addEventListener('click', () => {
       closeAllPopovers();
       const st = b.dataset.subtool;
@@ -6908,11 +7241,12 @@
     el.selFontFamily.addEventListener('change', () => {
       state.fontFamily = el.selFontFamily.value || 'sans';
       applyStyleToSelection({ font: state.fontFamily });
+      if (state.inlineEditor && state.inlineEditor.el) state.inlineEditor.el.focus();
     });
 
     // Numeric Font Size Stepper (− [14] + pt) — updates BOTH selected text AND live inline editor!
     const applyFontSizePt = (nextPt) => {
-      const clamped = clamp(Math.round((Number(nextPt) || 14) * 10) / 10, 4, 220);
+      const clamped = clamp(Math.round((Number(nextPt) || 14) * 10) / 10, 4, 300);
       state.strokeSize = clamped;
       if (el.inpFontSize) el.inpFontSize.value = String(Math.round(clamped));
       applyStyleToSelection({ size: clamped });
@@ -6922,7 +7256,13 @@
     keepInlineFocus(el.btnFontInc);
     keepInlineFocus(el.btnTextBold);
     keepInlineFocus(el.btnTextItalic);
+    keepInlineFocus(el.btnTextUnderline);
+    keepInlineFocus(el.btnTextStrike);
+    keepInlineFocus(el.btnTextUppercase);
     keepInlineFocus(el.btnTextBg);
+    keepInlineFocus(el.btnTextStrokeNone);
+    keepInlineFocus(el.btnResetTypo);
+    if (el.textAlignGroup) el.textAlignGroup.querySelectorAll('[data-text-align]').forEach(keepInlineFocus);
 
     if (el.btnFontDec) el.btnFontDec.addEventListener('click', () => {
       const cur = state.inlineEditor ? state.inlineEditor.size : (parseFloat(el.inpFontSize.value) || state.strokeSize);
@@ -6935,7 +7275,7 @@
     if (el.inpFontSize) {
       el.inpFontSize.addEventListener('input', () => {
         const v = parseFloat(el.inpFontSize.value);
-        if (v >= 4 && v <= 220) { state.strokeSize = v; applyStyleToSelection({ size: v }); }
+        if (v >= 4 && v <= 300) { state.strokeSize = v; applyStyleToSelection({ size: v }); }
       });
       el.inpFontSize.addEventListener('change', () => applyFontSizePt(parseFloat(el.inpFontSize.value) || 14));
       el.inpFontSize.addEventListener('keydown', (e) => {
@@ -6953,6 +7293,97 @@
       el.btnTextItalic.classList.toggle('active', state.textItalic);
       applyStyleToSelection({ italic: state.textItalic });
     });
+    if (el.btnTextUnderline) el.btnTextUnderline.addEventListener('click', () => {
+      state.textUnderline = !state.textUnderline;
+      el.btnTextUnderline.classList.toggle('active', state.textUnderline);
+      applyStyleToSelection({ underline: state.textUnderline });
+    });
+    if (el.btnTextStrike) el.btnTextStrike.addEventListener('click', () => {
+      state.textStrike = !state.textStrike;
+      el.btnTextStrike.classList.toggle('active', state.textStrike);
+      applyStyleToSelection({ strike: state.textStrike });
+    });
+    if (el.btnTextUppercase) el.btnTextUppercase.addEventListener('click', () => {
+      state.textUppercase = !state.textUppercase;
+      el.btnTextUppercase.classList.toggle('active', state.textUppercase);
+      applyStyleToSelection({ uppercase: state.textUppercase });
+    });
+    if (el.textAlignGroup) {
+      el.textAlignGroup.querySelectorAll('[data-text-align]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.textAlign = b.dataset.textAlign || 'left';
+          syncTypographyToolbarUI();
+          applyStyleToSelection({ align: state.textAlign });
+        });
+      });
+    }
+    if (el.rngLineHeight) {
+      el.rngLineHeight.addEventListener('input', () => {
+        state.textLineHeight = clamp(parseFloat(el.rngLineHeight.value) || 1.24, 0.8, 3.0);
+        if (el.lblLineHeight) el.lblLineHeight.textContent = state.textLineHeight.toFixed(2);
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ lineHeight: state.textLineHeight });
+      });
+    }
+    if (el.rngLetterSpacing) {
+      el.rngLetterSpacing.addEventListener('input', () => {
+        state.textLetterSpacing = clamp(parseFloat(el.rngLetterSpacing.value) || 0, -0.08, 0.6);
+        if (el.lblLetterSpacing) el.lblLetterSpacing.textContent = String(Math.round(state.textLetterSpacing * 1000));
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ letterSpacing: state.textLetterSpacing });
+      });
+    }
+    if (el.rngTextStrokePt) {
+      el.rngTextStrokePt.addEventListener('input', () => {
+        state.textStrokePt = clamp(parseFloat(el.rngTextStrokePt.value) || 0, 0, 10);
+        if (state.textStrokePt > 0 && !state.textStrokeColor) {
+          state.textStrokeColor = (el.inpTextStrokeColor && el.inpTextStrokeColor.value) || '#FC961F';
+        }
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ textStrokeColor: state.textStrokePt > 0 ? state.textStrokeColor : null, textStrokePt: state.textStrokePt });
+      });
+    }
+    if (el.inpTextStrokeColor) {
+      el.inpTextStrokeColor.addEventListener('input', () => {
+        state.textStrokeColor = el.inpTextStrokeColor.value;
+        if (state.textStrokePt <= 0) state.textStrokePt = 1.5;
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ textStrokeColor: state.textStrokeColor, textStrokePt: state.textStrokePt });
+      });
+    }
+    if (el.btnTextStrokeNone) {
+      el.btnTextStrokeNone.addEventListener('click', () => {
+        state.textStrokeColor = null;
+        state.textStrokePt = 0;
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ textStrokeColor: null, textStrokePt: 0 });
+      });
+    }
+    if (el.chkTextShadow) {
+      el.chkTextShadow.addEventListener('change', () => {
+        state.textShadow = !!el.chkTextShadow.checked;
+        syncTypographyToolbarUI();
+        applyStyleToSelection({ shadow: state.textShadow });
+      });
+    }
+    if (el.btnResetTypo) {
+      el.btnResetTypo.addEventListener('click', () => {
+        state.textUnderline = false;
+        state.textStrike = false;
+        state.textUppercase = false;
+        state.textAlign = 'left';
+        state.textLineHeight = 1.24;
+        state.textLetterSpacing = 0;
+        state.textShadow = false;
+        state.textStrokeColor = null;
+        state.textStrokePt = 0;
+        syncTypographyToolbarUI();
+        applyStyleToSelection({
+          underline: false, strike: false, uppercase: false, align: 'left',
+          lineHeight: 1.24, letterSpacing: 0, shadow: false, textStrokeColor: null, textStrokePt: 0
+        });
+      });
+    }
     el.btnTextBg.addEventListener('click', () => {
       state.textBg = !state.textBg;
       el.btnTextBg.classList.toggle('active', state.textBg);
@@ -6976,7 +7407,11 @@
             const a = sel[0];
             openInlineEditor({
               pageIdx: state.selectedPageIdx, existingId: a.id, initialText: a.text, x: a.x, y: a.y,
-              size: a.size, color: a.color, bold: a.bold, italic: a.italic, font: a.font, bg: a.bg, coverBox: a.coverBox, rot: a.rot || 0
+              size: a.size, color: a.color, bold: a.bold, italic: a.italic,
+              underline: a.underline, strike: a.strike, uppercase: a.uppercase,
+              align: a.align, lineHeight: a.lineHeight, letterSpacing: a.letterSpacing,
+              shadow: a.shadow, textStrokeColor: a.textStrokeColor, textStrokePt: a.textStrokePt,
+              boxW: a.boxW, font: a.font, bg: a.bg, coverBox: a.coverBox, rot: a.rot || 0
             });
           }
         } else if (act === 'edit-points') enterPointEditForSelection();
@@ -7358,7 +7793,7 @@
         if (e.code === 'KeyK') { toggleEyedropperTool(false); return; }
         if (e.code === 'KeyE') {
           if (!state.editMode) setEditMode(true);
-          setTool('edittext');
+          setTool('text');
           return;
         }
         if (state.editMode) {

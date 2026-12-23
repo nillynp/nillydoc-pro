@@ -1360,7 +1360,7 @@ body.has-doc .brand-name { display: none; }
 }
 
 @media print {
-  .topbar, .tool-strip, .dim-bar, .search-bar, .side-rail, .studio-footer, .modal-backdrop, .toast, .page-badge, .inline-editor, .eyedrop-hud {
+  .topbar, .tool-strip, .dim-bar, .search-bar, .side-rail, .left-tool-dock, .swatch-dock, .studio-footer, .modal-backdrop, .toast, .page-badge, .inline-editor, .eyedrop-hud {
     display: none !important;
   }
   html, body, .app-shell, .workspace, .desk, .stage-wrap, .pages-container {
@@ -1596,32 +1596,212 @@ body.has-doc .brand-name { display: none; }
   border: 1px solid var(--border);
 }
 
-/* Keep Studio Tool Strip crisp and zero-overflow at 1366px */
+/* Keep Studio Property Bar crisp and zero-overflow at 1366px */
 .tool-strip {
-  gap: 5px !important;
-  padding: 5px 8px !important;
+  gap: 6px !important;
+  padding: 5px 10px !important;
 }
 .tool-strip .tool-group {
-  gap: 2px !important;
-}
-.tool-strip .tool-btn {
-  padding: 0 7px !important;
-  gap: 4px !important;
-  font-size: 12px !important;
+  gap: 3px !important;
 }
 .tool-strip .tool-props {
-  gap: 4px !important;
+  gap: 5px !important;
 }
 .tool-strip .color-trigger {
   padding: 0 7px !important;
 }
 .tool-strip .mini-select {
-  padding: 0 4px !important;
-  max-width: 62px;
-}
-.tool-strip .toggle-chip {
   padding: 0 6px !important;
 }
+.tool-strip .font-family-select {
+  width: 152px;
+  max-width: 152px !important;
+  text-overflow: ellipsis;
+}
+.tool-strip .toggle-chip {
+  padding: 0 7px !important;
+}
+.prop-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.prop-seg-group .toggle-chip {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 5px !important;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+.prop-seg-group .toggle-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.prop-seg-group .toggle-chip.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.prop-seg-group .icon-chip {
+  padding: 0 5px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.typo-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.typo-popover {
+  width: 292px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.typo-popover[hidden] { display: none !important; }
+.typo-popover .color-slider-row {
+  display: grid;
+  grid-template-columns: 82px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+.typo-popover .color-slider-row span,
+.typo-popover .color-slider-row strong {
+  white-space: nowrap;
+}
+.typo-popover .color-slider-row strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.typo-outline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.typo-outline-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.typo-outline-ctrls input[type="color"] {
+  width: 26px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  padding: 1px;
+  cursor: pointer;
+}
+.typo-hint {
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 7px;
+}
+
+/* ============================================================================
+ * STUDIO v2.3.0: CORELDRAW / ILLUSTRATOR LEFT VERTICAL TOOLBAR (6 Core Tools)
+ * ============================================================================ */
+.left-tool-dock {
+  flex: 0 0 46px;
+  width: 46px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 5px;
+  gap: 8px;
+  user-select: none;
+  z-index: 22;
+}
+.left-tool-dock[hidden] { display: none !important; }
+.dock-core-group, .dock-util-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.dock-sep {
+  width: 26px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+.dock-tool-btn {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+}
+.dock-tool-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border);
+}
+.dock-tool-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.dock-tool-btn.subtle {
+  width: 32px !important;
+  height: 30px !important;
+  color: var(--text-dim);
+}
+.dock-tool-btn.subtle:hover { color: var(--text); }
+.dock-tool-btn.subtle.active { color: var(--accent-ink); }
+.flyout-corner {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 5px 5px;
+  border-color: transparent transparent currentColor transparent;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.dock-flyout-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.popover-menu.dock-flyout {
+  left: calc(100% + 8px);
+  right: auto;
+  top: -4px;
+  min-width: 224px;
+  z-index: 60;
+}
+
 /* Keep Edit Dimensions + Align bar zero-overflow at 1366px */
 .dim-bar {
   gap: 5px !important;
@@ -1631,7 +1811,7 @@ body.has-doc .brand-name { display: none; }
   gap: 4px !important;
 }
 .dim-num input {
-  width: 40px !important;
+  width: 48px !important;
   padding: 2px 4px !important;
 }
 .dim-num.deg input {

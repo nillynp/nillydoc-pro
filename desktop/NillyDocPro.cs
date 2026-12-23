@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -25,8 +26,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 
 namespace NillyDocPro
 {
@@ -694,7 +695,62 @@ namespace NillyDocPro
                 return;
             }
 
+            if (string.Equals(req.Path, "/api/fonts", StringComparison.OrdinalIgnoreCase))
+            {
+                string fj = GetInstalledFontsJson();
+                SendResponse(stream, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(fj), null);
+                return;
+            }
+
             SendResponse(stream, 404, "Not Found", "text/plain", Encoding.ASCII.GetBytes("Not found"), null);
+        }
+
+        private static string _cachedFontsJson;
+
+        private static string GetInstalledFontsJson()
+        {
+            if (_cachedFontsJson != null) return _cachedFontsJson;
+            try
+            {
+                List<string> names = new List<string>();
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (InstalledFontCollection ifc = new InstalledFontCollection())
+                {
+                    foreach (System.Drawing.FontFamily ff in ifc.Families)
+                    {
+                        if (ff == null || string.IsNullOrEmpty(ff.Name)) continue;
+                        string nm = ff.Name.Trim();
+                        if (nm.Length == 0 || nm[0] == '@' || nm[0] == '.') continue;
+                        bool bad = false;
+                        for (int ci = 0; ci < nm.Length; ci++) { if (nm[ci] < 32 || nm[ci] == 127) { bad = true; break; } }
+                        if (bad) continue;
+                        if (seen.Add(nm)) names.Add(nm);
+                    }
+                }
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                StringBuilder sb = new StringBuilder();
+                sb.Append('[');
+                for (int i = 0; i < names.Count; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    sb.Append('"');
+                    string s = names[i];
+                    for (int k = 0; k < s.Length; k++)
+                    {
+                        char ch = s[k];
+                        if (ch == '\\' || ch == '"') { sb.Append('\\'); sb.Append(ch); }
+                        else if (ch >= 32) sb.Append(ch);
+                    }
+                    sb.Append('"');
+                }
+                sb.Append(']');
+                _cachedFontsJson = sb.ToString();
+            }
+            catch
+            {
+                _cachedFontsJson = "[]";
+            }
+            return _cachedFontsJson;
         }
 
         private static string FindSiblingExe(string folder, string exeName)
