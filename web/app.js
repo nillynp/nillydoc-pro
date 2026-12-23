@@ -70,9 +70,12 @@
     pdfMutations: {},         // pageIdx -> { suppressedOps: [], promotedTextIds: [], imageEdits: {}, pathEdits: {} }
     pageObjects: {},          // pageIdx -> { texts, images, paths, textOps, crop, totalRot }
     pageScanPromises: {},
-    selectedNativeObj: null,  // { pageIdx, kind: 'pdf-image' | 'pdf-path', id }
+    selectedNativeObj: null,  // { pageIdx, kind: 'pdf-image' | 'pdf-path', id } (primary native selection)
+    selectedNativeObjs: [],   // Multi-selection array of { pageIdx, kind: 'pdf-image' | 'pdf-path', id }!
     hoveredNativeObj: null,   // { pageIdx, kind, id, x, y, w, h, label }
-    nativeDragPreview: null,  // Live 60fps transform/point preview while dragging a native PDF object
+    nativeDragPreview: null,  // Live 60fps transform/point preview (single native object)
+    nativeDragPreviews: null, // Map<id, preview> for 60fps multi-native CorelDRAW drag/transform!
+    clipboard: null,          // Studio Cut/Copy/Paste clipboard { items: [...] }
     activePointTarget: null,  // { pageIdx, source: 'native' | 'anno', id, activeNodeIdx: -1 }
     pointDrag: null,
     rotDrag: null,
@@ -188,6 +191,7 @@
     expFmt: 'png',
     expDpi: 300,
     expQuality: 92,
+    expColorSpace: 'original',
     wmColor: '#64748B',
     wmStyle: 'diag',
     pnPos: 'center',
@@ -211,6 +215,7 @@
   // ==========================================================================
   const $ = (id) => document.getElementById(id);
   const el = {
+    studioMenuBar: $('studioMenuBar'),
     btnToggleThumbs: $('btnToggleThumbs'),
     btnCloseThumbs: $('btnCloseThumbs'),
     docFileName: $('docFileName'),
@@ -476,6 +481,9 @@
     rngExpQuality: $('rngExpQuality'),
     lblExpQuality: $('lblExpQuality'),
     expScopeRow: $('expScopeRow'),
+    expScopeWrap: $('expScopeWrap'),
+    expVectorOpts: $('expVectorOpts'),
+    expColorRow: $('expColorRow'),
     expFmtRow: $('expFmtRow'),
     expDpiRow: $('expDpiRow'),
     btnConfirmExportImgs: $('btnConfirmExportImgs'),
@@ -677,7 +685,19 @@
     } catch (_) {}
   }
 
+  function closeStudioMenus() {
+    if (!el.studioMenuBar) return;
+    el.studioMenuBar.querySelectorAll('.mb-item.open').forEach((it) => {
+      it.classList.remove('open');
+      const tr = it.querySelector('.mb-trigger');
+      const dr = it.querySelector('.mb-drop');
+      if (tr) tr.setAttribute('aria-expanded', 'false');
+      if (dr) dr.hidden = true;
+    });
+  }
+
   function closeAllPopovers() {
+    closeStudioMenus();
     if (el.moreMenu) { el.moreMenu.hidden = true; el.btnMoreMenu.setAttribute('aria-expanded', 'false'); }
     if (el.drawMenu) { el.drawMenu.hidden = true; el.btnDrawMenu.setAttribute('aria-expanded', 'false'); }
     if (el.colorPopover) { el.colorPopover.hidden = true; el.btnColorPop.setAttribute('aria-expanded', 'false'); }
@@ -915,18 +935,34 @@
     return list.filter((a) => idSet.has(a.id) && a.type !== 'note');
   }
 
+  function setSelectedNativeObjs(arr) {
+    const clean = [];
+    const seen = new Set();
+    for (const item of (arr || [])) {
+      if (!item || !item.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      clean.push(item);
+    }
+    state.selectedNativeObjs = clean;
+    state.selectedNativeObj = clean.length ? clean[0] : null;
+  }
+
   function clearSelection() {
     const prev = state.selectedPageIdx;
-    const prevNative = state.selectedNativeObj ? state.selectedNativeObj.pageIdx : -1;
+    const prevNativePages = new Set();
+    if (state.selectedNativeObj) prevNativePages.add(state.selectedNativeObj.pageIdx);
+    for (const sn of (state.selectedNativeObjs || [])) prevNativePages.add(sn.pageIdx);
     const prevPt = state.activePointTarget ? state.activePointTarget.pageIdx : -1;
     state.selectedIds = [];
     state.selectedPageIdx = -1;
     state.selectedNativeObj = null;
+    state.selectedNativeObjs = [];
     state.activePointTarget = null;
     state.nativeDragPreview = null;
+    state.nativeDragPreviews = null;
     if (prev >= 0) drawAnnotationsForPage(prev);
-    if (prevNative >= 0 && prevNative !== prev) drawAnnotationsForPage(prevNative);
-    if (prevPt >= 0 && prevPt !== prev && prevPt !== prevNative) drawAnnotationsForPage(prevPt);
+    for (const pIdx of prevNativePages) { if (pIdx >= 0 && pIdx !== prev) drawAnnotationsForPage(pIdx); }
+    if (prevPt >= 0 && prevPt !== prev && !prevNativePages.has(prevPt)) drawAnnotationsForPage(prevPt);
     updateDimensionsUI();
   }
 
@@ -1161,36 +1197,46 @@
           }
         }
       }
-    } else if (selNative) {
-      // Selected NATIVE PDF Image or Vector Path!
-      const view = state.pageViews[selNative.pageIdx];
-      const box = selNative.curBox;
+    } else if (getSelectedNativeObjects().length > 0) {
+      // Selected NATIVE PDF/CDR/AI Image(s) or Vector Path(s) — Single OR Multi-Selection!
+      const selNatives = getSelectedNativeObjects();
+      const firstNat = selNatives[0];
+      const view = state.pageViews[firstNat.pageIdx];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of selNatives) {
+        if (!n.curBox) continue;
+        minX = Math.min(minX, n.curBox.x); minY = Math.min(minY, n.curBox.y);
+        maxX = Math.max(maxX, n.curBox.x + n.curBox.w); maxY = Math.max(maxY, n.curBox.y + n.curBox.h);
+      }
+      const box = Number.isFinite(minX) ? { x: minX, y: minY, w: maxX - minX, h: maxY - minY } : firstNat.curBox;
       if (view && box) {
         el.selTransformGroup.hidden = false;
-        el.lblSelScope.textContent = selNative.kind === 'pdf-image' ? 'ΕΙΚΟΝΑ' : 'ΔΙΑΝΥΣΜΑ';
+        el.lblSelScope.textContent = selNatives.length > 1
+          ? `ΣΥΝΟΛΟ (${selNatives.length})`
+          : (firstNat.kind === 'pdf-image' ? 'ΕΙΚΟΝΑ' : 'ΔΙΑΝΥΣΜΑ');
         const xPt = box.x * view.baseW, yPt = box.y * view.baseH;
         const wPt = box.w * view.baseW, hPt = box.h * view.baseH;
         if (document.activeElement !== el.inpSelX) el.inpSelX.value = fmtDim(xPt);
         if (document.activeElement !== el.inpSelY) el.inpSelY.value = fmtDim(yPt);
         if (document.activeElement !== el.inpSelW) el.inpSelW.value = fmtDim(wPt);
         if (document.activeElement !== el.inpSelH) el.inpSelH.value = fmtDim(hPt);
-        if (document.activeElement !== el.inpSelRot) el.inpSelRot.value = String(Math.round(selNative.rot || 0));
-        el.inpSelRot.disabled = false;
+        if (document.activeElement !== el.inpSelRot) el.inpSelRot.value = String(Math.round(selNatives.length === 1 ? (firstNat.rot || 0) : 0));
+        el.inpSelRot.disabled = selNatives.length !== 1;
         el.lblSafeWarn.hidden = true;
 
         hideCtxMicroBtns();
-        if (selNative.kind === 'pdf-path') {
+        if (selNatives.length === 1 && firstNat.kind === 'pdf-path') {
           if (el.btnEditObjPoints) {
             el.btnEditObjPoints.hidden = false;
             el.btnEditObjPoints.classList.toggle('active', state.tool === 'points');
           }
-          syncColorControlsUI(selNative.hasFill ? selNative.fillHex : selNative.strokeHex);
-        } else if (selNative.kind === 'pdf-image') {
+          syncColorControlsUI(firstNat.hasFill ? firstNat.fillHex : firstNat.strokeHex);
+        } else if (selNatives.length === 1 && firstNat.kind === 'pdf-image') {
           if (el.btnReplacePdfImg) el.btnReplacePdfImg.hidden = false;
-          if (el.btnFlipObjH) el.btnFlipObjH.hidden = false;
-          if (el.btnFlipObjV) el.btnFlipObjV.hidden = false;
         }
-        if (el.btnDupSelected) el.btnDupSelected.hidden = true;
+        if (el.btnFlipObjH) el.btnFlipObjH.hidden = false;
+        if (el.btnFlipObjV) el.btnFlipObjV.hidden = false;
+        if (el.btnDupSelected) el.btnDupSelected.hidden = false;
         if (el.btnLayerFront) el.btnLayerFront.hidden = true;
         if (el.btnLayerBack) el.btnLayerBack.hidden = true;
       }
@@ -1472,27 +1518,64 @@
     return out;
   }
 
+  function flipNodes(nodes, box, axis) {
+    if (!nodes || !box) return nodes;
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const fx = (v) => axis === 'h' ? (cx * 2 - v) : v;
+    const fy = (v) => axis === 'v' ? (cy * 2 - v) : v;
+    return nodes.map((nd) => {
+      if (nd.cmd === 'Z') return { cmd: 'Z' };
+      if (nd.cmd === 'C') {
+        return { cmd: 'C', x: fx(nd.x), y: fy(nd.y), c1x: fx(nd.c1x), c1y: fy(nd.c1y), c2x: fx(nd.c2x), c2y: fy(nd.c2y) };
+      }
+      return { cmd: nd.cmd, x: fx(nd.x), y: fy(nd.y) };
+    });
+  }
+
+  function nativePathToOverlayAnno(p, offsetX = 0, offsetY = 0) {
+    return {
+      id: uid(),
+      type: 'path',
+      nodes: translateNodes(p.nodes, offsetX, offsetY),
+      color: (p.hasFill ? p.fillHex : p.strokeHex) || '#000000',
+      fillColor: p.hasFill ? (p.fillHex || '#000000') : null,
+      strokeColor: p.hasStroke ? (p.strokeHex || '#000000') : null,
+      filled: !!p.hasFill,
+      evenOdd: !!(p.paintOp && p.paintOp.endsWith('*')),
+      stroke: p.lineWidthPt || 1,
+      opacity: 100,
+      rot: 0
+    };
+  }
+
+  function getSelectedNativeObjects() {
+    const refs = (state.selectedNativeObjs && state.selectedNativeObjs.length)
+      ? state.selectedNativeObjs
+      : (state.selectedNativeObj ? [state.selectedNativeObj] : []);
+    if (!refs.length) return [];
+    const out = [];
+    for (const sn of refs) {
+      if (!sn) continue;
+      if (sn.kind === 'pdf-image') {
+        const img = getEffectiveNativeImages(sn.pageIdx).find((x) => x.id === sn.id);
+        if (!img) continue;
+        const pv = (state.nativeDragPreviews && state.nativeDragPreviews.get(img.id))
+          || (state.nativeDragPreview && state.nativeDragPreview.id === img.id && state.nativeDragPreview.kind === 'pdf-image' ? state.nativeDragPreview : null);
+        out.push(pv ? { ...img, curBox: pv.box, rot: pv.rot } : img);
+      } else if (sn.kind === 'pdf-path') {
+        const p = getEffectiveNativePaths(sn.pageIdx).find((x) => x.id === sn.id);
+        if (!p) continue;
+        const pv = (state.nativeDragPreviews && state.nativeDragPreviews.get(p.id))
+          || (state.nativeDragPreview && state.nativeDragPreview.id === p.id && state.nativeDragPreview.kind === 'pdf-path' ? state.nativeDragPreview : null);
+        out.push(pv ? { ...p, nodes: pv.nodes, curBox: computeNodesBox(pv.nodes), rot: pv.rot ?? p.rot } : p);
+      }
+    }
+    return out;
+  }
+
   function getSelectedNativeObject() {
-    const sn = state.selectedNativeObj;
-    if (!sn) return null;
-    if (sn.kind === 'pdf-image') {
-      const img = getEffectiveNativeImages(sn.pageIdx).find((x) => x.id === sn.id);
-      if (!img) return null;
-      if (state.nativeDragPreview && state.nativeDragPreview.id === img.id && state.nativeDragPreview.kind === 'pdf-image') {
-        return { ...img, curBox: state.nativeDragPreview.box, rot: state.nativeDragPreview.rot };
-      }
-      return img;
-    }
-    if (sn.kind === 'pdf-path') {
-      const p = getEffectiveNativePaths(sn.pageIdx).find((x) => x.id === sn.id);
-      if (!p) return null;
-      if (state.nativeDragPreview && state.nativeDragPreview.id === p.id && state.nativeDragPreview.kind === 'pdf-path') {
-        const nodes = state.nativeDragPreview.nodes;
-        return { ...p, nodes, curBox: computeNodesBox(nodes), rot: state.nativeDragPreview.rot ?? p.rot };
-      }
-      return p;
-    }
-    return null;
+    const list = getSelectedNativeObjects();
+    return list.length ? list[0] : null;
   }
 
   function distToSegmentSq(px, py, x1, y1, x2, y2) {
@@ -1528,11 +1611,18 @@
 
   function hitTestNativePath(pageIdx, nx, ny) {
     const paths = getEffectiveNativePaths(pageIdx);
-    const pad = 0.007;
+    const view = state.pageViews[pageIdx];
+    const sw = (view && view.stageW) || 900;
+    const sh = (view && view.stageH) || 900;
     const candidates = [];
     for (const p of paths) {
       const b = p.curBox;
-      if (nx < b.x - pad || nx > b.x + b.w + pad || ny < b.y - pad || ny > b.y + b.h + pad) continue;
+      const isThin = !p.hasFill || (b.w * sw < 10) || (b.h * sh < 10);
+      const padPx = isThin ? 4.5 : 2.0;
+      const padX = Math.max(0.0018, padPx / sw);
+      const padY = Math.max(0.0018, padPx / sh);
+      const pad = Math.max(padX, padY);
+      if (nx < b.x - padX || nx > b.x + b.w + padX || ny < b.y - padY || ny > b.y + b.h + padY) continue;
       // For open/stroke-only shapes, check proximity to segments so big empty stroked frames don't swallow clicks inside them!
       if (!p.hasFill && p.nodes && p.nodes.length >= 2) {
         let near = false;
@@ -1540,12 +1630,12 @@
         for (const nd of p.nodes) {
           if (nd.cmd === 'Z') continue;
           if (prev && nd.cmd !== 'M') {
-            if (distToSegmentSq(nx, ny, prev.x, prev.y, nd.x, nd.y) <= pad * pad * 2.2) { near = true; break; }
+            if (distToSegmentSq(nx, ny, prev.x, prev.y, nd.x, nd.y) <= pad * pad * 2.4) { near = true; break; }
             if (nd.cmd === 'C') {
               const mx = 0.125 * prev.x + 0.375 * nd.c1x + 0.375 * nd.c2x + 0.125 * nd.x;
               const my = 0.125 * prev.y + 0.375 * nd.c1y + 0.375 * nd.c2y + 0.125 * nd.y;
-              if (distToSegmentSq(nx, ny, prev.x, prev.y, mx, my) <= pad * pad * 2.5 ||
-                  distToSegmentSq(nx, ny, mx, my, nd.x, nd.y) <= pad * pad * 2.5) { near = true; break; }
+              if (distToSegmentSq(nx, ny, prev.x, prev.y, mx, my) <= pad * pad * 2.6 ||
+                  distToSegmentSq(nx, ny, mx, my, nd.x, nd.y) <= pad * pad * 2.6) { near = true; break; }
             }
           }
           prev = nd;
@@ -1555,7 +1645,7 @@
       candidates.push(p);
     }
     if (!candidates.length) return null;
-    // Smallest area wins (so clicking a small bar/badge picks it instead of a big header rect!)
+    // Smallest area wins (so clicking a logo/word inside a black card picks it cleanly instead of the background rect!)
     candidates.sort((a, b) => (a.curBox.w * a.curBox.h) - (b.curBox.w * b.curBox.h));
     return candidates[0];
   }
@@ -2133,8 +2223,10 @@
       state.pageObjects = {};
       state.pageScanPromises = {};
       state.selectedNativeObj = null;
+      state.selectedNativeObjs = [];
       state.hoveredNativeObj = null;
       state.nativeDragPreview = null;
+      state.nativeDragPreviews = null;
       state.activePointTarget = null;
       state.fileName = ensurePdfExt(fileName || state.fileName);
       state.hasDiskPath = !!options.hasDiskPath;
@@ -3281,7 +3373,7 @@
         traceNodesOnCtx(ctx, a.nodes, W, H);
         const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
         const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
-        if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
+        if (fCol) { ctx.fillStyle = fCol; ctx.fill(a.evenOdd ? 'evenodd' : 'nonzero'); }
         if (sCol) {
           ctx.strokeStyle = sCol;
           ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf);
@@ -3449,53 +3541,70 @@
       }
     }
 
-    // ACTIVE SELECTION FRAME FOR NATIVE PDF OBJECTS (Images & Vector Paths — 8 Handles + Rotate + 60fps Drag Ghost!)
-    if (opts.drawOverlays && state.selectedNativeObj && state.selectedNativeObj.pageIdx === (opts.pageNum - 1) && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'native')) {
-      const sn = getSelectedNativeObject();
-      if (sn && sn.curBox) {
-        const b = sn.curBox;
-        const pxBox = { x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H };
+    // ACTIVE SELECTION FRAME FOR NATIVE PDF/CDR/AI OBJECTS (Single & Multi-Select — 8 Handles + Rotate + 60fps EvenOdd Drag Preview!)
+    if (opts.drawOverlays && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'native')) {
+      const selNatives = getSelectedNativeObjects().filter((n) => n && n.pageIdx === (opts.pageNum - 1) && n.curBox);
+      if (selNatives.length) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         ctx.save();
-        // If actively dragging/scaling a native vector path, draw its live reshaped vector preview crisply!
-        if (sn.kind === 'pdf-path' && state.nativeDragPreview && state.nativeDragPreview.id === sn.id && sn.nodes) {
-          traceNodesOnCtx(ctx, sn.nodes, W, H);
-          if (sn.hasFill) { ctx.fillStyle = sn.fillHex || '#FC961F'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1; }
-          ctx.strokeStyle = sn.hasStroke ? (sn.strokeHex || '#FC961F') : '#FC961F';
-          ctx.lineWidth = Math.max(1.2, (sn.hasStroke ? (sn.lineWidthPt || 1) : 1.1) * ptSf);
-          ctx.stroke();
+        for (const sn of selNatives) {
+          const b = sn.curBox;
+          const pxBox = { x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H };
+          minX = Math.min(minX, pxBox.x); minY = Math.min(minY, pxBox.y);
+          maxX = Math.max(maxX, pxBox.x + pxBox.w); maxY = Math.max(maxY, pxBox.y + pxBox.h);
+          const isPreviewing = (state.nativeDragPreviews && state.nativeDragPreviews.has(sn.id))
+            || (state.nativeDragPreview && state.nativeDragPreview.id === sn.id);
+          if (sn.kind === 'pdf-path' && isPreviewing && sn.nodes) {
+            traceNodesOnCtx(ctx, sn.nodes, W, H);
+            const eo = sn.paintOp && sn.paintOp.endsWith('*');
+            if (sn.hasFill) { ctx.fillStyle = sn.fillHex || '#FC961F'; ctx.globalAlpha = 0.88; ctx.fill(eo ? 'evenodd' : 'nonzero'); ctx.globalAlpha = 1; }
+            ctx.strokeStyle = sn.hasStroke ? (sn.strokeHex || '#FC961F') : '#FC961F';
+            ctx.lineWidth = Math.max(1.2, (sn.hasStroke ? (sn.lineWidthPt || 1) : 1.0) * ptSf);
+            ctx.stroke();
+          }
+          if (sn.kind === 'pdf-image' && isPreviewing) {
+            ctx.save();
+            ctx.translate(pxBox.x + pxBox.w / 2, pxBox.y + pxBox.h / 2);
+            if (sn.rot) ctx.rotate((sn.rot * Math.PI) / 180);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+            ctx.fillRect(-pxBox.w / 2, -pxBox.h / 2, pxBox.w, pxBox.h);
+            ctx.restore();
+          }
+          const accentCol = sn.kind === 'pdf-image' ? '#38BDF8' : '#FC961F';
+          ctx.strokeStyle = accentCol;
+          ctx.lineWidth = Math.max(1.3, (selNatives.length > 1 ? 1.35 : 1.8) * sf);
+          ctx.setLineDash([5 * sf, 3 * sf]);
+          ctx.strokeRect(pxBox.x - 3 * sf, pxBox.y - 3 * sf, pxBox.w + 6 * sf, pxBox.h + 6 * sf);
+          ctx.setLineDash([]);
         }
-        // If actively dragging/rotating a native PDF image, draw crisp ghost rectangle at target angle!
-        if (sn.kind === 'pdf-image' && state.nativeDragPreview && state.nativeDragPreview.id === sn.id) {
-          ctx.save();
-          ctx.translate(pxBox.x + pxBox.w / 2, pxBox.y + pxBox.h / 2);
-          if (sn.rot) ctx.rotate((sn.rot * Math.PI) / 180);
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-          ctx.fillRect(-pxBox.w / 2, -pxBox.h / 2, pxBox.w, pxBox.h);
-          ctx.restore();
+        const combPx = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+        const singleSn = selNatives.length === 1 ? selNatives[0] : null;
+        const accentCol = singleSn && singleSn.kind === 'pdf-image' ? '#38BDF8' : '#FC961F';
+        if (selNatives.length > 1) {
+          ctx.strokeStyle = '#FC961F';
+          ctx.lineWidth = Math.max(1.6, 2 * sf);
+          ctx.strokeRect(combPx.x - 5 * sf, combPx.y - 5 * sf, combPx.w + 10 * sf, combPx.h + 10 * sf);
+        } else {
+          const hs = 8.5 * sf;
+          for (const h of get8Handles(combPx, sf)) {
+            ctx.fillStyle = accentCol;
+            ctx.strokeStyle = '#141519';
+            ctx.lineWidth = 1.4 * sf;
+            ctx.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+            ctx.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+          }
+          drawRotateLollipop(ctx, combPx, sf);
         }
-        const accentCol = sn.kind === 'pdf-image' ? '#38BDF8' : '#FC961F';
-        ctx.strokeStyle = accentCol;
-        ctx.lineWidth = Math.max(1.6, 1.8 * sf);
-        ctx.setLineDash([5 * sf, 3 * sf]);
-        ctx.strokeRect(pxBox.x - 3 * sf, pxBox.y - 3 * sf, pxBox.w + 6 * sf, pxBox.h + 6 * sf);
-        ctx.setLineDash([]);
-        const hs = 8.5 * sf;
-        for (const h of get8Handles(pxBox, sf)) {
-          ctx.fillStyle = accentCol;
-          ctx.strokeStyle = '#141519';
-          ctx.lineWidth = 1.4 * sf;
-          ctx.fillRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
-          ctx.strokeRect(h.x - hs / 2, h.y - hs / 2, hs, hs);
-        }
-        drawRotateLollipop(ctx, pxBox, sf);
         ctx.restore();
 
-        const wPt = b.w * opts.view.baseW, hPt = b.h * opts.view.baseH;
-        const tag = sn.kind === 'pdf-image'
-          ? `Εικόνα${sn.dpi ? ' ' + sn.dpi + ' DPI' : ''}`
-          : `Διάνυσμα (${(sn.nodes || []).filter((n) => n.cmd !== 'Z').length} σημεία)`;
-        const rotStr = sn.rot ? ` · ${Math.round(sn.rot)}°` : '';
-        drawHudPill(ctx, pxBox.x, pxBox.y - 46 * sf, `${tag} · ${fmtDim(wPt)} × ${fmtDim(hPt)} ${state.unit}${rotStr}`, sf, 'rgba(20, 21, 25, 0.92)', accentCol);
+        const wPt = (combPx.w / W) * opts.view.baseW, hPt = (combPx.h / H) * opts.view.baseH;
+        const tag = singleSn
+          ? (singleSn.kind === 'pdf-image'
+            ? `Εικόνα${singleSn.dpi ? ' ' + singleSn.dpi + ' DPI' : ''}`
+            : `Διάνυσμα (${(singleSn.nodes || []).filter((n) => n.cmd !== 'Z').length} σημεία)`)
+          : `Επιλογή (${selNatives.length} αντικ.)`;
+        const rotStr = singleSn && singleSn.rot ? ` · ${Math.round(singleSn.rot)}°` : '';
+        drawHudPill(ctx, combPx.x, combPx.y - 46 * sf, `${tag} · ${fmtDim(wPt)} × ${fmtDim(hPt)} ${state.unit}${rotStr}`, sf, 'rgba(20, 21, 25, 0.92)', accentCol);
       }
     }
 
@@ -3939,6 +4048,19 @@
     ta.addEventListener('input', autoSize);
     ta.addEventListener('pointerdown', (e) => e.stopPropagation());
     ta.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey) {
+        if (e.code === 'KeyB') { e.preventDefault(); e.stopPropagation(); el.btnTextBold.click(); return; }
+        if (e.code === 'KeyI') { e.preventDefault(); e.stopPropagation(); el.btnTextItalic.click(); return; }
+        if (e.code === 'KeyU') { e.preventDefault(); e.stopPropagation(); if (el.btnTextUnderline) el.btnTextUnderline.click(); return; }
+        if (e.shiftKey && e.code === 'KeyK') { e.preventDefault(); e.stopPropagation(); if (el.btnTextUppercase) el.btnTextUppercase.click(); return; }
+        if (e.shiftKey && e.code === 'KeyL') { e.preventDefault(); e.stopPropagation(); el.textAlignGroup?.querySelector('[data-text-align="left"]')?.click(); return; }
+        if (e.shiftKey && e.code === 'KeyE') { e.preventDefault(); e.stopPropagation(); el.textAlignGroup?.querySelector('[data-text-align="center"]')?.click(); return; }
+        if (e.shiftKey && e.code === 'KeyR') { e.preventDefault(); e.stopPropagation(); el.textAlignGroup?.querySelector('[data-text-align="right"]')?.click(); return; }
+        if (e.shiftKey && e.code === 'KeyJ') { e.preventDefault(); e.stopPropagation(); el.textAlignGroup?.querySelector('[data-text-align="justify"]')?.click(); return; }
+        if (e.shiftKey && (e.code === 'Period' || e.key === '>')) { e.preventDefault(); e.stopPropagation(); el.btnFontInc?.click(); el.btnFontInc?.click(); return; }
+        if (e.shiftKey && (e.code === 'Comma' || e.key === '<')) { e.preventDefault(); e.stopPropagation(); el.btnFontDec?.click(); el.btnFontDec?.click(); return; }
+      }
       e.stopPropagation();
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitInlineEditor(true); }
       else if (e.key === 'Escape') { e.preventDefault(); commitInlineEditor(false); }
@@ -4386,50 +4508,86 @@
     return { px, cm };
   }
 
-  function showObjectContextMenu(clientX, clientY, pageIdx) {
+  function showObjectContextMenu(clientX, clientY, pageIdx, normPt) {
     const menu = el.objContextMenu;
     if (!menu) return;
+    closeAllPopovers();
     const selAnnos = getSelectedAnnos(pageIdx);
     const single = selAnnos.length === 1 ? selAnnos[0] : null;
-    const selNative = getSelectedNativeObject();
-    if (!selAnnos.length && !selNative) return;
+    const selNatives = getSelectedNativeObjects().filter((n) => n.pageIdx === pageIdx);
+    const singleNative = selNatives.length === 1 ? selNatives[0] : null;
+    const hasAnySel = selAnnos.length > 0 || selNatives.length > 0;
+    const hasClip = !!(state.clipboard && state.clipboard.items && state.clipboard.items.length);
+    state.contextTarget = { pageIdx, normPt: normPt || { x: 0.5, y: 0.5 } };
 
     const showItem = (key, visible) => {
       const btn = menu.querySelector(`[data-ctx="${key}"]`);
       if (btn) btn.hidden = !visible;
     };
-    showItem('edit-text', !!(single && single.type === 'text'));
-    showItem('edit-points', !!((single && ['rect', 'ellipse', 'path', 'arrow', 'pen'].includes(single.type)) || (selNative && selNative.kind === 'pdf-path')));
-    showItem('replace-img', !!((single && (single.type === 'image' || single.type === 'sign')) || (selNative && selNative.kind === 'pdf-image')));
-    showItem('flip-h', !!(selNative && selNative.kind === 'pdf-image'));
-    showItem('flip-v', !!(selNative && selNative.kind === 'pdf-image'));
-    showItem('duplicate', selAnnos.length > 0);
+    const showSep = (key, visible) => {
+      const sep = menu.querySelector(`[data-ctx-sep="${key}"]`);
+      if (sep) sep.hidden = !visible;
+    };
+
+    const canEditText = !!(single && single.type === 'text');
+    const canEditPoints = !!((single && ['rect', 'ellipse', 'path', 'arrow', 'pen'].includes(single.type)) || (singleNative && singleNative.kind === 'pdf-path'));
+    const canReplaceImg = !!((single && (single.type === 'image' || single.type === 'sign')) || (singleNative && singleNative.kind === 'pdf-image'));
+
+    showItem('cut', hasAnySel);
+    showItem('copy', hasAnySel);
+    showItem('paste', hasClip);
+    showItem('duplicate', hasAnySel);
+    showSep('edit', (hasAnySel || hasClip) && (canEditText || canEditPoints || canReplaceImg));
+
+    showItem('edit-text', canEditText);
+    showItem('edit-points', canEditPoints);
+    showItem('replace-img', canReplaceImg);
+    showSep('xform', hasAnySel);
+
+    showItem('flip-h', hasAnySel);
+    showItem('flip-v', hasAnySel);
+    showItem('rot-cw', hasAnySel);
+    showItem('rot-ccw', hasAnySel);
+    showItem('center-page', hasAnySel);
+    showSep('order', hasAnySel);
+
     showItem('front', selAnnos.length === 1);
     showItem('back', selAnnos.length === 1);
-    showItem('delete', true);
+    showItem('swap-fs', hasAnySel);
+    showSep('canvas', hasAnySel);
+
+    showItem('select-all', true);
+    showItem('undo', true);
+    showItem('redo', true);
+    showItem('export', !hasAnySel);
+    showSep('del', hasAnySel);
+    showItem('delete', hasAnySel);
 
     menu.hidden = false;
-    const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 220;
-    menu.style.left = clamp(clientX, 8, window.innerWidth - mw - 8) + 'px';
-    menu.style.top = clamp(clientY, 8, window.innerHeight - mh - 8) + 'px';
+    menu.style.right = 'auto';
+    menu.style.bottom = 'auto';
+    const mw = Math.min(280, menu.offsetWidth || 248);
+    const mh = menu.offsetHeight || 280;
+    menu.style.left = clamp(clientX, 8, Math.max(8, window.innerWidth - mw - 8)) + 'px';
+    menu.style.top = clamp(clientY, 8, Math.max(8, window.innerHeight - mh - 8)) + 'px';
   }
 
   function wireStagePointerEvents(view) {
     const stage = view.stageEl;
 
-    // Right-click Acrobat-style context menu on ANY PDF object or annotation!
+    // Right-click CorelDRAW/Illustrator studio context menu on ANY object OR empty canvas!
     stage.addEventListener('contextmenu', async (e) => {
-      if (!state.pdfDoc || !state.editMode) return;
+      if (!state.pdfDoc) return;
       if (e.target && e.target.closest && e.target.closest('.inline-editor')) return;
       e.preventDefault();
-      closeAllPopovers();
+      if (!state.editMode) setEditMode(true);
       const pageIdx = view.pageIdx;
       const pt = getNormPoint(view, e);
-      await ensurePageObjectsScanned(pageIdx);
+      if (!state.pageObjects[pageIdx]) await ensurePageObjectsScanned(pageIdx);
 
       const hitA = hitTestAnno(view, pt.x, pt.y);
       if (hitA) {
-        state.selectedNativeObj = null;
+        setSelectedNativeObjs([]);
         state.selectedPageIdx = pageIdx;
         if (!state.selectedIds.includes(hitA.id)) state.selectedIds = [hitA.id];
       } else {
@@ -4438,23 +4596,19 @@
           await promoteNativeTextToEditable(pageIdx, hitTxt, false);
         } else {
           const hitImg = hitTestNativeImage(pageIdx, pt.x, pt.y);
-          if (hitImg) {
+          const hitPath = !hitImg ? hitTestNativePath(pageIdx, pt.x, pt.y) : null;
+          const hitNat = hitImg ? { pageIdx, kind: 'pdf-image', id: hitImg.id } : (hitPath ? { pageIdx, kind: 'pdf-path', id: hitPath.id } : null);
+          if (hitNat) {
             state.selectedIds = []; state.selectedPageIdx = -1;
-            state.selectedNativeObj = { pageIdx, kind: 'pdf-image', id: hitImg.id };
-          } else {
-            const hitPath = hitTestNativePath(pageIdx, pt.x, pt.y);
-            if (hitPath) {
-              state.selectedIds = []; state.selectedPageIdx = -1;
-              state.selectedNativeObj = { pageIdx, kind: 'pdf-path', id: hitPath.id };
-            } else {
-              return;
-            }
+            const alreadyInGroup = state.selectedNativeObjs.some((x) => x.id === hitNat.id && x.pageIdx === pageIdx);
+            if (!alreadyInGroup) setSelectedNativeObjs([hitNat]);
           }
+          // If empty canvas right-clicked, keep selection cleared/optional and show canvas menu (Paste / Select All / Undo / Export)!
         }
       }
       drawAnnotationsForPage(pageIdx);
       updateDimensionsUI();
-      showObjectContextMenu(e.clientX, e.clientY, pageIdx);
+      showObjectContextMenu(e.clientX, e.clientY, pageIdx, pt);
     });
 
     stage.addEventListener('pointerdown', async (e) => {
@@ -4714,8 +4868,9 @@
           }
         }
 
-        // Handles & Rotate Lollipop for Selected NATIVE PDF Image or Vector Path!
-        const selNative = getSelectedNativeObject();
+        // Handles & Rotate Lollipop for Single Selected NATIVE PDF Image or Vector Path (never phantom handles on multi-selection!)
+        const selNativesForH = getSelectedNativeObjects();
+        const selNative = selNativesForH.length === 1 ? selNativesForH[0] : null;
         if (selNative && selNative.pageIdx === pageIdx && selNative.curBox) {
           const cv = view.annoCanvas;
           const b = selNative.curBox;
@@ -4772,7 +4927,7 @@
         if (hit) {
           e.preventDefault();
           try { window.getSelection().removeAllRanges(); } catch (_) {}
-          state.selectedNativeObj = null;
+          setSelectedNativeObjs([]);
           state.activePointTarget = null;
           if (e.shiftKey && state.selectedPageIdx === pageIdx) {
             if (state.selectedIds.includes(hit.id)) state.selectedIds = state.selectedIds.filter((id) => id !== hit.id);
@@ -4805,6 +4960,55 @@
           return;
         }
 
+        // 1b. If multiple NATIVE CorelDRAW/PDF objects are selected, clicking ANYWHERE inside their group box moves the WHOLE group at 60fps!
+        if (!e.shiftKey && state.selectedNativeObjs.length > 1 && state.selectedNativeObjs[0].pageIdx === pageIdx) {
+          const grp = getSelectedNativeObjects().filter((x) => x.pageIdx === pageIdx && x.curBox);
+          if (grp.length > 1) {
+            let gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
+            for (const g of grp) {
+              gMinX = Math.min(gMinX, g.curBox.x); gMinY = Math.min(gMinY, g.curBox.y);
+              gMaxX = Math.max(gMaxX, g.curBox.x + g.curBox.w); gMaxY = Math.max(gMaxY, g.curBox.y + g.curBox.h);
+            }
+            if (pt.x >= gMinX - 0.005 && pt.x <= gMaxX + 0.005 && pt.y >= gMinY - 0.005 && pt.y <= gMaxY + 0.005) {
+              e.preventDefault();
+              pushUndo(pageIdx);
+              if (e.altKey) {
+                const clones = [];
+                for (const g of grp) {
+                  if (g.kind !== 'pdf-path') continue;
+                  const c = nativePathToOverlayAnno(g, 0, 0);
+                  getPageAnnos(pageIdx).push(c);
+                  clones.push(c.id);
+                }
+                if (clones.length) {
+                  setSelectedNativeObjs([]);
+                  state.selectedPageIdx = pageIdx;
+                  state.selectedIds = clones;
+                  state.dragOrigSnapshots = new Map(getSelectedAnnos(pageIdx).map((a) => [a.id, JSON.parse(JSON.stringify(a))]));
+                  state.dragging = true; state.dragPageIdx = pageIdx; state.dragMode = 'move'; state.dragStartNorm = pt;
+                  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+                  drawAnnotationsForPage(pageIdx); updateDimensionsUI();
+                  return;
+                }
+              }
+              state.dragOrigSnapshots = {
+                multi: true,
+                items: grp.map((g) => g.kind === 'pdf-image'
+                  ? { kind: 'pdf-image', id: g.id, origBox: { ...g.curBox }, rot: g.rot || 0 }
+                  : { kind: 'pdf-path', id: g.id, origBox: { ...g.curBox }, rot: g.rot || 0, origNodes: JSON.parse(JSON.stringify(g.nodes)) })
+              };
+              state.dragging = true;
+              state.dragPageIdx = pageIdx;
+              state.dragMode = 'native-multi-move';
+              state.dragStartNorm = pt;
+              try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+              drawAnnotationsForPage(pageIdx);
+              updateDimensionsUI();
+              return;
+            }
+          }
+        }
+
         // Track pointerup across any async scan/promotion so fast clicks NEVER stick in dragging state!
         let ptrUpDuringAsync = false;
         const onEarlyUp = () => { ptrUpDuringAsync = true; };
@@ -4833,41 +5037,65 @@
           return;
         }
 
-        // 3. Native PDF Embedded Image (including circular clipped photos!) — SYNCHRONOUS when scanned!
+        // 3 & 4. Native PDF/CDR/AI Embedded Images & Vector Paths (Single, Shift+Multi-Select & Alt+Drag Duplicate!)
         const hitImg = hitTestNativeImage(pageIdx, pt.x, pt.y);
-        if (hitImg) {
+        const hitPath = !hitImg ? hitTestNativePath(pageIdx, pt.x, pt.y) : null;
+        if (hitImg || hitPath) {
           e.preventDefault();
           state.selectedIds = []; state.selectedPageIdx = -1; state.activePointTarget = null;
-          state.selectedNativeObj = { pageIdx, kind: 'pdf-image', id: hitImg.id };
-          if (!ptrUpDuringAsync) {
+          const hitRef = hitImg ? { pageIdx, kind: 'pdf-image', id: hitImg.id } : { pageIdx, kind: 'pdf-path', id: hitPath.id };
+
+          // Alt+Drag on a native CorelDRAW/PDF vector path clones it into an editable vector overlay and drags it smoothly!
+          if (e.altKey && hitPath && !ptrUpDuringAsync) {
             pushUndo(pageIdx);
-            state.dragOrigSnapshots = { kind: 'pdf-image', id: hitImg.id, origBox: { ...hitImg.curBox }, rot: hitImg.rot || 0 };
+            const cloneAnno = nativePathToOverlayAnno(hitPath, 0, 0);
+            getPageAnnos(pageIdx).push(cloneAnno);
+            setSelectedNativeObjs([]);
+            state.selectedPageIdx = pageIdx;
+            state.selectedIds = [cloneAnno.id];
+            state.dragOrigSnapshots = new Map([[cloneAnno.id, JSON.parse(JSON.stringify(cloneAnno))]]);
             state.dragging = true;
             state.dragPageIdx = pageIdx;
-            state.dragMode = 'native-move';
+            state.dragMode = 'move';
             state.dragStartNorm = pt;
             try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+            drawAnnotationsForPage(pageIdx);
+            updateDimensionsUI();
+            return;
           }
-          drawAnnotationsForPage(pageIdx);
-          updateDimensionsUI();
-          return;
-        }
 
-        // 4. Native CorelDRAW / Illustrator / PDF Vector Path — SYNCHRONOUS when scanned!
-        const hitPath = hitTestNativePath(pageIdx, pt.x, pt.y);
-        if (hitPath) {
-          e.preventDefault();
-          state.selectedIds = []; state.selectedPageIdx = -1; state.activePointTarget = null;
-          state.selectedNativeObj = { pageIdx, kind: 'pdf-path', id: hitPath.id };
-          if (!ptrUpDuringAsync) {
+          if (e.shiftKey) {
+            const exists = state.selectedNativeObjs.some((x) => x.id === hitRef.id && x.pageIdx === pageIdx);
+            if (exists) setSelectedNativeObjs(state.selectedNativeObjs.filter((x) => !(x.id === hitRef.id && x.pageIdx === pageIdx)));
+            else setSelectedNativeObjs(state.selectedNativeObjs.filter((x) => x.pageIdx === pageIdx).concat([hitRef]));
+            drawAnnotationsForPage(pageIdx);
+            updateDimensionsUI();
+            return;
+          }
+
+          const alreadyInGroup = state.selectedNativeObjs.some((x) => x.id === hitRef.id && x.pageIdx === pageIdx);
+          if (!alreadyInGroup) setSelectedNativeObjs([hitRef]);
+
+          const groupObjs = getSelectedNativeObjects().filter((x) => x.pageIdx === pageIdx);
+          if (!ptrUpDuringAsync && groupObjs.length) {
             pushUndo(pageIdx);
-            state.dragOrigSnapshots = {
-              kind: 'pdf-path', id: hitPath.id, origBox: { ...hitPath.curBox }, rot: hitPath.rot || 0,
-              origNodes: JSON.parse(JSON.stringify(hitPath.nodes))
-            };
+            if (groupObjs.length === 1) {
+              const g0 = groupObjs[0];
+              state.dragOrigSnapshots = g0.kind === 'pdf-image'
+                ? { kind: 'pdf-image', id: g0.id, origBox: { ...g0.curBox }, rot: g0.rot || 0 }
+                : { kind: 'pdf-path', id: g0.id, origBox: { ...g0.curBox }, rot: g0.rot || 0, origNodes: JSON.parse(JSON.stringify(g0.nodes)) };
+              state.dragMode = 'native-move';
+            } else {
+              state.dragOrigSnapshots = {
+                multi: true,
+                items: groupObjs.map((g) => g.kind === 'pdf-image'
+                  ? { kind: 'pdf-image', id: g.id, origBox: { ...g.curBox }, rot: g.rot || 0 }
+                  : { kind: 'pdf-path', id: g.id, origBox: { ...g.curBox }, rot: g.rot || 0, origNodes: JSON.parse(JSON.stringify(g.nodes)) })
+              };
+              state.dragMode = 'native-multi-move';
+            }
             state.dragging = true;
             state.dragPageIdx = pageIdx;
-            state.dragMode = 'native-move';
             state.dragStartNorm = pt;
             try { stage.setPointerCapture(e.pointerId); } catch (_) {}
           }
@@ -5141,8 +5369,18 @@
 
       if (state.dragMode === 'draw' && state.draftAnno) {
         if (state.draftAnno.type === 'pen') state.draftAnno.pts.push([pt.x, pt.y]);
-        else if (state.draftAnno.type === 'arrow') { state.draftAnno.x2 = pt.x; state.draftAnno.y2 = pt.y; }
-        else {
+        else if (state.draftAnno.type === 'arrow') {
+          let x2 = pt.x, y2 = pt.y;
+          if (e.shiftKey) {
+            const dxPt = (pt.x - state.draftAnno.x1) * view.baseW;
+            const dyPt = (pt.y - state.draftAnno.y1) * view.baseH;
+            const dist = Math.hypot(dxPt, dyPt);
+            const snapAng = Math.round(Math.atan2(dyPt, dxPt) / (Math.PI / 12)) * (Math.PI / 12);
+            x2 = clamp(state.draftAnno.x1 + (Math.cos(snapAng) * dist) / view.baseW, 0, 1);
+            y2 = clamp(state.draftAnno.y1 + (Math.sin(snapAng) * dist) / view.baseH, 0, 1);
+          }
+          state.draftAnno.x2 = x2; state.draftAnno.y2 = y2;
+        } else {
           state.draftAnno.w = pt.x - state.draftAnno.x;
           state.draftAnno.h = pt.y - state.draftAnno.y;
           if (e.shiftKey) {
@@ -5219,12 +5457,36 @@
         return;
       }
 
-      // Native PDF Image / Vector Path Move & 8-Handle Resize (60 fps preview!)
+      // Multi-Native CorelDRAW/PDF Objects Group Move (60 fps preview + Shift axis-lock!)
+      if (state.dragMode === 'native-multi-move' && state.dragOrigSnapshots && state.dragOrigSnapshots.multi) {
+        let dx = pt.x - state.dragStartNorm.x, dy = pt.y - state.dragStartNorm.y;
+        if (!state.nativeDragPreviews && Math.hypot(dx, dy) < 0.0012) return;
+        if (e.shiftKey) {
+          if (Math.abs(dx * view.baseW) >= Math.abs(dy * view.baseH)) dy = 0; else dx = 0;
+        }
+        const map = new Map();
+        for (const it of state.dragOrigSnapshots.items) {
+          if (it.kind === 'pdf-image') {
+            map.set(it.id, { kind: 'pdf-image', id: it.id, box: { x: it.origBox.x + dx, y: it.origBox.y + dy, w: it.origBox.w, h: it.origBox.h }, rot: it.rot || 0 });
+          } else if (it.kind === 'pdf-path' && it.origNodes) {
+            map.set(it.id, { kind: 'pdf-path', id: it.id, nodes: translateNodes(it.origNodes, dx, dy), rot: it.rot || 0 });
+          }
+        }
+        state.nativeDragPreviews = map;
+        drawAnnotationsForPage(view.pageIdx);
+        updateDimensionsUI();
+        return;
+      }
+
+      // Native PDF Image / Vector Path Move & 8-Handle Resize (60 fps preview + Shift axis-lock + Alt center-resize!)
       if ((state.dragMode === 'native-move' || state.dragMode === 'native-resize') && state.dragOrigSnapshots) {
         const snap = state.dragOrigSnapshots;
-        const dx = pt.x - state.dragStartNorm.x, dy = pt.y - state.dragStartNorm.y;
+        let dx = pt.x - state.dragStartNorm.x, dy = pt.y - state.dragStartNorm.y;
         // Ignore sub-pixel click tremor on single click-to-select so we don't trigger a redundant PDF rebuild!
         if (state.dragMode === 'native-move' && !state.nativeDragPreview && Math.hypot(dx, dy) < 0.0012) return;
+        if (state.dragMode === 'native-move' && e.shiftKey) {
+          if (Math.abs(dx * view.baseW) >= Math.abs(dy * view.baseH)) dy = 0; else dx = 0;
+        }
         const ob = snap.origBox;
         let nb = { ...ob };
         if (state.dragMode === 'native-move') {
@@ -5236,11 +5498,19 @@
           if (h.includes('s')) nh = Math.max(0.01, ob.h + dy);
           if (h.includes('w')) { nw = Math.max(0.012, ob.w - dx); nx = ob.x + (ob.w - nw); }
           if (h.includes('n')) { nh = Math.max(0.01, ob.h - dy); ny = ob.y + (ob.h - nh); }
-          // Keep aspect ratio on corner drag for images (unlock by holding Shift!)
-          if (snap.kind === 'pdf-image' && h.length === 2 && !e.shiftKey) {
+          // Keep aspect ratio on corner drag for images (unlock Shift!) OR Shift-lock aspect for vector paths!
+          const keepAspect = snap.kind === 'pdf-image' ? (h.length === 2 && !e.shiftKey) : (h.length === 2 && e.shiftKey);
+          if (keepAspect) {
             const aspect = (ob.h || 0.01) / (ob.w || 0.01);
             nh = Math.max(0.01, nw * aspect);
             if (h.includes('n')) ny = ob.y + (ob.h - nh);
+          }
+          if (e.altKey) {
+            const cx = ob.x + ob.w / 2, cy = ob.y + ob.h / 2;
+            const dw = nw - ob.w, dh = nh - ob.h;
+            nw = Math.max(0.012, ob.w + dw * 2);
+            nh = Math.max(0.01, ob.h + dh * 2);
+            nx = cx - nw / 2; ny = cy - nh / 2;
           }
           nb = { x: nx, y: ny, w: nw, h: nh };
         }
@@ -5273,6 +5543,11 @@
 
       if (state.dragMode === 'move') {
         let sDx = dx, sDy = dy;
+        // Shift + Drag = strict Horizontal or Vertical axis lock (CorelDRAW / Illustrator!)
+        if (e.shiftKey) {
+          if (Math.abs(sDx * view.baseW) >= Math.abs(sDy * view.baseH)) sDy = 0;
+          else sDx = 0;
+        }
         // Snap single selected object to page Guides if Rulers are active!
         const pageGuides = state.showRulers && state.guides[view.pageIdx];
         if (ST && pageGuides && pageGuides.length && state.selectedIds.length === 1) {
@@ -5361,6 +5636,7 @@
       if (!state.dragging || state.dragPageIdx !== view.pageIdx) return;
       const mode = state.dragMode;
       const preview = state.nativeDragPreview;
+      const multiPreviews = state.nativeDragPreviews;
       state.dragging = false;
       state.dragMode = null;
       state.resizeHandle = null;
@@ -5369,6 +5645,42 @@
       state.pointDrag = null;
       state.rotDrag = null;
       try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      // Commit Multi-Native CorelDRAW/PDF objects group move atomically in ONE single PDF stream rebuild!
+      if (mode === 'native-multi-move' && multiPreviews && multiPreviews.size > 0) {
+        const mut = getPageMutation(view.pageIdx);
+        for (const [, pv] of multiPreviews.entries()) {
+          if (pv.kind === 'pdf-image') {
+            const origImg = state.pageObjects[view.pageIdx]?.images?.find((x) => x.id === pv.id);
+            const curImg = getEffectiveNativeImages(view.pageIdx).find((x) => x.id === pv.id);
+            if (origImg) {
+              mut.imageEdits[origImg.id] = {
+                streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+                ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+                origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+                newBox: { ...pv.box }, rot: pv.rot || 0,
+                flipH: !!(curImg && curImg.flipH), flipV: !!(curImg && curImg.flipV)
+              };
+            }
+          } else if (pv.kind === 'pdf-path') {
+            const curPath = getEffectiveNativePaths(view.pageIdx).find((x) => x.id === pv.id);
+            if (curPath) {
+              mut.pathEdits[curPath.id] = {
+                streamKey: curPath.streamKey, opStart: curPath.opStart, opEnd: curPath.opEnd,
+                paintOp: curPath.paintOp, ctm: curPath.ctm, invCtm: curPath.invCtm,
+                hasFill: curPath.hasFill, hasStroke: curPath.hasStroke,
+                fillHex: curPath.fillHex, strokeHex: curPath.strokeHex,
+                lineWidthPt: curPath.lineWidthPt, nodes: pv.nodes, rot: pv.rot ?? curPath.rot ?? 0
+              };
+            }
+          }
+        }
+        state.nativeDragPreviews = null;
+        await rebuildMutatedPdfAndRerenderPage(view.pageIdx);
+        updateDimensionsUI();
+        return;
+      }
+      state.nativeDragPreviews = null;
 
       // Commit native PDF image/path transform or point edit directly into the real PDF content stream!
       if ((mode === 'native-move' || mode === 'native-resize' || mode === 'native-rotate' || (mode === 'point-drag' && state.activePointTarget && state.activePointTarget.source === 'native')) && preview) {
@@ -5467,6 +5779,7 @@
         state.marquee = null;
         const x1 = Math.min(m.x1, m.x2), y1 = Math.min(m.y1, m.y2);
         const x2 = Math.max(m.x1, m.x2), y2 = Math.max(m.y1, m.y2);
+        const isCrossing = m.x2 < m.x1; // Right-to-left drag = crossing select (AutoCAD/Corel style!)
         if ((x2 - x1) > 0.008 || (y2 - y1) > 0.008) {
           const cv = view.annoCanvas, ctx = cv.getContext('2d');
           const hits = [];
@@ -5479,6 +5792,27 @@
           if (hits.length) {
             state.selectedPageIdx = view.pageIdx;
             state.selectedIds = hits;
+            setSelectedNativeObjs([]);
+          } else {
+            // Also marquee-select NATIVE CorelDRAW / Illustrator / PDF vector paths & images!
+            const natHits = [];
+            const boxMatches = (b) => {
+              if (!b) return false;
+              const bx1 = b.x, by1 = b.y, bx2 = b.x + b.w, by2 = b.y + b.h;
+              if (bx1 > x2 || bx2 < x1 || by1 > y2 || by2 < y1) return false;
+              if (isCrossing) return true;
+              const interW = Math.min(bx2, x2) - Math.max(bx1, x1);
+              const interH = Math.min(by2, y2) - Math.max(by1, y1);
+              const objArea = Math.max(1e-6, b.w * b.h);
+              return (interW * interH) / objArea >= 0.55;
+            };
+            for (const im of getEffectiveNativeImages(view.pageIdx)) {
+              if (boxMatches(im.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-image', id: im.id });
+            }
+            for (const p of getEffectiveNativePaths(view.pageIdx)) {
+              if (boxMatches(p.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-path', id: p.id });
+            }
+            if (natHits.length) setSelectedNativeObjs(natHits);
           }
         }
         drawAnnotationsForPage(view.pageIdx);
@@ -5620,25 +5954,230 @@
     } catch (_) { showToast('Αδυναμία φόρτωσης εικόνας.'); }
   }
 
-  async function flipSelectedNativeImage(axis) {
-    const sn = getSelectedNativeObject();
-    if (!sn || sn.kind !== 'pdf-image') return;
-    pushUndo(sn.pageIdx);
-    const origImg = state.pageObjects[sn.pageIdx]?.images?.find((x) => x.id === sn.id);
-    if (!origImg) return;
-    const mut = getPageMutation(sn.pageIdx);
-    mut.imageEdits[origImg.id] = {
-      streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
-      ctm: origImg.ctm, clipGroup: origImg.clipGroup,
-      origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
-      newBox: { ...sn.curBox },
-      rot: sn.rot || 0,
-      flipH: axis === 'h' ? !sn.flipH : !!sn.flipH,
-      flipV: axis === 'v' ? !sn.flipV : !!sn.flipV
-    };
-    await rebuildMutatedPdfAndRerenderPage(sn.pageIdx);
+  async function flipSelected(axis) {
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const sn of selNatives) {
+        if (!sn.curBox) continue;
+        minX = Math.min(minX, sn.curBox.x); minY = Math.min(minY, sn.curBox.y);
+        maxX = Math.max(maxX, sn.curBox.x + sn.curBox.w); maxY = Math.max(maxY, sn.curBox.y + sn.curBox.h);
+      }
+      const groupBox = { x: minX, y: minY, w: Math.max(0.001, maxX - minX), h: Math.max(0.001, maxY - minY) };
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (origImg) {
+            mut.imageEdits[origImg.id] = {
+              streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+              ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+              origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+              newBox: { ...sn.curBox }, rot: sn.rot || 0,
+              flipH: axis === 'h' ? !sn.flipH : !!sn.flipH,
+              flipV: axis === 'v' ? !sn.flipV : !!sn.flipV
+            };
+          }
+        } else if (sn.kind === 'pdf-path') {
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
+            ctm: sn.ctm, invCtm: sn.invCtm, hasFill: sn.hasFill, hasStroke: sn.hasStroke,
+            fillHex: sn.fillHex, strokeHex: sn.strokeHex, lineWidthPt: sn.lineWidthPt,
+            nodes: flipNodes(sn.nodes, selNatives.length > 1 ? groupBox : sn.curBox, axis),
+            rot: sn.rot || 0
+          };
+        }
+      }
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast(axis === 'h' ? 'Οριζόντια αναστροφή (Flip H)' : 'Κάθετη αναστροφή (Flip V)', 1500);
+      return;
+    }
+    const selAnnos = getSelectedAnnos();
+    if (!selAnnos.length || state.selectedPageIdx < 0) return;
+    const pIdx = state.selectedPageIdx;
+    pushUndo(pIdx);
+    for (const a of selAnnos) {
+      if (a.type === 'path' && a.nodes) {
+        a.nodes = flipNodes(a.nodes, computeNodesBox(a.nodes), axis);
+      } else if (a.type === 'arrow') {
+        if (axis === 'h') { const t = a.x1; a.x1 = a.x2; a.x2 = t; }
+        else { const t = a.y1; a.y1 = a.y2; a.y2 = t; }
+      } else if (a.type === 'pen' && a.pts && a.pts.length) {
+        const xs = a.pts.map((p) => p[0]), ys = a.pts.map((p) => p[1]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        a.pts = a.pts.map(([x, y]) => [axis === 'h' ? cx * 2 - x : x, axis === 'v' ? cy * 2 - y : y]);
+      } else {
+        a.rot = ((a.rot || 0) + 180) % 360;
+      }
+    }
+    drawAnnotationsForPage(pIdx);
     updateDimensionsUI();
+    showToast(axis === 'h' ? 'Οριζόντια αναστροφή (Flip H)' : 'Κάθετη αναστροφή (Flip V)', 1500);
   }
+
+  async function rotateSelectedBy(deltaDeg) {
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      const view = state.pageViews[pIdx];
+      if (!view) return;
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const sn of selNatives) {
+        if (!sn.curBox) continue;
+        minX = Math.min(minX, sn.curBox.x); minY = Math.min(minY, sn.curBox.y);
+        maxX = Math.max(maxX, sn.curBox.x + sn.curBox.w); maxY = Math.max(maxY, sn.curBox.y + sn.curBox.h);
+      }
+      const groupBox = { x: minX, y: minY, w: Math.max(0.001, maxX - minX), h: Math.max(0.001, maxY - minY) };
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (origImg) {
+            let nextRot = ((sn.rot || 0) + deltaDeg) % 360;
+            if (nextRot > 180) nextRot -= 360;
+            if (nextRot < -180) nextRot += 360;
+            mut.imageEdits[origImg.id] = {
+              streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+              ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+              origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+              newBox: { ...sn.curBox }, rot: nextRot, flipH: !!sn.flipH, flipV: !!sn.flipV
+            };
+          }
+        } else if (sn.kind === 'pdf-path') {
+          const nextNodes = rotateNodesAroundCenter(sn.nodes, selNatives.length > 1 ? groupBox : sn.curBox, deltaDeg, view.baseW, view.baseH);
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
+            ctm: sn.ctm, invCtm: sn.invCtm, hasFill: sn.hasFill, hasStroke: sn.hasStroke,
+            fillHex: sn.fillHex, strokeHex: sn.strokeHex, lineWidthPt: sn.lineWidthPt,
+            nodes: nextNodes, rot: ((sn.rot || 0) + deltaDeg) % 360
+          };
+        }
+      }
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Περιστροφή ${deltaDeg > 0 ? '+' : ''}${deltaDeg}°`, 1400);
+      return;
+    }
+    const selAnnos = getSelectedAnnos();
+    if (!selAnnos.length || state.selectedPageIdx < 0) return;
+    const pIdx = state.selectedPageIdx;
+    const view = state.pageViews[pIdx];
+    pushUndo(pIdx);
+    for (const a of selAnnos) {
+      if (a.type === 'path' && a.nodes && view) {
+        a.nodes = rotateNodesAroundCenter(a.nodes, computeNodesBox(a.nodes), deltaDeg, view.baseW, view.baseH);
+      } else {
+        let nr = ((a.rot || 0) + deltaDeg) % 360;
+        if (nr > 180) nr -= 360;
+        if (nr < -180) nr += 360;
+        a.rot = nr;
+      }
+    }
+    drawAnnotationsForPage(pIdx);
+    updateDimensionsUI();
+    showToast(`Περιστροφή ${deltaDeg > 0 ? '+' : ''}${deltaDeg}°`, 1400);
+  }
+
+  async function centerSelectedOnPage() {
+    await alignSelectedObjects('centerH');
+    await alignSelectedObjects('centerV');
+    showToast('Κεντράρισμα στη σελίδα', 1400);
+  }
+
+  function copySelected() {
+    const selAnnos = getSelectedAnnos();
+    const selNatives = getSelectedNativeObjects();
+    const items = [];
+    if (selAnnos.length) {
+      for (const a of selAnnos) {
+        const c = JSON.parse(JSON.stringify(a));
+        delete c.coverBox;
+        items.push(c);
+      }
+    } else if (selNatives.length) {
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-path') items.push(nativePathToOverlayAnno(sn, 0, 0));
+      }
+    }
+    if (!items.length) return false;
+    state.clipboard = { items };
+    showToast(`Αντιγράφηκε${items.length > 1 ? ` (${items.length} αντικ.)` : ''} — Ctrl+V για επικόλληση`, 1600);
+    return true;
+  }
+
+  async function cutSelected() {
+    if (!copySelected()) return;
+    await deleteSelected();
+    showToast('Αποκοπή αντικειμένου — Ctrl+V για επικόλληση', 1600);
+  }
+
+  function pasteClipboard(targetPt) {
+    if (!state.pdfDoc || !state.clipboard || !state.clipboard.items || !state.clipboard.items.length) return false;
+    if (!state.editMode) setEditMode(true);
+    const idx = state.currentPage - 1;
+    pushUndo(idx);
+    const list = getPageAnnos(idx);
+    const newIds = [];
+    let minX = Infinity, minY = Infinity;
+    for (const orig of state.clipboard.items) {
+      if (orig.type === 'path' && orig.nodes) { const b = computeNodesBox(orig.nodes); minX = Math.min(minX, b.x); minY = Math.min(minY, b.y); }
+      else if (orig.type === 'pen' && orig.pts && orig.pts.length) { minX = Math.min(minX, orig.pts[0][0]); minY = Math.min(minY, orig.pts[0][1]); }
+      else if (orig.type === 'arrow') { minX = Math.min(minX, Math.min(orig.x1, orig.x2)); minY = Math.min(minY, Math.min(orig.y1, orig.y2)); }
+      else { minX = Math.min(minX, orig.x || 0); minY = Math.min(minY, orig.y || 0); }
+    }
+    const dx = targetPt ? (targetPt.x - (Number.isFinite(minX) ? minX : 0.1)) : 0.02;
+    const dy = targetPt ? (targetPt.y - (Number.isFinite(minY) ? minY : 0.1)) : 0.02;
+    for (const orig of state.clipboard.items) {
+      const c = JSON.parse(JSON.stringify(orig));
+      c.id = uid();
+      if (c.type === 'path' && c.nodes) c.nodes = translateNodes(c.nodes, dx, dy);
+      else if (c.type === 'pen' && c.pts) c.pts = c.pts.map(([x, y]) => [x + dx, y + dy]);
+      else if (c.type === 'arrow') { c.x1 += dx; c.y1 += dy; c.x2 += dx; c.y2 += dy; }
+      else { c.x = clamp((c.x || 0) + dx, 0, 0.96); c.y = clamp((c.y || 0) + dy, 0, 0.96); }
+      list.push(c);
+      newIds.push(c.id);
+    }
+    setSelectedNativeObjs([]);
+    state.selectedPageIdx = idx;
+    state.selectedIds = newIds;
+    drawAnnotationsForPage(idx);
+    updateDimensionsUI();
+    showToast(`Επικολλήθηκε${newIds.length > 1 ? ` (${newIds.length} αντικ.)` : ''}`, 1500);
+    return true;
+  }
+
+  async function selectAllOnPage() {
+    if (!state.pdfDoc) return;
+    if (!state.editMode) setEditMode(true);
+    const idx = state.currentPage - 1;
+    const annos = getPageAnnos(idx).filter((a) => a.type !== 'note');
+    if (annos.length) {
+      setSelectedNativeObjs([]);
+      state.selectedPageIdx = idx;
+      state.selectedIds = annos.map((a) => a.id);
+      drawAnnotationsForPage(idx);
+      updateDimensionsUI();
+      showToast(`Επιλέχθηκαν ${annos.length} αντικείμενα`, 1400);
+      return;
+    }
+    if (!state.pageObjects[idx]) await ensurePageObjectsScanned(idx);
+    const natives = [];
+    for (const im of getEffectiveNativeImages(idx)) natives.push({ pageIdx: idx, kind: 'pdf-image', id: im.id });
+    for (const p of getEffectiveNativePaths(idx)) natives.push({ pageIdx: idx, kind: 'pdf-path', id: p.id });
+    if (natives.length) {
+      state.selectedIds = []; state.selectedPageIdx = -1;
+      setSelectedNativeObjs(natives);
+      drawAnnotationsForPage(idx);
+      updateDimensionsUI();
+      showToast(`Επιλέχθηκαν ${natives.length} διανύσματα / εικόνες`, 1600);
+    }
+  }
+
+  async function flipSelectedNativeImage(axis) { return flipSelected(axis); }
 
   function triggerReplaceSelectedImage() {
     const selAnnos = getSelectedAnnos();
@@ -5684,14 +6223,20 @@
 
   async function alignSelectedObjects(mode) {
     const selAnnos = getSelectedAnnos();
-    const selNative = getSelectedNativeObject();
-    if (!selAnnos.length && !selNative) return;
+    const selNatives = getSelectedNativeObjects();
+    if (!selAnnos.length && !selNatives.length) return;
 
-    // Align native PDF/CDR/AI image or path relative to Page!
-    if (!selAnnos.length && selNative) {
-      const b = selNative.curBox;
-      if (!b) return;
+    // Align single OR multi-selected native PDF/CDR/AI images or paths relative to Page (or group)!
+    if (!selAnnos.length && selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
       const margin = 0.03;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const sn of selNatives) {
+        if (!sn.curBox) continue;
+        minX = Math.min(minX, sn.curBox.x); minY = Math.min(minY, sn.curBox.y);
+        maxX = Math.max(maxX, sn.curBox.x + sn.curBox.w); maxY = Math.max(maxY, sn.curBox.y + sn.curBox.h);
+      }
+      const b = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
       let dx = 0, dy = 0;
       if (mode === 'left') dx = margin - b.x;
       else if (mode === 'centerH') dx = (0.5 - b.w / 2) - b.x;
@@ -5700,27 +6245,29 @@
       else if (mode === 'centerV') dy = (0.5 - b.h / 2) - b.y;
       else if (mode === 'bottom') dy = (1 - margin - b.h) - b.y;
       if (Math.abs(dx) < 1e-5 && Math.abs(dy) < 1e-5) return;
-      pushUndo(selNative.pageIdx);
-      const mut = getPageMutation(selNative.pageIdx);
-      const nb = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
-      if (selNative.kind === 'pdf-image') {
-        const origImg = state.pageObjects[selNative.pageIdx]?.images?.find((x) => x.id === selNative.id);
-        if (origImg) {
-          mut.imageEdits[origImg.id] = {
-            streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd, ctm: origImg.ctm, clipGroup: origImg.clipGroup,
-            origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h }, newBox: nb,
-            rot: selNative.rot || 0, flipH: !!selNative.flipH, flipV: !!selNative.flipV
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      for (const sn of selNatives) {
+        const nb = { x: sn.curBox.x + dx, y: sn.curBox.y + dy, w: sn.curBox.w, h: sn.curBox.h };
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (origImg) {
+            mut.imageEdits[origImg.id] = {
+              streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd, ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+              origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h }, newBox: nb,
+              rot: sn.rot || 0, flipH: !!sn.flipH, flipV: !!sn.flipV
+            };
+          }
+        } else if (sn.kind === 'pdf-path') {
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
+            ctm: sn.ctm, invCtm: sn.invCtm, hasFill: sn.hasFill, hasStroke: sn.hasStroke,
+            fillHex: sn.fillHex, strokeHex: sn.strokeHex, lineWidthPt: sn.lineWidthPt,
+            nodes: translateNodes(sn.nodes, dx, dy), rot: sn.rot || 0
           };
         }
-      } else if (selNative.kind === 'pdf-path') {
-        mut.pathEdits[selNative.id] = {
-          streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd, paintOp: selNative.paintOp,
-          ctm: selNative.ctm, invCtm: selNative.invCtm, hasFill: selNative.hasFill, hasStroke: selNative.hasStroke,
-          fillHex: selNative.fillHex, strokeHex: selNative.strokeHex, lineWidthPt: selNative.lineWidthPt,
-          nodes: translateNodes(selNative.nodes, dx, dy), rot: selNative.rot || 0
-        };
       }
-      await rebuildMutatedPdfAndRerenderPage(selNative.pageIdx);
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
       updateDimensionsUI();
       return;
     }
@@ -5766,38 +6313,41 @@
     // 1. Live-update any currently open inline text editor!
     if (state.inlineEditor) updateLiveInlineEditor(patch);
 
-    // 2. Update selected native PDF/CDR/AI vector path (independent Fill & Stroke!) directly in PDF stream!
-    const sn = getSelectedNativeObject();
-    if (sn && sn.kind === 'pdf-path') {
+    // 2. Update selected native PDF/CDR/AI vector path(s) (Single OR Multi-Select!) directly in PDF stream!
+    const selNatPaths = getSelectedNativeObjects().filter((x) => x.kind === 'pdf-path');
+    if (selNatPaths.length) {
       if (patch.color !== undefined || patch.fillColor !== undefined || patch.strokeColor !== undefined || patch.stroke !== undefined || patch.filled !== undefined) {
-        pushUndo(sn.pageIdx);
-        const mut = getPageMutation(sn.pageIdx);
-        let hasFill = sn.hasFill, hasStroke = sn.hasStroke;
-        let nextFill = sn.fillHex, nextStroke = sn.strokeHex;
-        if (patch.fillColor !== undefined) {
-          hasFill = !!patch.fillColor;
-          if (patch.fillColor) nextFill = patch.fillColor;
-        } else if (patch.filled !== undefined) {
-          hasFill = !!patch.filled;
+        const pIdx = selNatPaths[0].pageIdx;
+        pushUndo(pIdx);
+        const mut = getPageMutation(pIdx);
+        for (const sn of selNatPaths) {
+          let hasFill = sn.hasFill, hasStroke = sn.hasStroke;
+          let nextFill = sn.fillHex, nextStroke = sn.strokeHex;
+          if (patch.fillColor !== undefined) {
+            hasFill = !!patch.fillColor;
+            if (patch.fillColor) nextFill = patch.fillColor;
+          } else if (patch.filled !== undefined) {
+            hasFill = !!patch.filled;
+          }
+          if (patch.strokeColor !== undefined) {
+            hasStroke = !!patch.strokeColor;
+            if (patch.strokeColor) nextStroke = patch.strokeColor;
+          }
+          if (patch.color !== undefined && patch.fillColor === undefined && patch.strokeColor === undefined) {
+            if (hasFill) nextFill = patch.color;
+            if (hasStroke || !hasFill) nextStroke = patch.color;
+          }
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
+            ctm: sn.ctm, invCtm: sn.invCtm,
+            hasFill, hasStroke,
+            fillHex: nextFill || '#000000',
+            strokeHex: nextStroke || '#000000',
+            lineWidthPt: patch.stroke !== undefined ? patch.stroke : (sn.lineWidthPt || 1),
+            nodes: sn.nodes, rot: sn.rot || 0
+          };
         }
-        if (patch.strokeColor !== undefined) {
-          hasStroke = !!patch.strokeColor;
-          if (patch.strokeColor) nextStroke = patch.strokeColor;
-        }
-        if (patch.color !== undefined && patch.fillColor === undefined && patch.strokeColor === undefined) {
-          if (hasFill) nextFill = patch.color;
-          if (hasStroke || !hasFill) nextStroke = patch.color;
-        }
-        mut.pathEdits[sn.id] = {
-          streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
-          ctm: sn.ctm, invCtm: sn.invCtm,
-          hasFill, hasStroke,
-          fillHex: nextFill || '#000000',
-          strokeHex: nextStroke || '#000000',
-          lineWidthPt: patch.stroke !== undefined ? patch.stroke : (sn.lineWidthPt || 1),
-          nodes: sn.nodes, rot: sn.rot || 0
-        };
-        await rebuildMutatedPdfAndRerenderPage(sn.pageIdx);
+        await rebuildMutatedPdfAndRerenderPage(pIdx);
         updateDimensionsUI();
       }
       return;
@@ -5847,25 +6397,45 @@
 
   function duplicateSelected() {
     const selAnnos = getSelectedAnnos();
-    if (!selAnnos.length || state.selectedPageIdx < 0) return;
-    const idx = state.selectedPageIdx;
+    if (selAnnos.length && state.selectedPageIdx >= 0) {
+      const idx = state.selectedPageIdx;
+      pushUndo(idx);
+      const list = getPageAnnos(idx);
+      const newIds = [];
+      for (const a of selAnnos) {
+        const c = JSON.parse(JSON.stringify(a));
+        c.id = uid();
+        delete c.coverBox;
+        if (c.type === 'path' && c.nodes) c.nodes = translateNodes(c.nodes, 0.015, 0.015);
+        else if (c.type === 'pen' && c.pts) c.pts = c.pts.map(([x, y]) => [x + 0.015, y + 0.015]);
+        else if (c.type === 'arrow') { c.x1 += 0.015; c.y1 += 0.015; c.x2 += 0.015; c.y2 += 0.015; }
+        else { c.x += 0.015; c.y += 0.015; }
+        list.push(c);
+        newIds.push(c.id);
+      }
+      state.selectedIds = newIds;
+      drawAnnotationsForPage(idx);
+      updateDimensionsUI();
+      return;
+    }
+    // Also duplicate native CorelDRAW / Illustrator / PDF vector paths seamlessly!
+    const selNatives = getSelectedNativeObjects().filter((x) => x.kind === 'pdf-path');
+    if (!selNatives.length) return;
+    const idx = selNatives[0].pageIdx;
     pushUndo(idx);
     const list = getPageAnnos(idx);
     const newIds = [];
-    for (const a of selAnnos) {
-      const c = JSON.parse(JSON.stringify(a));
-      c.id = uid();
-      delete c.coverBox;
-      if (c.type === 'path' && c.nodes) c.nodes = translateNodes(c.nodes, 0.015, 0.015);
-      else if (c.type === 'pen' && c.pts) c.pts = c.pts.map(([x, y]) => [x + 0.015, y + 0.015]);
-      else if (c.type === 'arrow') { c.x1 += 0.015; c.y1 += 0.015; c.x2 += 0.015; c.y2 += 0.015; }
-      else { c.x += 0.015; c.y += 0.015; }
-      list.push(c);
-      newIds.push(c.id);
+    for (const p of selNatives) {
+      const clone = nativePathToOverlayAnno(p, 0.018, 0.018);
+      list.push(clone);
+      newIds.push(clone.id);
     }
+    setSelectedNativeObjs([]);
+    state.selectedPageIdx = idx;
     state.selectedIds = newIds;
     drawAnnotationsForPage(idx);
     updateDimensionsUI();
+    showToast(`Διπλότυπο${newIds.length > 1 ? ` (${newIds.length} διανύσματα)` : ''}`, 1500);
   }
 
   function reorderSelectedLayer(dir) {
@@ -5881,34 +6451,37 @@
   }
 
   async function nudgeSelected(dxMm, dyMm) {
-    const sn = getSelectedNativeObject();
-    if (sn) {
-      const view = state.pageViews[sn.pageIdx];
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      const view = state.pageViews[pIdx];
       if (!view) return;
       const dx = (dxMm * PP.MM_TO_PT) / view.baseW;
       const dy = (dyMm * PP.MM_TO_PT) / view.baseH;
-      pushUndo(sn.pageIdx);
-      const mut = getPageMutation(sn.pageIdx);
-      if (sn.kind === 'pdf-image') {
-        const origImg = state.pageObjects[sn.pageIdx]?.images?.find((x) => x.id === sn.id);
-        if (origImg) {
-          mut.imageEdits[origImg.id] = {
-            streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
-            ctm: origImg.ctm, clipGroup: origImg.clipGroup,
-            origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
-            newBox: { x: sn.curBox.x + dx, y: sn.curBox.y + dy, w: sn.curBox.w, h: sn.curBox.h },
-            rot: sn.rot || 0, flipH: !!sn.flipH, flipV: !!sn.flipV
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (origImg) {
+            mut.imageEdits[origImg.id] = {
+              streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+              ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+              origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+              newBox: { x: sn.curBox.x + dx, y: sn.curBox.y + dy, w: sn.curBox.w, h: sn.curBox.h },
+              rot: sn.rot || 0, flipH: !!sn.flipH, flipV: !!sn.flipV
+            };
+          }
+        } else if (sn.kind === 'pdf-path') {
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
+            ctm: sn.ctm, invCtm: sn.invCtm, hasFill: sn.hasFill, hasStroke: sn.hasStroke,
+            fillHex: sn.fillHex, strokeHex: sn.strokeHex, lineWidthPt: sn.lineWidthPt,
+            nodes: translateNodes(sn.nodes, dx, dy), rot: sn.rot || 0
           };
         }
-      } else if (sn.kind === 'pdf-path') {
-        mut.pathEdits[sn.id] = {
-          streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
-          ctm: sn.ctm, invCtm: sn.invCtm, hasFill: sn.hasFill, hasStroke: sn.hasStroke,
-          fillHex: sn.fillHex, strokeHex: sn.strokeHex, lineWidthPt: sn.lineWidthPt,
-          nodes: translateNodes(sn.nodes, dx, dy), rot: sn.rot || 0
-        };
       }
-      await rebuildMutatedPdfAndRerenderPage(sn.pageIdx);
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
       updateDimensionsUI();
       return;
     }
@@ -5931,22 +6504,24 @@
   }
 
   async function deleteSelected() {
-    const sn = getSelectedNativeObject();
-    if (sn) {
-      pushUndo(sn.pageIdx);
-      const mut = getPageMutation(sn.pageIdx);
-      if (sn.kind === 'pdf-image') {
-        const origImg = state.pageObjects[sn.pageIdx]?.images?.find((x) => x.id === sn.id);
-        if (origImg) {
-          mut.imageEdits[origImg.id] = {
-            streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
-            clipGroup: origImg.clipGroup, deleted: true
-          };
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (origImg) {
+            mut.imageEdits[origImg.id] = {
+              streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+              clipGroup: origImg.clipGroup, deleted: true
+            };
+          }
+        } else if (sn.kind === 'pdf-path') {
+          mut.pathEdits[sn.id] = { streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, deleted: true };
         }
-      } else if (sn.kind === 'pdf-path') {
-        mut.pathEdits[sn.id] = { streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, deleted: true };
       }
-      const pIdx = sn.pageIdx;
       clearSelection();
       await rebuildMutatedPdfAndRerenderPage(pIdx);
       return;
@@ -6474,7 +7049,9 @@
                   ));
                 }
               }
-              ops.push(fHex && sHex ? PL.fillAndStroke() : (fHex ? PL.fill() : PL.stroke()));
+              if (fHex && sHex) ops.push(a.evenOdd && PL.fillEvenOddAndStroke ? PL.fillEvenOddAndStroke() : PL.fillAndStroke());
+              else if (fHex) ops.push(a.evenOdd && PL.fillEvenOdd ? PL.fillEvenOdd() : PL.fill());
+              else ops.push(PL.stroke());
               ops.push(PL.popGraphicsState());
               pg.pushOperators(...ops);
               continue;
@@ -6822,13 +7399,48 @@
       `</head><body><main><h1>NillyDoc Pro — Prepress Preflight Report</h1><pre>${esc(txt)}</pre></main></body></html>`;
   }
 
-  async function exportPagesToImages(scope = 'current', fmt = 'png', dpi = 300) {
+  async function exportPagesToImages(scope = 'current', fmt = 'png', dpi = 300, colorSpace) {
     commitInlineEditor(true);
     if (!state.pdfDoc) return;
-    const base = state.fileName.replace(/\.pdf$/i, '');
+    const base = state.fileName.replace(/\.(pdf|ai|eps|svg|cdr)$/i, '');
+    const cs = colorSpace || state.expColorSpace || 'original';
 
     try {
-      // Document / Text / Report exports
+      // 1. PURE VECTOR EXPORTS (PDF, Adobe Illustrator .ai, CorelDRAW/Print .eps, Pure Vector .svg in mm!)
+      if (fmt === 'pdf' || fmt === 'ai') {
+        const bytes = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs });
+        const ext = fmt === 'ai' ? 'ai' : 'pdf';
+        const mime = fmt === 'ai' ? 'application/postscript' : 'application/pdf';
+        triggerBlobDownload(new Blob([bytes], { type: mime }), `${base}.${ext}`);
+        showToast(`Εξήχθη Vector ${ext.toUpperCase()}${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''} (${formatBytes(bytes.byteLength)})`, 3600);
+        return;
+      }
+      if (fmt === 'eps' && VI) {
+        const vecPdf = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs });
+        const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+        for (const p of pages) {
+          const epsBytes = await VI.exportPdfPageToVectorEps(vecPdf, p - 1, cs);
+          const outName = pages.length > 1 ? `${base}_p${p}.eps` : `${base}.eps`;
+          triggerBlobDownload(new Blob([epsBytes], { type: 'application/postscript' }), outName);
+          if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+        }
+        showToast(`Εξήχθη Corel / Print Vector EPS${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''}`, 3400);
+        return;
+      }
+      if (fmt === 'svg' && VI) {
+        const vecPdf = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs === 'gray' ? 'gray' : 'original' });
+        const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+        for (const p of pages) {
+          const svgStr = await VI.exportPdfPageToPureVectorSvg(vecPdf, p - 1);
+          const outName = pages.length > 1 ? `${base}_p${p}.svg` : `${base}.svg`;
+          triggerBlobDownload(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }), outName);
+          if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+        }
+        showToast(`Εξήχθη 100% Pure Vector SVG (mm)`, 3400);
+        return;
+      }
+
+      // 2. Document / Text / Report exports
       if (fmt === 'txt') {
         const pgTexts = await extractDocumentTextPages();
         const body = pgTexts.map((t, i) => `--- Σελίδα ${i + 1} ---\r\n${t}`).join('\r\n\r\n');
@@ -7073,14 +7685,26 @@
     if (el.btnViewSpread) el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode(state.viewMode === 'spread' ? 'single' : 'spread'); });
     if (el.btnSpreadCover) el.btnSpreadCover.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread', !state.spreadCover); });
     const syncExportOptsUI = () => {
+      const isVec = ['pdf', 'ai', 'eps', 'svg'].includes(state.expFmt);
       const isDoc = ['txt', 'rtf', 'report'].includes(state.expFmt);
-      if (el.expRasterOpts) el.expRasterOpts.hidden = isDoc;
+      const isRaster = !isVec && !isDoc;
+      if (el.expVectorOpts) el.expVectorOpts.hidden = !isVec;
+      if (el.expRasterOpts) el.expRasterOpts.hidden = !isRaster;
+      if (el.expScopeWrap) el.expScopeWrap.hidden = isDoc || state.expFmt === 'pdf' || state.expFmt === 'ai';
       if (el.expQualityRow) el.expQualityRow.hidden = !(state.expFmt === 'jpeg' || state.expFmt === 'webp');
+      if (el.expColorRow) {
+        el.expColorRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.expcs === state.expColorSpace));
+      }
     };
-    const openExportModal = () => {
+    const openExportModal = (presetFmt, presetCs) => {
       if (!state.pdfDoc) return;
+      if (presetFmt) {
+        state.expFmt = presetFmt;
+        el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.fmt === presetFmt));
+      }
+      if (presetCs) state.expColorSpace = presetCs;
       syncExportOptsUI();
-      el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — διάλεξε μορφή εξαγωγής (PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT, Report)`;
+      el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — Vector (PDF, AI, EPS, SVG), Εικόνες (PNG, JPG, WebP, TIFF, BMP), Word, TXT & Prepress Report`;
       openModal(el.modalExportImgs);
     };
     if (el.btnRotRight) el.btnRotRight.addEventListener('click', (e) => { if (state.pdfDoc) handlePageAction(state.currentPage, e.shiftKey ? 'rotL' : 'rot'); });
@@ -7148,10 +7772,141 @@
     }
     document.addEventListener('click', (e) => {
       const inTypo = el.typoMenuWrap && el.typoMenuWrap.contains(e.target);
-      if (!el.moreMenuWrap.contains(e.target) && !el.drawMenuWrap.contains(e.target) && !el.colorMenuWrap.contains(e.target) && !inTypo) {
+      const inMb = el.studioMenuBar && el.studioMenuBar.contains(e.target);
+      if (!el.moreMenuWrap.contains(e.target) && !el.drawMenuWrap.contains(e.target) && !el.colorMenuWrap.contains(e.target) && !inTypo && !inMb) {
         closeAllPopovers();
       }
     });
+
+    // Classic Desktop Studio Menu Bar (Αρχείο · Επεξεργασία · Προβολή · Αντικείμενο · Κείμενο · Prepress · Εξαγωγή)
+    if (el.studioMenuBar) {
+      const mbItems = Array.from(el.studioMenuBar.querySelectorAll('.mb-item'));
+      const openMenuItem = (item) => {
+        closeAllPopovers();
+        item.classList.add('open');
+        const tr = item.querySelector('.mb-trigger');
+        const dr = item.querySelector('.mb-drop');
+        if (tr) tr.setAttribute('aria-expanded', 'true');
+        if (dr) dr.hidden = false;
+      };
+      mbItems.forEach((item) => {
+        const tr = item.querySelector('.mb-trigger');
+        if (!tr) return;
+        tr.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (item.classList.contains('open')) closeStudioMenus();
+          else openMenuItem(item);
+        });
+        tr.addEventListener('mouseenter', () => {
+          if (el.studioMenuBar.querySelector('.mb-item.open') && !item.classList.contains('open')) {
+            openMenuItem(item);
+          }
+        });
+      });
+      el.studioMenuBar.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        e.stopPropagation();
+        const act = btn.dataset.act;
+        closeStudioMenus();
+        const needDoc = !['file-new', 'file-open', 'file-imgs-pdf', 'view-theme'].includes(act);
+        if (needDoc && !state.pdfDoc) { showToast('Άνοιξε πρώτα ένα αρχείο (Ctrl+O)'); return; }
+        switch (act) {
+          case 'file-new': await createBlankA4Pdf(); break;
+          case 'file-open': triggerOpenPdf(); break;
+          case 'file-imgs-pdf': if (state.imgQueue.length) openModal(el.modalImgPdf); else triggerImgsPdf(); break;
+          case 'file-save': el.btnSaveOpen.click(); break;
+          case 'file-save-as': el.btnSaveOpen.click(); break;
+          case 'file-export': openExportModal(); break;
+          case 'file-merge': el.fileMergePdf.value = ''; el.fileMergePdf.click(); break;
+          case 'file-split': el.btnSplitPdf.click(); break;
+          case 'file-print': el.btnMenuPrint.click(); break;
+          case 'file-info': openDocInfoModal(); break;
+          case 'file-reveal': if (DESKTOP_MODE && SESSION_TOKEN) fetch(`/api/reveal?t=${encodeURIComponent(SESSION_TOKEN)}`, { method: 'POST' }).catch(() => {}); break;
+
+          case 'edit-undo': undo(); break;
+          case 'edit-redo': redo(); break;
+          case 'edit-cut': cutSelected(); break;
+          case 'edit-copy': copySelected(); break;
+          case 'edit-paste': pasteClipboard(); break;
+          case 'edit-dup': duplicateSelected(); break;
+          case 'edit-select-all': selectAllOnPage(); break;
+          case 'edit-deselect': clearSelection(); break;
+          case 'edit-delete': deleteSelected(); break;
+          case 'edit-search': openSearchBar(); break;
+
+          case 'view-zoom-in': state.fitWidth = false; rescaleAllPagesForZoom(state.zoom + 0.15); break;
+          case 'view-zoom-out': state.fitWidth = false; rescaleAllPagesForZoom(state.zoom - 0.15); break;
+          case 'view-fit': state.fitWidth = true; rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)); break;
+          case 'view-100': state.fitWidth = false; rescaleAllPagesForZoom(1.0); break;
+          case 'view-single': setViewMode('single'); break;
+          case 'view-spread': setViewMode('spread'); break;
+          case 'view-thumbs': el.btnToggleThumbs.click(); break;
+          case 'view-rulers': if (!state.editMode) setEditMode(true); state.showRulers = !state.showRulers; syncRulersUI(); redrawVisibleAnnotations(); break;
+          case 'view-clear-guides': state.guides = {}; redrawVisibleAnnotations(); showToast('Καθαρίστηκαν όλοι οι οδηγοί'); break;
+          case 'view-trim': toggleTrimBleedOverlay(); break;
+          case 'view-theme': applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); break;
+
+          case 'obj-points': if (!state.editMode) setEditMode(true); enterPointEditForSelection(); break;
+          case 'obj-flip-h': flipSelected('h'); break;
+          case 'obj-flip-v': flipSelected('v'); break;
+          case 'obj-rot-cw': rotateSelectedBy(90); break;
+          case 'obj-rot-ccw': rotateSelectedBy(-90); break;
+          case 'obj-center-page': centerSelectedOnPage(); break;
+          case 'obj-align-left': alignSelectedObjects('left'); break;
+          case 'obj-align-centerH': alignSelectedObjects('centerH'); break;
+          case 'obj-align-right': alignSelectedObjects('right'); break;
+          case 'obj-align-top': alignSelectedObjects('top'); break;
+          case 'obj-align-bottom': alignSelectedObjects('bottom'); break;
+          case 'obj-front': reorderSelectedLayer(1); break;
+          case 'obj-back': reorderSelectedLayer(-1); break;
+          case 'obj-swap-fs': if (el.btnDockSwap) el.btnDockSwap.click(); break;
+          case 'page-boxes': openPageBoxesModal(); break;
+          case 'page-add': addBlankPage(); break;
+          case 'page-rot-cw': handlePageAction(state.currentPage, 'rot'); break;
+          case 'page-rot-all': handlePageAction(state.currentPage, 'rotAll'); break;
+
+          case 'text-tool': if (!state.editMode) setEditMode(true); setTool('text'); break;
+          case 'text-bold': el.btnTextBold.click(); break;
+          case 'text-italic': el.btnTextItalic.click(); break;
+          case 'text-underline': el.btnTextUnderline?.click(); break;
+          case 'text-strike': el.btnTextStrike?.click(); break;
+          case 'text-upper': el.btnTextUppercase?.click(); break;
+          case 'text-align-left': el.textAlignGroup?.querySelector('[data-text-align="left"]')?.click(); break;
+          case 'text-align-center': el.textAlignGroup?.querySelector('[data-text-align="center"]')?.click(); break;
+          case 'text-align-right': el.textAlignGroup?.querySelector('[data-text-align="right"]')?.click(); break;
+          case 'text-align-justify': el.textAlignGroup?.querySelector('[data-text-align="justify"]')?.click(); break;
+          case 'text-inc': el.btnFontInc?.click(); el.btnFontInc?.click(); break;
+          case 'text-dec': el.btnFontDec?.click(); el.btnFontDec?.click(); break;
+          case 'text-shadow': if (el.chkTextShadow) { el.chkTextShadow.checked = !el.chkTextShadow.checked; el.chkTextShadow.dispatchEvent(new Event('change')); } break;
+          case 'text-typo-pop': if (!state.editMode) setEditMode(true); el.btnTypoPop?.click(); break;
+          case 'text-reset': el.btnResetTypo?.click(); break;
+
+          case 'pp-open': openPrepressRail('summary'); break;
+          case 'pp-rgb': toggleRgbOverlay(true); openPrepressRail('colors'); break;
+          case 'pp-dpi': toggleLowDpiOverlay(true); openPrepressRail('images'); break;
+          case 'pp-trim': toggleTrimBleedOverlay(); break;
+          case 'pp-eyedrop': toggleEyedropperTool(false); break;
+          case 'pp-measure': setTool('measure', true); break;
+          case 'pp-watermark': el.btnWatermarkOpen.click(); break;
+          case 'pp-pagenums': el.btnPageNumsOpen.click(); break;
+          case 'pp-notes': el.btnToggleComments.click(); break;
+          case 'pp-send-note': sendPrepressReportToNote(false); break;
+
+          case 'exp-studio': openExportModal(); break;
+          case 'exp-pdf-cmyk': await exportPagesToImages('all', 'pdf', 300, 'cmyk'); break;
+          case 'exp-ai-cmyk': await exportPagesToImages('all', 'ai', 300, 'cmyk'); break;
+          case 'exp-eps-cmyk': await exportPagesToImages('current', 'eps', 300, 'cmyk'); break;
+          case 'exp-svg': await exportPagesToImages('current', 'svg', 300, 'original'); break;
+          case 'exp-png': await exportPagesToImages('current', 'png', 300); break;
+          case 'exp-jpg': await exportPagesToImages('current', 'jpeg', 300); break;
+          case 'exp-tiff': await exportPagesToImages('current', 'tiff', 300); break;
+          case 'exp-rtf': await exportPagesToImages('all', 'rtf', 300); break;
+          case 'exp-txt': await exportPagesToImages('all', 'txt', 300); break;
+          case 'exp-report': await exportPagesToImages('all', 'report', 300); break;
+        }
+      });
+    }
 
     // Tools Menu Items (safely guarded for minimal Ariakit menus)
     if (el.btnMenuPrepress) el.btnMenuPrepress.addEventListener('click', () => { closeAllPopovers(); openPrepressRail('summary'); });
@@ -7401,7 +8156,11 @@
         if (!item) return;
         const act = item.dataset.ctx;
         el.objContextMenu.hidden = true;
-        if (act === 'edit-text') {
+        if (act === 'cut') cutSelected();
+        else if (act === 'copy') copySelected();
+        else if (act === 'paste') pasteClipboard(state.contextTarget ? state.contextTarget.normPt : null);
+        else if (act === 'duplicate') duplicateSelected();
+        else if (act === 'edit-text') {
           const sel = getSelectedAnnos();
           if (sel.length === 1 && sel[0].type === 'text') {
             const a = sel[0];
@@ -7416,11 +8175,18 @@
           }
         } else if (act === 'edit-points') enterPointEditForSelection();
         else if (act === 'replace-img') triggerReplaceSelectedImage();
-        else if (act === 'flip-h') flipSelectedNativeImage('h');
-        else if (act === 'flip-v') flipSelectedNativeImage('v');
-        else if (act === 'duplicate') duplicateSelected();
+        else if (act === 'flip-h') flipSelected('h');
+        else if (act === 'flip-v') flipSelected('v');
+        else if (act === 'rot-cw') rotateSelectedBy(90);
+        else if (act === 'rot-ccw') rotateSelectedBy(-90);
+        else if (act === 'center-page') centerSelectedOnPage();
         else if (act === 'front') reorderSelectedLayer(1);
         else if (act === 'back') reorderSelectedLayer(-1);
+        else if (act === 'swap-fs') { if (el.btnDockSwap) el.btnDockSwap.click(); }
+        else if (act === 'select-all') selectAllOnPage();
+        else if (act === 'undo') undo();
+        else if (act === 'redo') redo();
+        else if (act === 'export') openExportModal();
         else if (act === 'delete') deleteSelected();
       });
     }
@@ -7523,11 +8289,18 @@
       }
     });
 
-    // Zoom Wheel & Pan & Clipboard Paste
+    // Zoom Wheel (Ctrl+Wheel) & Horizontal Pan (Shift+Wheel)
     el.deskViewport.addEventListener('wheel', (e) => {
-      if (!state.pdfDoc || (!e.ctrlKey && !e.metaKey)) return;
-      e.preventDefault(); state.fitWidth = false;
-      rescaleAllPagesForZoom(state.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+      if (!state.pdfDoc) return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault(); state.fitWidth = false;
+        rescaleAllPagesForZoom(state.zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+        return;
+      }
+      if (e.shiftKey && Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) === 0) {
+        e.preventDefault();
+        el.deskViewport.scrollLeft += e.deltaY;
+      }
     }, { passive: false });
 
     el.deskViewport.addEventListener('pointerdown', (e) => {
@@ -7677,6 +8450,12 @@
       el.expFmtRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
       syncExportOptsUI();
     }));
+    if (el.expColorRow) {
+      el.expColorRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.expColorSpace = b.dataset.expcs || 'original';
+        el.expColorRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      }));
+    }
     el.expDpiRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.expDpi = parseInt(b.dataset.dpi, 10) || 300; el.expDpiRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
     if (el.rngExpQuality) el.rngExpQuality.addEventListener('input', () => {
       state.expQuality = parseInt(el.rngExpQuality.value, 10) || 92;
@@ -7686,7 +8465,7 @@
       closeModal(el.modalSave);
       openExportModal();
     });
-    el.btnConfirmExportImgs.addEventListener('click', async () => { closeModal(el.modalExportImgs); await exportPagesToImages(state.expScope, state.expFmt, state.expDpi); });
+    el.btnConfirmExportImgs.addEventListener('click', async () => { closeModal(el.modalExportImgs); await exportPagesToImages(state.expScope, state.expFmt, state.expDpi, state.expColorSpace); });
 
     el.btnSaveDocMeta.addEventListener('click', () => {
       state.docMeta = { title: el.inpMetaTitle.value.trim(), author: el.inpMetaAuthor.value.trim() || BRAND_AUTHOR };
@@ -7699,13 +8478,16 @@
     window.addEventListener('keyup', (e) => { if (e.code === 'Space' && state.spaceDown) { state.spaceDown = false; el.deskViewport.classList.remove('panning'); } });
     window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-    // Global Keyboard Shortcuts (Greek + English layout safe via e.code!)
+    // Global Keyboard Shortcuts (Full CorelDRAW / Illustrator Ctrl · Shift · Alt Suite — Greek + English layout safe via e.code!)
     window.addEventListener('keydown', (e) => {
       const tag = (e.target && e.target.tagName) || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       const mod = e.ctrlKey || e.metaKey;
       const k = (e.key || '').toLowerCase();
+      const hasSel = state.selectedIds.length > 0 || state.selectedNativeObjs.length > 0 || !!state.selectedNativeObj;
 
+      // File & Global Navigation Shortcuts
+      if (mod && !e.shiftKey && (e.code === 'KeyN' || k === 'n')) { e.preventDefault(); createBlankA4Pdf(); return; }
       if (mod && (e.code === 'KeyF' || k === 'f')) { e.preventDefault(); openSearchBar(); return; }
       if (e.key === 'F3' && state.pdfDoc) {
         e.preventDefault();
@@ -7713,39 +8495,31 @@
         else if (state.searchMatches.length) { state.searchIdx = (state.searchIdx + (e.shiftKey ? -1 : 1) + state.searchMatches.length) % state.searchMatches.length; jumpToSearchMatch(); }
         return;
       }
+      if (mod && e.shiftKey && e.code === 'KeyE') {
+        e.preventDefault();
+        if (state.editMode && hasSel && getSelectedAnnos().some((a) => a.type === 'text')) {
+          el.textAlignGroup?.querySelector('[data-text-align="center"]')?.click();
+        } else if (state.pdfDoc) {
+          openExportModal();
+        }
+        return;
+      }
       if (mod && (e.code === 'KeyS' || k === 's')) { e.preventDefault(); if (state.pdfBytes) el.btnSaveOpen.click(); return; }
       if (mod && (e.code === 'KeyO' || k === 'o')) { e.preventDefault(); triggerOpenPdf(); return; }
-      if (mod && (e.code === 'KeyD' || k === 'd')) {
-        e.preventDefault();
-        if (state.editMode && state.selectedIds.length) duplicateSelected();
-        else if (state.pdfDoc) openDocInfoModal();
-        return;
-      }
+      if (mod && !e.shiftKey && e.code === 'KeyP' && state.pdfDoc) { e.preventDefault(); el.btnMenuPrint.click(); return; }
+
+      // Zoom Shortcuts (Ctrl + / Ctrl - / Ctrl 0 / Ctrl 1)
+      if (mod && (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(state.zoom + 0.15); } return; }
+      if (mod && (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(state.zoom - 0.15); } return; }
       if (mod && (e.code === 'Digit0' || e.code === 'Numpad0' || k === '0')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = true; rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)); } return; }
       if (mod && (e.code === 'Digit1' || e.code === 'Numpad1' || k === '1')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(1.0); } return; }
-      if (mod && (e.code === 'KeyZ' || k === 'z') && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-      if (mod && (e.code === 'KeyY' || k === 'y') && !typing) { e.preventDefault(); redo(); return; }
-      if (e.shiftKey && !mod && !typing && e.code === 'KeyP' && state.pdfDoc) {
+      if (mod && e.shiftKey && e.code === 'KeyG' && state.pdfDoc) { e.preventDefault(); toggleTrimBleedOverlay(); return; }
+      if (mod && !e.shiftKey && (e.code === 'KeyR' || k === 'r') && state.pdfDoc) {
         e.preventDefault();
-        if (el.prepressRail.hidden) openPrepressRail(); else closePrepressRail();
-        return;
-      }
-
-      if (e.key === 'Enter' && !typing && state.tool === 'bezierpen' && state.bezierPen && state.bezierPen.anchors.length >= 2) {
-        e.preventDefault();
-        commitBezierPen(false);
-        return;
-      }
-      if (mod && (e.code === 'KeyR' || k === 'r') && state.pdfDoc && state.editMode) {
-        e.preventDefault();
+        if (!state.editMode) setEditMode(true);
         state.showRulers = !state.showRulers;
         syncRulersUI();
         redrawVisibleAnnotations();
-        return;
-      }
-      if (e.shiftKey && !mod && !typing && e.code === 'KeyX' && state.editMode) {
-        e.preventDefault();
-        if (el.btnDockSwap) el.btnDockSwap.click();
         return;
       }
 
@@ -7756,22 +8530,78 @@
         document.querySelectorAll('.modal-backdrop:not([hidden])').forEach((m) => closeModal(m));
         if (!el.searchBar.hidden) el.btnSearchClose.click();
         else if (state.tool !== 'select') setTool('select', true);
-        else if (state.selectedIds.length || state.selectedNativeObj || state.activePointTarget) clearSelection();
+        else if (hasSel || state.activePointTarget) clearSelection();
         return;
       }
 
       if (typing || !state.pdfDoc) return;
-      if (e.code === 'Space' && !e.repeat) { e.preventDefault(); state.spaceDown = true; el.deskViewport.classList.add('panning'); return; }
 
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (state.selectedIds.length || state.selectedNativeObj) { e.preventDefault(); deleteSelected(); }
+      // Edit & Clipboard Shortcuts (Ctrl+Z/Y/X/C/V/D/A!)
+      if (mod && (e.code === 'KeyZ' || k === 'z')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (mod && (e.code === 'KeyY' || k === 'y')) { e.preventDefault(); redo(); return; }
+      if (mod && e.code === 'KeyD') {
+        e.preventDefault();
+        if (state.editMode && hasSel) duplicateSelected();
+        else openDocInfoModal();
+        return;
+      }
+      if (mod && e.code === 'KeyA' && state.editMode) { e.preventDefault(); selectAllOnPage(); return; }
+      if (mod && e.code === 'KeyX' && state.editMode && hasSel) { e.preventDefault(); cutSelected(); return; }
+      if (mod && e.code === 'KeyC' && state.editMode && hasSel) { e.preventDefault(); copySelected(); return; }
+      if (mod && e.code === 'KeyV' && state.clipboard && state.clipboard.items && state.clipboard.items.length) {
+        e.preventDefault();
+        pasteClipboard();
         return;
       }
 
-      // Precision mm arrow-key nudging when ANY object (overlay or native PDF!) is selected in Edit Mode!
-      if (state.editMode && (state.selectedIds.length || state.selectedNativeObj) && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      // Typography & Layer Order Shortcuts (Ctrl+B/I/U, Ctrl+Shift+K/L/R/J/./,/[/])
+      if (mod && !e.shiftKey && state.editMode && e.code === 'KeyB') { e.preventDefault(); el.btnTextBold.click(); return; }
+      if (mod && !e.shiftKey && state.editMode && e.code === 'KeyI') { e.preventDefault(); el.btnTextItalic.click(); return; }
+      if (mod && !e.shiftKey && state.editMode && e.code === 'KeyU') { e.preventDefault(); el.btnTextUnderline?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'KeyK') { e.preventDefault(); el.btnTextUppercase?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'KeyL') { e.preventDefault(); el.textAlignGroup?.querySelector('[data-text-align="left"]')?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'KeyR') { e.preventDefault(); el.textAlignGroup?.querySelector('[data-text-align="right"]')?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'KeyJ') { e.preventDefault(); el.textAlignGroup?.querySelector('[data-text-align="justify"]')?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && (e.code === 'Period' || e.key === '>')) { e.preventDefault(); el.btnFontInc?.click(); el.btnFontInc?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && (e.code === 'Comma' || e.key === '<')) { e.preventDefault(); el.btnFontDec?.click(); el.btnFontDec?.click(); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'BracketRight') { e.preventDefault(); reorderSelectedLayer(1); return; }
+      if (mod && e.shiftKey && state.editMode && e.code === 'BracketLeft') { e.preventDefault(); reorderSelectedLayer(-1); return; }
+
+      // Alt+P = CorelDRAW Center Selected on Page!
+      if (e.altKey && !mod && state.editMode && e.code === 'KeyP' && hasSel) {
         e.preventDefault();
-        const step = e.shiftKey ? 2.0 : 0.5;
+        centerSelectedOnPage();
+        return;
+      }
+
+      if (e.shiftKey && !mod && e.code === 'KeyP') {
+        e.preventDefault();
+        if (el.prepressRail.hidden) openPrepressRail(); else closePrepressRail();
+        return;
+      }
+      if (e.shiftKey && !mod && e.code === 'KeyX' && state.editMode) {
+        e.preventDefault();
+        if (el.btnDockSwap) el.btnDockSwap.click();
+        return;
+      }
+
+      if (e.key === 'Enter' && state.tool === 'bezierpen' && state.bezierPen && state.bezierPen.anchors.length >= 2) {
+        e.preventDefault();
+        commitBezierPen(false);
+        return;
+      }
+
+      if (e.code === 'Space' && !e.repeat) { e.preventDefault(); state.spaceDown = true; el.deskViewport.classList.add('panning'); return; }
+
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (hasSel) { e.preventDefault(); deleteSelected(); }
+        return;
+      }
+
+      // Precision mm arrow-key nudging (Ctrl = 0.1 mm, Plain = 0.5 mm, Shift = 2.0 mm!)
+      if (state.editMode && hasSel && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 2.0 : (mod ? 0.1 : 0.5);
         if (e.key === 'ArrowLeft') nudgeSelected(-step, 0);
         else if (e.key === 'ArrowRight') nudgeSelected(step, 0);
         else if (e.key === 'ArrowUp') nudgeSelected(0, -step);
@@ -7788,7 +8618,6 @@
       else if (!mod && !e.altKey) {
         if (e.code === 'Digit1') { setViewMode('single'); return; }
         if (e.code === 'Digit2') { setViewMode('spread'); return; }
-        if (e.code === 'KeyG') { toggleTrimBleedOverlay(); return; }
         if (e.code === 'KeyL') { setTool('measure', true); return; }
         if (e.code === 'KeyK') { toggleEyedropperTool(false); return; }
         if (e.code === 'KeyE') {
@@ -7802,9 +8631,11 @@
             KeyV: 'select', KeyP: 'bezierpen', KeyB: 'brush', KeyI: 'eyedrop',
             KeyT: 'text', KeyW: 'whiteout', KeyN: 'note', KeyH: 'highlight',
             KeyA: 'arrow', KeyR: 'rect', KeyU: 'roundrect', KeyO: 'ellipse',
-            KeyS: 'sign', KeyM: 'stamp'
+            KeyG: 'polygon', KeyS: 'sign', KeyM: 'stamp'
           }[e.code];
           if (mapped) setTool(mapped);
+        } else if (e.code === 'KeyG') {
+          toggleTrimBleedOverlay();
         }
       }
     }, true);

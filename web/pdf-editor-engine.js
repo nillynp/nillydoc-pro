@@ -264,7 +264,7 @@
     const tokens = [];
     const len = bytes.length;
     let i = 0;
-    const MAX_TOKENS = 280000;
+    const MAX_TOKENS = 2500000;
 
     while (i < len && tokens.length < MAX_TOKENS) {
       let c = bytes[i];
@@ -637,7 +637,7 @@
             clearPath();
           } else if (op === 'f' || op === 'F' || op === 'f*' || op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') {
             if (qStack.length) qStack[qStack.length - 1].otherPaintCount++;
-            if (curSub.length >= 2 && curSub.length <= 240 && pathStartByte >= 0 && paths.length < 350) {
+            if (curSub.length >= 2 && curSub.length <= 16000 && pathStartByte >= 0 && paths.length < 6000) {
               const hasFill = op === 'f' || op === 'F' || op === 'f*' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*';
               const hasStroke = op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*';
               const closed = pathClosed || op === 's' || op === 'b' || op === 'b*';
@@ -1106,7 +1106,12 @@
         parts.push(`${fmtPdfNum(lc1[0])} ${fmtPdfNum(lc1[1])} ${fmtPdfNum(lc2[0])} ${fmtPdfNum(lc2[1])} ${fmtPdfNum(lp[0])} ${fmtPdfNum(lp[1])} c`);
       }
     }
-    parts.push(pathEdit.paintOp || (pathEdit.hasFill && pathEdit.hasStroke ? 'B' : (pathEdit.hasFill ? 'f' : 'S')));
+    const origEo = pathEdit.paintOp && pathEdit.paintOp.endsWith('*');
+    let finalOp = pathEdit.paintOp;
+    if (pathEdit.hasFill && pathEdit.hasStroke) finalOp = origEo ? 'B*' : 'B';
+    else if (pathEdit.hasFill) finalOp = origEo ? 'f*' : 'f';
+    else if (pathEdit.hasStroke) finalOp = 'S';
+    parts.push(finalOp || 'f');
     parts.push('Q\n');
     return parts.join('\n');
   }

@@ -15,11 +15,162 @@
   <link rel="shortcut icon" href="./favicon.ico?v=160" />
   <link rel="apple-touch-icon" href="./icon-128.png?v=160" />
   <link rel="manifest" href="./manifest.json?v=160" />
-  <link rel="stylesheet" href="./style.css?v=160" />
-  <link rel="stylesheet" href="./suite-controls.css?v=160" />
+  <link rel="stylesheet" href="./style.css?v=240" />
+  <link rel="stylesheet" href="./suite-controls.css?v=240" />
 </head>
 <body>
   <div id="app" class="app-shell">
+    <!-- CLASSIC DESKTOP STUDIO MENU BAR (File · Edit · View · Object · Text · Prepress · Export) -->
+    <nav id="studioMenuBar" class="studio-menubar" role="menubar" aria-label="Μενού εφαρμογής">
+      <div class="mb-item" data-menu="file">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Αρχείο</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="file-new"><span>Νέο έγγραφο A4</span><em>Ctrl+N</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-open"><span>Άνοιγμα (PDF, CDR, AI, EPS, SVG)…</span><em>Ctrl+O</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-imgs-pdf"><span>Εικόνες → PDF…</span><em>Img</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="file-save"><span>Αποθήκευση…</span><em>Ctrl+S</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-save-as"><span>Αποθήκευση ως…</span><em>Ctrl+Shift+S</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-export"><span>Εξαγωγή Studio (12 μορφές)…</span><em>Ctrl+Shift+E</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="file-merge"><span>Ένωση με άλλο PDF (Merge)…</span><em>Merge</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-split"><span>Εξαγωγή / Διαχωρισμός σελίδων…</span><em>Split</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="file-print"><span>Εκτύπωση…</span><em>Ctrl+P</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-info"><span>Ιδιότητες &amp; Μεταδεδομένα</span><em>Info</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-reveal"><span>Άνοιγμα φακέλου αρχείου</span><em>Folder</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="edit">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Επεξεργασία</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="edit-undo"><span>Αναίρεση</span><em>Ctrl+Z</em></button>
+          <button class="menu-item" role="menuitem" data-act="edit-redo"><span>Επανάληψη</span><em>Ctrl+Y</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="edit-cut"><span>Αποκοπή</span><em>Ctrl+X</em></button>
+          <button class="menu-item" role="menuitem" data-act="edit-copy"><span>Αντιγραφή</span><em>Ctrl+C</em></button>
+          <button class="menu-item" role="menuitem" data-act="edit-paste"><span>Επικόλληση</span><em>Ctrl+V</em></button>
+          <button class="menu-item" role="menuitem" data-act="edit-dup"><span>Διπλότυπο</span><em>Ctrl+D</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="edit-select-all"><span>Επιλογή όλων (σελίδα)</span><em>Ctrl+A</em></button>
+          <button class="menu-item" role="menuitem" data-act="edit-deselect"><span>Αποεπιλογή</span><em>Esc</em></button>
+          <button class="menu-item danger" role="menuitem" data-act="edit-delete"><span>Διαγραφή επιλογής</span><em>Del</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="edit-search"><span>Αναζήτηση κειμένου…</span><em>Ctrl+F</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="view">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Προβολή</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="view-zoom-in"><span>Μεγέθυνση</span><em>Ctrl++</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-zoom-out"><span>Σμίκρυνση</span><em>Ctrl+−</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-fit"><span>Προσαρμογή σελίδας</span><em>Ctrl+0</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-100"><span>Πραγματικό μέγεθος 100%</span><em>Ctrl+1</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="view-single"><span>Μονή σελίδα</span><em>1</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-spread"><span>Διπλή σελίδα (Spread)</span><em>2</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-thumbs"><span>Πάνελ σελίδων (Thumbnails)</span><em>Pages</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="view-rulers"><span>Χάρακες &amp; Οδηγοί (Rulers)</span><em>Ctrl+R</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-clear-guides"><span>Καθαρισμός όλων των οδηγών</span><em>Guides</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-trim"><span>Οδηγοί Trim / Bleed / Safe 3mm</span><em>Ctrl+Shift+G</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="view-theme"><span>Αλλαγή θέματος (Dark / Light)</span><em>Theme</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="object">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Αντικείμενο</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="obj-points"><span>Επεξεργασία Σημείων / Κόμβων</span><em>D</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-flip-h"><span>Οριζόντια αναστροφή (Flip H)</span><em>⇄</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-flip-v"><span>Κάθετη αναστροφή (Flip V)</span><em>⇅</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-rot-cw"><span>Περιστροφή αντικειμένου +90°</span><em>↻ 90°</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-rot-ccw"><span>Περιστροφή αντικειμένου −90°</span><em>↺ 90°</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="obj-center-page"><span>Κεντράρισμα στη σελίδα (Corel)</span><em>Alt+P</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-align-left"><span>Στοίχιση Αριστερά</span><em>⫷</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-align-centerH"><span>Κεντράρισμα Οριζόντια</span><em>⫿</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-align-right"><span>Στοίχιση Δεξιά</span><em>⫸</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-align-top"><span>Στοίχιση Πάνω</span><em>⫪</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-align-bottom"><span>Στοίχιση Κάτω</span><em>⫯</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="obj-front"><span>Φέρε μπροστά (Bring Forward)</span><em>Ctrl+Shift+]</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-back"><span>Στείλε πίσω (Send Backward)</span><em>Ctrl+Shift+[</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-swap-fs"><span>Εναλλαγή Fill ↔ Stroke</span><em>Shift+X</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="page-boxes"><span>TrimBox &amp; BleedBox σελίδας…</span><em>Boxes</em></button>
+          <button class="menu-item" role="menuitem" data-act="page-add"><span>Προσθήκη κενής σελίδας</span><em>+ Page</em></button>
+          <button class="menu-item" role="menuitem" data-act="page-rot-cw"><span>Περιστροφή σελίδας +90°</span><em>↻ Page</em></button>
+          <button class="menu-item" role="menuitem" data-act="page-rot-all"><span>Περιστροφή όλων των σελίδων +90°</span><em>↻ All</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="text">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Κείμενο</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="text-tool"><span>Εργαλείο Κειμένου Pro</span><em>T</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="text-bold"><span>Έντονα (Bold)</span><em>Ctrl+B</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-italic"><span>Πλάγια (Italic)</span><em>Ctrl+I</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-underline"><span>Υπογράμμιση (Underline)</span><em>Ctrl+U</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-strike"><span>Διαγράμμιση (Strikethrough)</span><em>S̶</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-upper"><span>ΚΕΦΑΛΑΙΑ (χωρίς τόνους)</span><em>Ctrl+Shift+K</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="text-align-left"><span>Στοίχιση Αριστερά</span><em>Ctrl+Shift+L</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-align-center"><span>Στοίχιση Κέντρο</span><em>Ctrl+Shift+E</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-align-right"><span>Στοίχιση Δεξιά</span><em>Ctrl+Shift+R</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-align-justify"><span>Πλήρης Στοίχιση (Justify)</span><em>Ctrl+Shift+J</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="text-inc"><span>Αύξηση μεγέθους (+2 pt)</span><em>Ctrl+Shift+.</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-dec"><span>Μείωση μεγέθους (−2 pt)</span><em>Ctrl+Shift+,</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-shadow"><span>Απαλή σκιά κειμένου (Drop Shadow)</span><em>Shadow</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-typo-pop"><span>Διάστιχο, Αραιογράφηση &amp; Περίγραμμα…</span><em>Τύπος</em></button>
+          <button class="menu-item" role="menuitem" data-act="text-reset"><span>Επαναφορά τυπογραφίας</span><em>Reset</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="prepress">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Prepress</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="pp-open"><span>Prepress &amp; Preflight Inspector</span><em>Shift+P</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-rgb"><span>Εντοπισμός RGB αντικειμένων</span><em>RGB</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-dpi"><span>Επισήμανση Low DPI (&lt;300 DPI)</span><em>DPI</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-trim"><span>Οδηγοί Trim / Bleed / Safe 3mm</span><em>Ctrl+Shift+G</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="pp-eyedrop"><span>Πιπέτα Χρώματος &amp; CMYK/TAC%</span><em>I</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-measure"><span>Χάρακας Μέτρησης mm</span><em>L</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="pp-watermark"><span>Υδατογράφημα (Proof)…</span><em>Proof</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-pagenums"><span>Αρίθμηση σελίδων…</span><em>1 / N</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-notes"><span>Σχόλια &amp; Σημειώσεις</span><em>Notes</em></button>
+          <button class="menu-item" role="menuitem" data-act="pp-send-note"><span>Αποστολή Prepress Report → NillyNote</span><em>Note</em></button>
+        </div>
+      </div>
+
+      <div class="mb-item" data-menu="export">
+        <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Εξαγωγή</button>
+        <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="exp-studio"><span>Άνοιγμα Export Studio (Όλες οι μορφές)…</span><em>Ctrl+Shift+E</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="exp-pdf-cmyk"><span>PDF Εκτύπωσης (CMYK FOGRA39)</span><em>.pdf</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-ai-cmyk"><span>Adobe Illustrator Vector (CMYK)</span><em>.ai</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-eps-cmyk"><span>CorelDRAW / Print Vector EPS (CMYK)</span><em>.eps</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-svg"><span>Pure Vector SVG (διαστάσεις mm)</span><em>.svg</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="exp-png"><span>Εικόνα PNG (300 DPI)</span><em>.png</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-jpg"><span>Εικόνα JPG (300 DPI)</span><em>.jpg</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-tiff"><span>Εικόνα TIFF Εκτύπωσης (300 DPI)</span><em>.tif</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="exp-rtf"><span>Έγγραφο Word (.rtf)</span><em>.rtf</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-txt"><span>Απλό Κείμενο (.txt)</span><em>.txt</em></button>
+          <button class="menu-item" role="menuitem" data-act="exp-report"><span>Prepress HTML Report</span><em>.html</em></button>
+        </div>
+      </div>
+    </nav>
+
     <!-- TOP STUDIO BAR (Calm default view — Edit tools appear ONLY in Edit Mode!) -->
     <header class="topbar">
       <div class="topbar-left">
@@ -851,41 +1002,67 @@
     </div>
   </div>
 
-  <!-- MODAL 9: UNIVERSAL PRO EXPORT (PNG / JPG / WebP / TIFF / BMP / SVG / Word / TXT / Report) -->
+  <!-- MODAL 9: UNIVERSAL PRO EXPORT STUDIO (ALL 12 VECTOR, PRINT, IMAGE & DOCUMENT FORMATS!) -->
   <div id="modalExportImgs" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlExpImgs" hidden>
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2 id="ttlExpImgs">Εξαγωγή PDF (Όλες οι Μορφές)</h2>
-          <p id="lblExportImgsMeta" class="modal-sub">Εικόνες εκτύπωσης/web, διανυσματικό SVG σε mm, Word, TXT ή Prepress Report</p>
+          <h2 id="ttlExpImgs">Εξαγωγή Studio (Όλες οι Μορφές)</h2>
+          <p id="lblExportImgsMeta" class="modal-sub">Vector (PDF, AI, EPS, SVG), Εικόνες (PNG, JPG, WebP, TIFF, BMP), Word, TXT &amp; Prepress Report</p>
         </div>
         <button class="icon-btn sm" data-close="modalExportImgs" aria-label="Κλείσιμο">✕</button>
       </div>
       <div class="modal-body">
-        <label class="field-label">Μορφή εξαγωγής</label>
-        <div class="exp-fmt-grid" id="expFmtRow">
-          <button class="seg-btn active" data-fmt="png">PNG</button>
-          <button class="seg-btn" data-fmt="jpeg">JPG</button>
-          <button class="seg-btn" data-fmt="webp">WebP</button>
-          <button class="seg-btn" data-fmt="tiff">TIFF (Print)</button>
-          <button class="seg-btn" data-fmt="bmp">BMP</button>
-          <button class="seg-btn" data-fmt="svg">SVG (mm)</button>
-          <button class="seg-btn" data-fmt="rtf">Word (.rtf)</button>
-          <button class="seg-btn" data-fmt="txt">Κείμενο (.txt)</button>
-          <button class="seg-btn" data-fmt="report">Prepress HTML</button>
+        <div id="expFmtRow" class="exp-fmt-sections">
+          <div class="exp-cat-lbl">Διανυσματικά &amp; Εκτύπωση (100% Vector — χωρίς pixel)</div>
+          <div class="exp-fmt-grid four">
+            <button type="button" class="seg-btn" data-fmt="pdf">PDF (Vector)</button>
+            <button type="button" class="seg-btn" data-fmt="ai">Illustrator (.ai)</button>
+            <button type="button" class="seg-btn" data-fmt="eps">Corel (.eps)</button>
+            <button type="button" class="seg-btn" data-fmt="svg">SVG (Vector mm)</button>
+          </div>
+
+          <div class="exp-cat-lbl">Εικόνες Υψηλής Ανάλυσης (Raster DPI)</div>
+          <div class="exp-fmt-grid five">
+            <button type="button" class="seg-btn active" data-fmt="png">PNG</button>
+            <button type="button" class="seg-btn" data-fmt="jpeg">JPG</button>
+            <button type="button" class="seg-btn" data-fmt="webp">WebP</button>
+            <button type="button" class="seg-btn" data-fmt="tiff">TIFF Print</button>
+            <button type="button" class="seg-btn" data-fmt="bmp">BMP</button>
+          </div>
+
+          <div class="exp-cat-lbl">Έγγραφα &amp; Αναφορές</div>
+          <div class="exp-fmt-grid">
+            <button type="button" class="seg-btn" data-fmt="rtf">Word (.rtf)</button>
+            <button type="button" class="seg-btn" data-fmt="txt">Κείμενο (.txt)</button>
+            <button type="button" class="seg-btn" data-fmt="report">Prepress HTML</button>
+          </div>
+        </div>
+
+        <div id="expVectorOpts" hidden>
+          <label class="field-label">Χρωματικός Χώρος Εκτύπωσης (Vector)</label>
+          <div class="seg-row four" id="expColorRow">
+            <button type="button" class="seg-btn active" data-expcs="original">Αρχικό</button>
+            <button type="button" class="seg-btn" data-expcs="cmyk">CMYK (FOGRA39)</button>
+            <button type="button" class="seg-btn" data-expcs="rgb">RGB (Οθόνη)</button>
+            <button type="button" class="seg-btn" data-expcs="gray">Gray (100% K)</button>
+          </div>
+        </div>
+
+        <div id="expScopeWrap">
+          <label class="field-label">Ποιες σελίδες</label>
+          <div class="seg-row two" id="expScopeRow">
+            <button type="button" class="seg-btn active" data-scope="current">Τρέχουσα σελίδα</button>
+            <button type="button" class="seg-btn" data-scope="all">Όλες οι σελίδες</button>
+          </div>
         </div>
 
         <div id="expRasterOpts">
-          <label class="field-label">Ποιες σελίδες</label>
-          <div class="seg-row two" id="expScopeRow">
-            <button class="seg-btn active" data-scope="current">Τρέχουσα σελίδα</button>
-            <button class="seg-btn" data-scope="all">Όλες οι σελίδες</button>
-          </div>
           <label class="field-label">Ανάλυση (DPI)</label>
           <div class="seg-row" id="expDpiRow">
-            <button class="seg-btn" data-dpi="150">150 DPI (Web)</button>
-            <button class="seg-btn active" data-dpi="300">300 DPI (Εκτύπωση)</button>
-            <button class="seg-btn" data-dpi="600">600 DPI (Ultra)</button>
+            <button type="button" class="seg-btn" data-dpi="150">150 DPI (Web)</button>
+            <button type="button" class="seg-btn active" data-dpi="300">300 DPI (Εκτύπωση)</button>
+            <button type="button" class="seg-btn" data-dpi="600">600 DPI (Ultra)</button>
           </div>
           <div class="sheet-toolbar" id="expQualityRow" style="margin-top:8px;" hidden>
             <label class="range-inline" style="width:100%;justify-content:space-between;">
@@ -920,7 +1097,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v1.6.3 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v2.4.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
@@ -975,18 +1152,32 @@
     </div>
   </div>
 
-  <!-- OBJECT CONTEXT MENU (Right-Click in Edit Mode — Ariakit Monochrome) -->
+  <!-- OBJECT & CANVAS CONTEXT MENU (Right-Click Studio Menu — Fixed Width, Never Stretches!) -->
   <div id="objContextMenu" class="popover-menu obj-context-menu" role="menu" aria-label="Ενέργειες αντικειμένου" hidden>
+    <button class="menu-item" role="menuitem" data-ctx="cut"><span>Αποκοπή</span><em>Ctrl+X</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="copy"><span>Αντιγραφή</span><em>Ctrl+C</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="paste"><span>Επικόλληση</span><em>Ctrl+V</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="duplicate"><span>Διπλότυπο</span><em>Ctrl+D</em></button>
+    <div class="menu-sep" data-ctx-sep="edit"></div>
     <button class="menu-item" role="menuitem" data-ctx="edit-text"><span>Επεξεργασία κειμένου</span><em>Enter</em></button>
-    <button class="menu-item" role="menuitem" data-ctx="edit-points"><span>Επεξεργασία σημείων</span><em>D</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="edit-points"><span>Επεξεργασία σημείων / κόμβων</span><em>D</em></button>
     <button class="menu-item" role="menuitem" data-ctx="replace-img"><span>Αντικατάσταση εικόνας…</span><em>Img</em></button>
+    <div class="menu-sep" data-ctx-sep="xform"></div>
     <button class="menu-item" role="menuitem" data-ctx="flip-h"><span>Οριζόντια αναστροφή</span><em>⇄</em></button>
     <button class="menu-item" role="menuitem" data-ctx="flip-v"><span>Κάθετη αναστροφή</span><em>⇅</em></button>
-    <div class="menu-sep" data-ctx-sep="1"></div>
-    <button class="menu-item" role="menuitem" data-ctx="duplicate"><span>Διπλότυπο</span><em>Ctrl+D</em></button>
-    <button class="menu-item" role="menuitem" data-ctx="front"><span>Φέρε μπροστά</span><em>⤒</em></button>
-    <button class="menu-item" role="menuitem" data-ctx="back"><span>Στείλε πίσω</span><em>⤓</em></button>
-    <div class="menu-sep"></div>
+    <button class="menu-item" role="menuitem" data-ctx="rot-cw"><span>Περιστροφή +90°</span><em>↻ 90°</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="rot-ccw"><span>Περιστροφή −90°</span><em>↺ 90°</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="center-page"><span>Κεντράρισμα στη σελίδα</span><em>Alt+P</em></button>
+    <div class="menu-sep" data-ctx-sep="order"></div>
+    <button class="menu-item" role="menuitem" data-ctx="front"><span>Φέρε μπροστά</span><em>Ctrl+Shift+]</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="back"><span>Στείλε πίσω</span><em>Ctrl+Shift+[</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="swap-fs"><span>Εναλλαγή Fill ↔ Stroke</span><em>Shift+X</em></button>
+    <div class="menu-sep" data-ctx-sep="canvas"></div>
+    <button class="menu-item" role="menuitem" data-ctx="select-all"><span>Επιλογή όλων</span><em>Ctrl+A</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="undo"><span>Αναίρεση</span><em>Ctrl+Z</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="redo"><span>Επανάληψη</span><em>Ctrl+Y</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="export"><span>Εξαγωγή Studio…</span><em>Ctrl+Shift+E</em></button>
+    <div class="menu-sep" data-ctx-sep="del"></div>
     <button class="menu-item danger" role="menuitem" data-ctx="delete"><span>Διαγραφή</span><em>Del</em></button>
   </div>
 
@@ -996,11 +1187,11 @@
   <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=230"></script>
-  <script src="./pdf-editor-engine.js?v=230"></script>
-  <script src="./vector-importers.js?v=230"></script>
-  <script src="./studio-tools.js?v=230"></script>
-  <script src="./app.js?v=230"></script>
-  <script src="./suite-controls.js?v=230"></script>
+  <script src="./prepress.js?v=240"></script>
+  <script src="./pdf-editor-engine.js?v=240"></script>
+  <script src="./vector-importers.js?v=240"></script>
+  <script src="./studio-tools.js?v=240"></script>
+  <script src="./app.js?v=240"></script>
+  <script src="./suite-controls.js?v=240"></script>
 </body>
 </html>
