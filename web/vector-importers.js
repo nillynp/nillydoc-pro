@@ -881,40 +881,151 @@
   }
 
   // ==========================================================================
-  // 3. CORELDRAW (.CDR / .CDT / .CMX / .DES) NATIVE VECTOR + PREVIEW IMPORTER
-  // Supports BOTH CorelDRAW X4-2025 ZIP containers AND Classic RIFF v7-X3!
+  // 3. CORELDRAW (.CDR / .CDT / .CMX / .DES) UNIVERSAL VECTOR IMPORTER (v7–2025)
+  // Supports:
+  //   - CorelDRAW X6–2025 ZIP (content/root.dat + content/dataFileList.dat + content/data/*.dat)
+  //   - CorelDRAW X4–X5 ZIP (content/riffData.cdr + LIST cmpr block-size tables)
+  //   - Classic CorelDRAW v7–X3 RIFF (LIST cmpr block-size tables + uncompressed)
+  //   - Automatic high-res preview fallback if a file is bitmap-only / encrypted
   // ==========================================================================
-  function parseCorelColor(dv, off, end) {
-    if (off + 12 > end) return null;
-    const model = dv.getUint16(off, true);
+  function decodeCorelColorAt(u8, dv, offModel, offBytes) {
+    if (offBytes + 4 > u8.length || offModel + 2 > u8.length) return null;
+    const model = dv.getUint16(offModel, true);
+    const b0 = u8[offBytes], b1 = u8[offBytes + 1], b2 = u8[offBytes + 2], b3 = u8[offBytes + 3];
     if (model === 2 || model === 3 || model === 4) {
-      // CMYK (0..100 or 0..255 depending on model 2 vs 3/4)
-      const c = dv.getUint8(off + 8), m = dv.getUint8(off + 9), y = dv.getUint8(off + 10), k = dv.getUint8(off + 11);
-      const scale = (model === 2 || (c <= 100 && m <= 100 && y <= 100 && k <= 100)) ? 100 : 255;
-      return { kind: 'cmyk', vals: [clamp(c / scale, 0, 1), clamp(m / scale, 0, 1), clamp(y / scale, 0, 1), clamp(k / scale, 0, 1)] };
+      const scale = (model === 2 || (b0 <= 100 && b1 <= 100 && b2 <= 100 && b3 <= 100)) ? 100 : 255;
+      return { kind: 'cmyk', vals: [clamp(b0 / scale, 0, 1), clamp(b1 / scale, 0, 1), clamp(b2 / scale, 0, 1), clamp(b3 / scale, 0, 1)] };
+    }
+    if (model === 0x11) {
+      // CMYK255 (0..255 per channel — very common in CorelDRAW X4–2025!)
+      return { kind: 'cmyk', vals: [b0 / 255, b1 / 255, b2 / 255, b3 / 255] };
     }
     if (model === 5 || model === 6) {
-      // BGR / RGB
-      const b = dv.getUint8(off + 8), g = dv.getUint8(off + 9), r = dv.getUint8(off + 10);
-      return { kind: 'rgb', vals: [r / 255, g / 255, b / 255] };
+      // BGR (model 5) / RGB (model 6)
+      return model === 5
+        ? { kind: 'rgb', vals: [b2 / 255, b1 / 255, b0 / 255] }
+        : { kind: 'rgb', vals: [b0 / 255, b1 / 255, b2 / 255] };
     }
     if (model === 9) {
-      const gr = dv.getUint8(off + 8) / 255;
-      return { kind: 'rgb', vals: [gr, gr, gr] };
+      return { kind: 'gray', vals: [b0 / 255] };
     }
     return null;
   }
 
-  async function parseCorelRiffDocument(riffBytes, externalDataMap) {
-    const dv = new DataView(riffBytes.buffer, riffBytes.byteOffset, riffBytes.byteLength);
-    if (riffBytes.length < 16 || asciiOf(riffBytes, 0, 4) !== 'RIFF') return null;
+  function findCorelX6Color(u8, dv, startOff) {
+    // CorelDRAW X6–2025 embeds a 5-byte marker [01 0C 00 00 00] followed by u16 model (+5) and 4 color bytes (+13)
+    const lim = u8.length - 17;
+    for (let i = startOff; i <= lim; i++) {
+      if (u8[i] === 0x01 && u8[i + 1] === 0x0C && u8[i + 2] === 0x00 && u8[i + 3] === 0x00 && u8[i + 4] === 0x00) {
+        const col = decodeCorelColorAt(u8, dv, i + 5, i + 13);
+        if (col) return col;
+      }
+    }
+    return null;
+  }
+
+  function mulCorelMat(a, b) {
+    return [
+      a[0] * b[0] + a[1] * b[3],
+      a[0] * b[1] + a[1] * b[4],
+      a[0] * b[2] + a[1] * b[5] + a[2],
+      a[3] * b[0] + a[4] * b[3],
+      a[3] * b[1] + a[4] * b[4],
+      a[3] * b[2] + a[4] * b[5] + a[5]
+    ];
+  }
+
+  function parseCorelTrfd(buf) {
+    if (!buf || buf.length < 64) return null;
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    // X6–2025: u16 type 0x0008 at offset 32 -> 6 IEEE-754 doubles at offset 40
+    // v7–X5:   u16 type 0x0008 at offset 24 -> 6 IEEE-754 doubles at offset 32
+    const tryOffsets = [];
+    if (buf.length >= 88 && dv.getUint16(32, true) === 8) tryOffsets.push(40);
+    else if (buf.length >= 80 && dv.getUint16(24, true) === 8) tryOffsets.push(32);
+    else {
+      if (buf.length >= 88) tryOffsets.push(40);
+      if (buf.length >= 80) tryOffsets.push(32);
+      if (buf.length >= 64) tryOffsets.push(16);
+    }
+    for (const off of tryOffsets) {
+      if (off + 48 > buf.length) continue;
+      const a = dv.getFloat64(off, true), b = dv.getFloat64(off + 8, true), tx = dv.getFloat64(off + 16, true);
+      const c = dv.getFloat64(off + 24, true), d = dv.getFloat64(off + 32, true), ty = dv.getFloat64(off + 40, true);
+      const linMag = Math.hypot(a, b, c, d);
+      if ([a, b, tx, c, d, ty].every(Number.isFinite) && linMag > 1e-6 && linMag < 1e4 && Math.abs(tx) < 1e10 && Math.abs(ty) < 1e10) {
+        return [a, b, tx, c, d, ty];
+      }
+    }
+    return null;
+  }
+
+  async function decompressCorelCmpr(body) {
+    if (!body || body.length < 28) return null;
+    const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
+    const compLen = dv.getUint32(0, true);
+    const blocksLen = dv.getUint32(8, true);
+    const sig = asciiOf(body, 16, 4);
+    const z1Start = sig === 'CPng' ? 24 : 16;
+    // Note: compLen INCLUDES the 8-byte 'CPng'+flags header at offset 16..23!
+    // Chromium DecompressionStream('deflate') requires exact stream end with ZERO trailing bytes.
+    const z1End = Math.min(body.length, sig === 'CPng' ? (16 + compLen) : (16 + compLen));
+    if (z1Start >= z1End) return null;
+
+    let mainData = null;
+    try {
+      mainData = await inflateBytes(body.subarray(z1Start, z1End), 'deflate');
+    } catch (_) {
+      try { mainData = await inflateBytes(body.subarray(z1Start, Math.min(body.length, z1Start + compLen)), 'deflate'); } catch (_2) { return null; }
+    }
+    if (!mainData || mainData.length < 8) return null;
+
+    // Locate second 'CPng' header containing the uint32[] block-size lookup table!
+    let sizes = null;
+    const searchFrom = Math.max(z1Start, z1End - 16);
+    const relP2 = findBytes(body.subarray(searchFrom), 'CPng', body.length - searchFrom);
+    if (relP2 >= 0) {
+      const p2 = searchFrom + relP2;
+      const z2Start = p2 + 8;
+      const z2End = blocksLen > 8 ? Math.min(body.length, p2 + blocksLen) : body.length;
+      if (z2Start < z2End) {
+        try {
+          const sBytes = await inflateBytes(body.subarray(z2Start, z2End), 'deflate');
+          if (sBytes && sBytes.length >= 4) {
+            const sdv = new DataView(sBytes.buffer, sBytes.byteOffset, sBytes.byteLength);
+            const count = Math.floor(sBytes.length / 4);
+            sizes = new Uint32Array(count);
+            for (let i = 0; i < count; i++) sizes[i] = sdv.getUint32(i * 4, true);
+          }
+        } catch (_) {}
+      }
+    }
+    return { data: mainData, sizes };
+  }
+
+  async function parseCorelRiffDocument(riffBytes, x6DataFiles) {
+    if (!riffBytes || riffBytes.length < 16 || asciiOf(riffBytes, 0, 4) !== 'RIFF') return null;
+    const isX6 = Array.isArray(x6DataFiles) && x6DataFiles.length > 0;
     const form = asciiOf(riffBytes, 8, 4);
     let cdrVer = 12;
     if (form.startsWith('CDR')) {
       const ch = form.charCodeAt(3);
-      if (ch >= 48 && ch <= 57) cdrVer = ch - 48; // '7'..'9'
-      else if (ch >= 65 && ch <= 90) cdrVer = ch - 55; // 'A'=10..'G'=16
+      if (ch >= 48 && ch <= 57) cdrVer = ch - 48;
+      else if (ch >= 65 && ch <= 90) cdrVer = ch - 55;
     }
+
+    const resolveChunk = (slice) => {
+      if (isX6 && slice.length === 16) {
+        const dv = new DataView(slice.buffer, slice.byteOffset, slice.byteLength);
+        const fidx = dv.getUint32(0, true);
+        const ln = dv.getUint32(4, true);
+        const off = dv.getUint32(8, true);
+        const df = x6DataFiles[fidx];
+        if (df && off + ln <= df.length) return df.subarray(off, off + ln);
+        return new Uint8Array(0);
+      }
+      return slice;
+    };
 
     const fills = new Map();
     const outlines = new Map();
@@ -922,41 +1033,57 @@
     let curPage = null;
     let docW = 595.28, docH = 841.89;
     let dispDib = null;
-
-    // CorelDRAW coordinate unit: v7+ = 0.1 micron (1/10000 mm -> 0.000283464567 pt), v5/6 = 1/1000 inch (0.072 pt)
+    let pageCounter = 0;
     const coordToPt = cdrVer >= 7 ? (PT_PER_MM / 10000) : 0.072;
 
     const ensurePage = () => {
       if (!curPage) {
-        curPage = { widthPt: docW, heightPt: docH, ops: [], texts: [], vectorCount: 0 };
+        curPage = { widthPt: docW, heightPt: docH, objects: [], texts: [], vectorCount: 0, isMaster: false };
         pages.push(curPage);
       }
       return curPage;
     };
 
-    const parseLodaObject = (buf, objMatrix) => {
-      if (buf.length < 16) return;
+    const parseLodaObject = (buf, objMatrix, targetPage) => {
+      if (!buf || buf.length < 16) return;
       const ldv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-      const numArgs = ldv.getUint32(0, true);
-      const argsOff = ldv.getUint32(4, true);
-      const typesOff = ldv.getUint32(8, true);
-      const objType = ldv.getUint32(12, true);
+
+      // Auto-detect X4–2025 & v12 header [csize, numArgs, argsOff, typesOff, objType] vs legacy [numArgs, argsOff, typesOff, objType]
+      let numArgs, argsOff, typesOff, objType, hasEndOff = false;
+      const w0 = ldv.getUint32(0, true);
+      if (buf.length >= 20 && (w0 === buf.length || (w0 > 64 && ldv.getUint32(4, true) > 0 && ldv.getUint32(4, true) <= 64))) {
+        numArgs = ldv.getUint32(4, true);
+        argsOff = ldv.getUint32(8, true);
+        typesOff = ldv.getUint32(12, true);
+        objType = ldv.getUint32(16, true);
+        hasEndOff = argsOff + (numArgs + 1) * 4 <= buf.length;
+      } else {
+        numArgs = w0;
+        argsOff = ldv.getUint32(4, true);
+        typesOff = ldv.getUint32(8, true);
+        objType = ldv.getUint32(12, true);
+      }
       if (numArgs === 0 || numArgs > 64 || argsOff + numArgs * 4 > buf.length || typesOff + numArgs * 4 > buf.length) return;
 
       let fillId = null, outlId = null, coordsStart = -1, coordsEnd = -1;
       for (let i = 0; i < numArgs; i++) {
         const aType = ldv.getUint32(typesOff + (numArgs - 1 - i) * 4, true);
         const aOff = ldv.getUint32(argsOff + i * 4, true);
-        const nextOff = i + 1 < numArgs ? ldv.getUint32(argsOff + (i + 1) * 4, true) : typesOff;
+        const nextOff = (i + 1 < numArgs || hasEndOff)
+          ? ldv.getUint32(argsOff + (i + 1) * 4, true)
+          : typesOff;
         if (aOff >= buf.length) continue;
         if (aType === 0x14 && aOff + 4 <= buf.length) fillId = ldv.getUint32(aOff, true);
         else if (aType === 0x0A && aOff + 4 <= buf.length) outlId = ldv.getUint32(aOff, true);
-        else if (aType === 0x1E) { coordsStart = aOff; coordsEnd = Math.min(buf.length, nextOff > aOff ? nextOff : buf.length); }
+        else if (aType === 0x1E) {
+          coordsStart = aOff;
+          coordsEnd = Math.min(buf.length, (nextOff > aOff && nextOff <= buf.length) ? nextOff : buf.length);
+        }
       }
       if (coordsStart < 0 || coordsEnd <= coordsStart + 4) return;
 
-      const pg = ensurePage();
-      const ox = pg.widthPt / 2, oy = pg.heightPt / 2; // CorelDRAW origin (0,0) is page center!
+      const pg = targetPage || ensurePage();
+      const ox = pg.widthPt / 2, oy = pg.heightPt / 2;
       const toPagePt = (cx, cy) => {
         if (objMatrix) {
           const tx = objMatrix[0] * cx + objMatrix[1] * cy + objMatrix[2];
@@ -968,7 +1095,6 @@
 
       const cmds = [];
       if (objType === 1 && coordsStart + 8 <= coordsEnd) {
-        // Corel Rectangle: int32 w, int32 h (from 0..w, 0..h before trfd matrix!)
         const rw = ldv.getInt32(coordsStart, true);
         const rh = ldv.getInt32(coordsStart + 4, true);
         if (Math.abs(rw) > 10 && Math.abs(rh) > 10) {
@@ -976,7 +1102,6 @@
           cmds.push(`${fmt(p0[0])} ${fmt(p0[1])} m`, `${fmt(p1[0])} ${fmt(p1[1])} l`, `${fmt(p2[0])} ${fmt(p2[1])} l`, `${fmt(p3[0])} ${fmt(p3[1])} l`, 'h');
         }
       } else if (objType === 2 && coordsStart + 8 <= coordsEnd) {
-        // Corel Ellipse: int32 rx, int32 ry
         const rx = Math.abs(ldv.getInt32(coordsStart, true)) / 2;
         const ry = Math.abs(ldv.getInt32(coordsStart + 4, true)) / 2;
         if (rx > 10 && ry > 10) {
@@ -994,42 +1119,55 @@
             'h'
           );
         }
-      } else if ((objType === 3 || objType === 4) && coordsStart + 6 <= coordsEnd) {
-        // Corel Curve / Polygon: uint16/uint32 pointCount, (int32 x, int32 y)[n], uint8 types[n]
-        let ptCount = ldv.getUint16(coordsStart, true);
+      } else if ((objType === 3 || objType === 20) && coordsStart + 6 <= coordsEnd) {
+        let ptCount = ldv.getUint32(coordsStart, true);
         let ptsOff = coordsStart + 4;
-        if (ptCount === 0 || ptsOff + ptCount * 9 > coordsEnd) {
-          ptCount = ldv.getUint32(coordsStart, true);
+        if (ptCount === 0 || ptCount > 50000 || ptsOff + ptCount * 9 > coordsEnd) {
+          ptCount = ldv.getUint16(coordsStart, true);
           ptsOff = coordsStart + 4;
         }
-        if (ptCount >= 2 && ptCount <= 5000 && ptsOff + ptCount * 9 <= coordsEnd) {
+        if (ptCount >= 2 && ptCount <= 50000 && ptsOff + ptCount * 9 <= coordsEnd) {
           const typesArrOff = ptsOff + ptCount * 8;
-          const pts = [];
-          const nTypes = [];
+          const pts = new Array(ptCount);
+          const nTypes = new Uint8Array(ptCount);
           for (let k = 0; k < ptCount; k++) {
             const x = ldv.getInt32(ptsOff + k * 8, true);
             const y = ldv.getInt32(ptsOff + k * 8 + 4, true);
-            pts.push(toPagePt(x, y));
-            nTypes.push(buf[typesArrOff + k]);
+            pts[k] = toPagePt(x, y);
+            nTypes[k] = buf[typesArrOff + k];
           }
+          // CorelDRAW Bezier layout: [anchor0] [ctrl1 (0xC0)] [ctrl2 (0xC0)] [anchor1 (0x80)]!
+          // (Also supports synthetic [0x80, ctrl2, end] fallback if no 0xC0 precedes 0x80!)
           let k = 0;
           while (k < ptCount) {
             const nt = nTypes[k];
             const kind = nt & 0xC0;
+            const closed = !!(nt & 0x08);
             if (kind === 0x00 || k === 0) {
               cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} m`);
               k++;
             } else if (kind === 0x40) {
               cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} l`);
-              if (nt & 0x08) cmds.push('h');
+              if (closed) cmds.push('h');
               k++;
-            } else if (kind === 0x80 && k + 2 < ptCount) {
-              // Cubic Bezier: control1 = pts[k], control2 = pts[k+1], end = pts[k+2]
-              cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} ${fmt(pts[k + 1][0])} ${fmt(pts[k + 1][1])} ${fmt(pts[k + 2][0])} ${fmt(pts[k + 2][1])} c`);
-              if (nTypes[k + 2] & 0x08) cmds.push('h');
-              k += 3;
+            } else if (kind === 0xC0) {
+              // Control point — consumed by the following 0x80 curve anchor!
+              k++;
+            } else if (kind === 0x80) {
+              if (k >= 2 && (nTypes[k - 1] & 0xC0) === 0xC0 && (nTypes[k - 2] & 0xC0) === 0xC0) {
+                cmds.push(`${fmt(pts[k - 2][0])} ${fmt(pts[k - 2][1])} ${fmt(pts[k - 1][0])} ${fmt(pts[k - 1][1])} ${fmt(pts[k][0])} ${fmt(pts[k][1])} c`);
+                if (closed) cmds.push('h');
+                k++;
+              } else if (k + 2 < ptCount && (nTypes[k + 1] & 0xC0) !== 0xC0) {
+                cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} ${fmt(pts[k + 1][0])} ${fmt(pts[k + 1][1])} ${fmt(pts[k + 2][0])} ${fmt(pts[k + 2][1])} c`);
+                if (nTypes[k + 2] & 0x08) cmds.push('h');
+                k += 3;
+              } else {
+                cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} l`);
+                if (closed) cmds.push('h');
+                k++;
+              }
             } else {
-              cmds.push(`${fmt(pts[k][0])} ${fmt(pts[k][1])} l`);
               k++;
             }
           }
@@ -1037,25 +1175,35 @@
       }
 
       if (!cmds.length) return;
-      const fill = fillId !== null ? fills.get(fillId) : null;
+      const hasFillKey = fillId !== null && fills.has(fillId);
+      const fill = hasFillKey ? fills.get(fillId) : null;
       const outl = outlId !== null ? outlines.get(outlId) : null;
-      const useFill = fill || (!outl ? { kind: 'cmyk', vals: [0, 0, 0, 0.85] } : null);
-      pg.ops.push('q');
+      const hasStroke = !!(outl && outl.visible && outl.color);
+      const useFill = fill || (!hasFillKey && !hasStroke ? { kind: 'cmyk', vals: [0, 0, 0, 0.85] } : null);
+      if (!useFill && !hasStroke) return;
+
+      const objOps = ['q'];
       if (useFill) {
-        pg.ops.push(useFill.kind === 'cmyk' ? `${useFill.vals.map(fmt).join(' ')} k` : `${useFill.vals.map(fmt).join(' ')} rg`);
+        if (useFill.kind === 'cmyk') objOps.push(`${useFill.vals.map(fmt).join(' ')} k`);
+        else if (useFill.kind === 'gray') objOps.push(`${fmt(useFill.vals[0])} g`);
+        else objOps.push(`${useFill.vals.map(fmt).join(' ')} rg`);
       }
-      if (outl && outl.color) {
-        pg.ops.push(outl.color.kind === 'cmyk' ? `${outl.color.vals.map(fmt).join(' ')} K` : `${outl.color.vals.map(fmt).join(' ')} RG`);
-        pg.ops.push(`${fmt(clamp(outl.widthPt || 0.75, 0.25, 36))} w`);
+      if (hasStroke) {
+        if (outl.color.kind === 'cmyk') objOps.push(`${outl.color.vals.map(fmt).join(' ')} K`);
+        else if (outl.color.kind === 'gray') objOps.push(`${fmt(outl.color.vals[0])} G`);
+        else objOps.push(`${outl.color.vals.map(fmt).join(' ')} RG`);
+        objOps.push(`${fmt(clamp(outl.widthPt || 0.5, 0.2, 36))} w`);
       }
-      pg.ops.push(cmds.join('\n'));
-      pg.ops.push(useFill && outl ? 'B' : (useFill ? 'f' : 'S'));
-      pg.ops.push('Q');
+      objOps.push(cmds.join('\n'));
+      // Use PDF even-odd fill (f* / B*) matching CorelDRAW's compound path holes (letters, deer logos, rings!)
+      objOps.push(useFill && hasStroke ? 'B*' : (useFill ? 'f*' : 'S'));
+      objOps.push('Q');
+      pg.objects.push(objOps.join('\n'));
       pg.vectorCount++;
     };
 
-    const walkRiff = async (u8, start, end, parentMatrix, depth) => {
-      if (depth > 24) return;
+    const walkRiff = async (u8, start, end, sizes, parentMatrix, depth) => {
+      if (depth > 28) return;
       const rdv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
       let pos = start;
       let localMatrix = parentMatrix;
@@ -1063,117 +1211,189 @@
 
       while (pos + 8 <= end) {
         const id = asciiOf(u8, pos, 4);
-        const sz = rdv.getUint32(pos + 4, true);
+        const rawSz = rdv.getUint32(pos + 4, true);
+        const sz = (sizes && rawSz < sizes.length) ? sizes[rawSz] : rawSz;
         const dStart = pos + 8;
         const dEnd = Math.min(end, dStart + sz);
         const nextPos = dStart + sz + (sz & 1);
-        if (nextPos <= pos) break;
+        if (nextPos <= pos || dEnd > end) break;
 
-        if (id === 'LIST' && dStart + 4 <= dEnd) {
+        if ((id === 'LIST' || id === 'RIFF') && dStart + 4 <= dEnd) {
           const lt = asciiOf(u8, dStart, 4);
-          if (lt === 'cmpr' && dStart + 24 <= dEnd) {
-            // Corel compressed LIST: 4('cmpr') + 4(compSize) + 4(uncompSize) + 4(blocksSize) + 4('CPng') + 4(flags) + zlib stream
-            const compLen = rdv.getUint32(dStart + 4, true);
-            const sig = asciiOf(u8, dStart + 16, 4);
-            const zStart = sig === 'CPng' ? dStart + 24 : dStart + 16;
-            const zEnd = Math.min(dEnd, dStart + 16 + compLen + 16);
-            if (zStart < zEnd) {
-              try {
-                const inflated = await inflateBytes(u8.subarray(zStart, zEnd), 'deflate');
-                if (inflated && inflated.length > 8) await walkRiff(inflated, 0, inflated.length, localMatrix, depth + 1);
-              } catch (_) {}
+          if (id === 'LIST' && lt === 'cmpr' && dStart + 28 <= dEnd) {
+            const dec = await decompressCorelCmpr(u8.subarray(dStart + 4, dEnd));
+            if (dec && dec.data && dec.data.length > 8) {
+              await walkRiff(dec.data, 0, dec.data.length, dec.sizes, localMatrix, depth + 1);
             }
           } else if (lt === 'page') {
-            curPage = { widthPt: docW, heightPt: docH, ops: [], texts: [], vectorCount: 0 };
+            pageCounter++;
+            // In CorelDRAW v12+, page #1 inside root is the Master Page (guides/grid); real pages start at #2!
+            curPage = { widthPt: docW, heightPt: docH, objects: [], texts: [], vectorCount: 0, isMaster: pageCounter === 1 };
             pages.push(curPage);
-            await walkRiff(u8, dStart + 4, dEnd, null, depth + 1);
-          } else if (lt === 'obj ') {
-            await walkRiff(u8, dStart + 4, dEnd, localMatrix, depth + 1);
-          } else if (lt === 'stlt' || lt === 'doc ' || lt === 'layr' || lt === 'grp ' || lt === 'lgob' || lt === 'trfl' || lt === 'fild' || lt === 'outl' || lt === 'filt' || lt === 'txsm') {
-            await walkRiff(u8, dStart + 4, dEnd, localMatrix, depth + 1);
+            await walkRiff(u8, dStart + 4, dEnd, sizes, null, depth + 1);
+          } else if (lt === 'lgob') {
+            // Collect loda + nested trfl/trfd inside lgob together so transform applies cleanly to this object!
+            let lgLoda = null;
+            let lgMat = localMatrix;
+            let lp = dStart + 4;
+            while (lp + 8 <= dEnd) {
+              const lc = asciiOf(u8, lp, 4);
+              const lrs = rdv.getUint32(lp + 4, true);
+              const lsz = (sizes && lrs < sizes.length) ? sizes[lrs] : lrs;
+              const ls = lp + 8, le = Math.min(dEnd, ls + lsz);
+              const lnxt = ls + lsz + (lsz & 1);
+              if (lnxt <= lp || le > dEnd) break;
+              if (lc === 'loda' || lc === 'lodt') {
+                lgLoda = resolveChunk(u8.subarray(ls, le));
+              } else if (lc === 'LIST' && ls + 4 <= le && asciiOf(u8, ls, 4) === 'trfl') {
+                let tp = ls + 4;
+                while (tp + 8 <= le) {
+                  const tc = asciiOf(u8, tp, 4);
+                  const trs = rdv.getUint32(tp + 4, true);
+                  const tsz = (sizes && trs < sizes.length) ? sizes[trs] : trs;
+                  const ts = tp + 8, te = Math.min(le, ts + tsz);
+                  if (tc === 'trfd') {
+                    const m = parseCorelTrfd(resolveChunk(u8.subarray(ts, te)));
+                    if (m) lgMat = lgMat ? mulCorelMat(m, lgMat) : m;
+                  }
+                  const tnxt = ts + tsz + (tsz & 1);
+                  if (tnxt <= tp) break;
+                  tp = tnxt;
+                }
+              }
+              lp = lnxt;
+            }
+            if (lgLoda && curPage) parseLodaObject(lgLoda, lgMat, curPage);
           } else {
-            await walkRiff(u8, dStart + 4, dEnd, localMatrix, depth + 1);
+            await walkRiff(u8, dStart + 4, dEnd, sizes, localMatrix, depth + 1);
           }
-        } else if (id === 'vrsn' && sz >= 2) {
-          const v = Math.round(rdv.getUint16(dStart, true) / 100);
-          if (v >= 5 && v <= 30) cdrVer = v;
-        } else if (id === 'mcfg' && sz >= 12) {
-          // Page dimensions in mcfg
-          const offW = cdrVer >= 13 ? 12 : (cdrVer >= 7 ? 4 : 0);
-          if (dStart + offW + 8 <= dEnd) {
-            const wRaw = rdv.getInt32(dStart + offW, true);
-            const hRaw = rdv.getInt32(dStart + offW + 4, true);
-            const wPt = wRaw * coordToPt, hPt = hRaw * coordToPt;
-            if (wPt >= 36 && wPt <= 14400 && hPt >= 36 && hPt <= 14400) {
-              docW = wPt; docH = hPt;
-              if (curPage && curPage.vectorCount === 0) { curPage.widthPt = docW; curPage.heightPt = docH; }
+        } else {
+          const payload = resolveChunk(u8.subarray(dStart, dEnd));
+          const pdv = payload.length >= 2 ? new DataView(payload.buffer, payload.byteOffset, payload.byteLength) : null;
+          if (id === 'vrsn' && payload.length >= 2) {
+            const v = Math.round(pdv.getUint16(0, true) / 100);
+            if (v >= 5 && v <= 30) cdrVer = v;
+          } else if (id === 'mcfg' && payload.length >= 16) {
+            // Try X4–2025 offset 12, then v7–v12 offset 4, then offset 0
+            for (const offW of [12, 4, 0]) {
+              if (offW + 8 <= payload.length) {
+                const wRaw = pdv.getUint32(offW, true);
+                const hRaw = pdv.getUint32(offW + 4, true);
+                const wPt = wRaw * coordToPt, hPt = hRaw * coordToPt;
+                if (wPt >= 28 && wPt <= 14400 && hPt >= 28 && hPt <= 14400) {
+                  docW = wPt; docH = hPt;
+                  if (curPage && curPage.vectorCount === 0) { curPage.widthPt = docW; curPage.heightPt = docH; }
+                  break;
+                }
+              }
             }
-          }
-        } else if (id === 'fild' && sz >= 20) {
-          const fid = rdv.getUint32(dStart, true);
-          const fType = rdv.getUint16(dStart + 4, true);
-          if (fType === 1) {
-            const colOff = cdrVer >= 13 ? dStart + 12 : dStart + 8;
-            const col = parseCorelColor(rdv, colOff, dEnd) || parseCorelColor(rdv, dStart + 8, dEnd);
-            if (col) fills.set(fid, col);
-          }
-        } else if (id === 'outl' && sz >= 28) {
-          const oid = rdv.getUint32(dStart, true);
-          const wRaw = rdv.getInt32(dStart + 12, true);
-          const col = parseCorelColor(rdv, dStart + 16, dEnd) || parseCorelColor(rdv, dStart + 20, dEnd) || { kind: 'cmyk', vals: [0, 0, 0, 1] };
-          outlines.set(oid, { widthPt: Math.abs(wRaw) * coordToPt || 0.75, color: col });
-        } else if (id === 'trfd' && sz >= 64) {
-          // Corel 3x2 double-precision affine matrix (starts at offset 32 in CDR7+ or 16 in older)
-          const mOff = sz >= 80 ? dStart + 32 : dStart + 16;
-          if (mOff + 48 <= dEnd) {
-            const a = rdv.getFloat64(mOff, true), b = rdv.getFloat64(mOff + 8, true), tx = rdv.getFloat64(mOff + 16, true);
-            const c = rdv.getFloat64(mOff + 24, true), d = rdv.getFloat64(mOff + 32, true), ty = rdv.getFloat64(mOff + 40, true);
-            if ([a, b, tx, c, d, ty].every(Number.isFinite) && (Math.abs(a) + Math.abs(d)) > 1e-6 && Math.abs(a) < 1e4) {
-              localMatrix = [a, b, tx, c, d, ty];
+          } else if (id === 'fild' && payload.length >= 20) {
+            const fid = pdv.getUint32(0, true);
+            const x6Col = findCorelX6Color(payload, pdv, 12);
+            if (x6Col !== null) {
+              const ft = pdv.getUint16(12, true);
+              fills.set(fid, ft === 1 ? x6Col : null);
+            } else {
+              const ft = pdv.getUint16(4, true);
+              if (ft === 1) {
+                const col = decodeCorelColorAt(payload, pdv, 8, 16) || decodeCorelColorAt(payload, pdv, 12, 20);
+                fills.set(fid, col);
+              } else {
+                fills.set(fid, null);
+              }
             }
-          }
-        } else if (id === 'loda' || id === 'lodt') {
-          pendingLoda = u8.subarray(dStart, dEnd);
-        } else if (id === 'DISP' && sz > 44 && !dispDib) {
-          if (rdv.getUint32(dStart, true) === 8) dispDib = u8.subarray(dStart + 4, dEnd);
-        } else if (id === 'txsm' && sz > 24) {
-          // Extract clean printable text strings embedded in txsm chunks
-          const rawStr = asciiOf(u8, dStart, dEnd - dStart);
-          const m = rawStr.match(/[A-Za-z0-9][A-Za-z0-9 .,/&-]{2,80}/);
-          if (m) {
-            const pg = ensurePage();
-            pg.texts.push({ text: m[0].trim(), x: 48, y: pg.heightPt - 64 - pg.texts.length * 22, sizePt: 14, cmyk: [0, 0, 0, 0.92] });
+          } else if (id === 'outl' && payload.length >= 28) {
+            const oid = pdv.getUint32(0, true);
+            const x6Col = findCorelX6Color(payload, pdv, 12);
+            if (x6Col !== null && payload.length >= 86) {
+              const ltype = payload[75];
+              const lwPt = pdv.getUint32(81, true) * coordToPt;
+              // CorelDRAW lineType: 0x01 alone = NO OUTLINE; bit 0x02 or 0x20 = visible solid outline
+              const visible = (ltype & 0x01) === 0 || (ltype & 0x22) !== 0;
+              outlines.set(oid, { visible, widthPt: lwPt || 0.5, color: x6Col });
+            } else {
+              const ltype = pdv.getUint16(4, true);
+              const lwPt = Math.abs(pdv.getInt32(12, true)) * coordToPt;
+              const col = (payload.length >= 88 ? decodeCorelColorAt(payload, pdv, 76, 84) : null)
+                || decodeCorelColorAt(payload, pdv, 16, 24)
+                || decodeCorelColorAt(payload, pdv, 20, 28)
+                || { kind: 'cmyk', vals: [0, 0, 0, 1] };
+              const visible = (ltype & 0x01) === 0 || (ltype & 0x22) !== 0;
+              outlines.set(oid, { visible, widthPt: lwPt || 0.5, color: col });
+            }
+          } else if (id === 'trfd' && payload.length >= 64) {
+            const m = parseCorelTrfd(payload);
+            if (m) localMatrix = localMatrix ? mulCorelMat(m, localMatrix) : m;
+          } else if (id === 'loda' || id === 'lodt') {
+            pendingLoda = payload;
+          } else if (id === 'DISP' && payload.length > 44 && !dispDib) {
+            if (pdv.getUint32(0, true) === 8) dispDib = payload.subarray(4);
+          } else if (id === 'txsm' && payload.length > 24 && !isX6 && (!curPage || !curPage.isMaster)) {
+            const rawStr = asciiOf(payload, 0, payload.length);
+            const m = rawStr.match(/[A-Za-z][A-Za-z0-9 .,/&-]{4,80}/);
+            if (m && m[0].includes(' ') && !/^(Calibri|Arial|Times|Helvetica|CMYK|RGB|character)/i.test(m[0])) {
+              const pg = ensurePage();
+              pg.texts.push({ text: m[0].trim(), x: 48, y: pg.heightPt - 64 - pg.texts.length * 22, sizePt: 14, cmyk: [0, 0, 0, 0.92] });
+            }
           }
         }
         pos = nextPos;
       }
 
-      if (pendingLoda) parseLodaObject(pendingLoda, localMatrix);
+      if (pendingLoda) parseLodaObject(pendingLoda, localMatrix, curPage);
     };
 
-    await walkRiff(riffBytes, 12, riffBytes.length, null, 0);
-    const validPages = pages.filter((p) => p.vectorCount > 0 || p.texts.length > 0);
-    return { cdrVer, docW, docH, pages: validPages, dispDib };
+    await walkRiff(riffBytes, 12, riffBytes.length, null, null, 0);
+
+    // Filter out Master Page if non-master pages have artwork, and REVERSE Z-order (CorelDRAW stores top-to-bottom -> PDF draws bottom-to-top!)
+    const nonMaster = pages.filter((p) => !p.isMaster && (p.vectorCount > 0 || p.texts.length > 0));
+    const chosen = nonMaster.length ? nonMaster : pages.filter((p) => p.vectorCount > 0 || p.texts.length > 0);
+    for (const p of chosen) {
+      p.objects.reverse();
+      p.ops = p.objects;
+    }
+    return { cdrVer, docW, docH, pages: chosen, dispDib };
   }
 
   async function importCorelToPdf(rawBytes, fileName) {
     let riffBytes = null;
+    let x6DataFiles = null;
     let previewImages = [];
-    const extData = new Map();
 
     // Case A: Modern CorelDRAW X4–2025 ZIP container (PK\x03\x04)
     if (rawBytes.length > 30 && rawBytes[0] === 0x50 && rawBytes[1] === 0x4B) {
       const entries = parseZipDirectory(rawBytes);
-      // Sort preview images by page number / size (largest/best first!)
+      const byLower = new Map();
       const previewCandidates = [];
       for (const e of entries) {
         const low = e.name.toLowerCase();
-        if (low === 'content/riffdata.cdr' || low.endsWith('/riffdata.cdr')) {
-          riffBytes = await extractZipEntry(rawBytes, e);
-        } else if ((low.includes('preview') || low.includes('thumb')) && /\.(png|jpe?g|bmp)$/i.test(low)) {
+        byLower.set(low, e);
+        if ((low.includes('preview') || low.includes('thumb')) && /\.(png|jpe?g|bmp)$/i.test(low)) {
           previewCandidates.push(e);
         }
       }
+
+      // X6–2025 format: content/root.dat + content/dataFileList.dat + content/data/<file>
+      const rootEntry = byLower.get('content/root.dat');
+      const listEntry = byLower.get('content/datafilelist.dat');
+      const riffEntry = byLower.get('content/riffdata.cdr');
+      if (rootEntry && listEntry) {
+        riffBytes = await extractZipEntry(rawBytes, rootEntry);
+        const listBytes = await extractZipEntry(rawBytes, listEntry);
+        if (listBytes) {
+          const names = new TextDecoder('utf-8', { fatal: false }).decode(listBytes)
+            .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          x6DataFiles = [];
+          for (const dn of names) {
+            const de = byLower.get(('content/data/' + dn).toLowerCase());
+            x6DataFiles.push(de ? (await extractZipEntry(rawBytes, de) || new Uint8Array(0)) : new Uint8Array(0));
+          }
+        }
+      } else if (riffEntry) {
+        // X4–X5 format: content/riffData.cdr (with LIST cmpr!)
+        riffBytes = await extractZipEntry(rawBytes, riffEntry);
+      }
+
       previewCandidates.sort((a, b) => b.uncompSize - a.uncompSize);
       for (const pe of previewCandidates.slice(0, 8)) {
         const b = await extractZipEntry(rawBytes, pe);
@@ -1190,7 +1410,7 @@
 
     let parsed = null;
     if (riffBytes) {
-      try { parsed = await parseCorelRiffDocument(riffBytes, extData); } catch (e) { console.warn('CDR RIFF parse note:', e); }
+      try { parsed = await parseCorelRiffDocument(riffBytes, x6DataFiles); } catch (e) { console.warn('CDR RIFF parse note:', e); }
     }
 
     // Prefer native decoded CorelDRAW vector pages whenever vector primitives were extracted!
@@ -1205,7 +1425,7 @@
       return {
         pdfBytes,
         sourceFormat: 'CDR',
-        summary: `CorelDRAW v${parsed.cdrVer} Native Vector (${totalVecs} διανύσματα, ${totalTexts} κείμενα · ${(parsed.docW / PT_PER_MM).toFixed(1)}×${(parsed.docH / PT_PER_MM).toFixed(1)} mm)`
+        summary: `CorelDRAW v${parsed.cdrVer} Native Vector (${totalVecs} διανύσματα${totalTexts ? ', ' + totalTexts + ' κείμενα' : ''} · ${(parsed.docW / PT_PER_MM).toFixed(1)}×${(parsed.docH / PT_PER_MM).toFixed(1)} mm)`
       };
     }
 
@@ -1222,11 +1442,169 @@
       return {
         pdfBytes,
         sourceFormat: 'CDR-PREVIEW',
-        summary: `CorelDRAW (${specs.length} σελ. προεπισκόπηση · ${(pw / PT_PER_MM).toFixed(1)}×${(ph / PT_PER_MM).toFixed(1)} mm — έτοιμο για επεξεργασία & CMYK/RGB Export)`
+        summary: `CorelDRAW (${specs.length} σελ. προεπισκόπηση · ${(pw / PT_PER_MM).toFixed(1)}×${(ph / PT_PER_MM).toFixed(1)} mm)`
       };
     }
 
     throw new Error('Δεν βρέθηκαν αναγνώσιμα διανύσματα ή προεπισκόπηση μέσα στο αρχείο Corel.');
+  }
+
+  // ==========================================================================
+  // 4. PURE VECTOR EXPORTERS: EPS (CorelDRAW / Illustrator / Print CMYK/RGB) & SVG (mm)
+  // Converts ANY edited PDF / AI / CDR / EPS / SVG into 100% pure vector .eps or .svg!
+  // ==========================================================================
+  function hexToRgb01(hex) {
+    const clean = String(hex || '#000000').replace('#', '');
+    if (clean.length !== 6) return [0, 0, 0];
+    return [
+      (parseInt(clean.slice(0, 2), 16) || 0) / 255,
+      (parseInt(clean.slice(2, 4), 16) || 0) / 255,
+      (parseInt(clean.slice(4, 6), 16) || 0) / 255
+    ];
+  }
+
+  function formatPsColor(hex, colorSpace, isStroke) {
+    const [r, g, b] = hexToRgb01(hex);
+    if (colorSpace === 'cmyk') {
+      const ed = global.NillyPdfEditor;
+      const cmyk = (ed && typeof ed.rgb01ToCmyk01 === 'function')
+        ? ed.rgb01ToCmyk01(r, g, b)
+        : [0, 0, 0, 1];
+      return `${cmyk.map(fmt).join(' ')} setcmykcolor`;
+    }
+    if (colorSpace === 'gray') {
+      const l = clamp(0.2126 * r + 0.7152 * g + 0.0722 * b, 0, 1);
+      return `${fmt(l)} setgray`;
+    }
+    return `${fmt(r)} ${fmt(g)} ${fmt(b)} setrgbcolor`;
+  }
+
+  function escapePsStr(s) {
+    return String(s || '').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  }
+
+  function escapeXml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  async function exportPdfPageToVectorEps(pdfBytes, pageIdx, colorSpace) {
+    const ed = global.NillyPdfEditor;
+    if (!ed || typeof ed.scanPageObjects !== 'function') throw new Error('Vector engine unavailable');
+    const scan = await ed.scanPageObjects(pdfBytes, pageIdx || 0);
+    const pw = scan.pageW || 595.28, ph = scan.pageH || 841.89;
+    const cs = colorSpace === 'original' ? 'cmyk' : (colorSpace || 'cmyk');
+
+    const lines = [
+      '%!PS-Adobe-3.0 EPSF-3.0',
+      `%%BoundingBox: 0 0 ${Math.ceil(pw)} ${Math.ceil(ph)}`,
+      `%%HiResBoundingBox: 0.000 0.000 ${pw.toFixed(3)} ${ph.toFixed(3)}`,
+      '%%Creator: NillyDoc Pro — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/',
+      '%%LanguageLevel: 2',
+      '%%DocumentData: Clean7Bit',
+      '%%EndComments',
+      'gsave',
+      '1 setlinecap 1 setlinejoin'
+    ];
+
+    // Emit every native vector path as exact PostScript curves!
+    for (const p of (scan.paths || [])) {
+      if (!p.nodes || p.nodes.length < 2) continue;
+      const buildPathOps = () => {
+        const out = ['newpath'];
+        for (let i = 0; i < p.nodes.length; i++) {
+          const n = p.nodes[i];
+          const x = n.x * pw, y = (1 - n.y) * ph;
+          if (n.cmd === 'M' || i === 0) out.push(`${fmt(x)} ${fmt(y)} moveto`);
+          else if (n.cmd === 'L') out.push(`${fmt(x)} ${fmt(y)} lineto`);
+          else if (n.cmd === 'C') {
+            const c1x = n.cp1x * pw, c1y = (1 - n.cp1y) * ph;
+            const c2x = n.cp2x * pw, c2y = (1 - n.cp2y) * ph;
+            out.push(`${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(x)} ${fmt(y)} curveto`);
+          }
+          if (n.close) out.push('closepath');
+        }
+        return out;
+      };
+      if (p.hasFill && p.fillHex) {
+        lines.push('gsave');
+        lines.push(...buildPathOps());
+        lines.push(formatPsColor(p.fillHex, cs, false));
+        lines.push('eofill');
+        lines.push('grestore');
+      }
+      if (p.hasStroke && p.strokeHex) {
+        lines.push('gsave');
+        lines.push(...buildPathOps());
+        lines.push(`${fmt(clamp(p.strokeW || 0.75, 0.2, 72))} setlinewidth`);
+        lines.push(formatPsColor(p.strokeHex, cs, true));
+        lines.push('stroke');
+        lines.push('grestore');
+      }
+    }
+
+    // Emit selectable text lines!
+    for (const t of (scan.texts || [])) {
+      if (!t.text || !isWinAnsiSafe(t.text)) continue;
+      const x = t.box.x * pw;
+      const y = (1 - (t.box.y + t.box.h * 0.82)) * ph;
+      const fs = clamp(t.fontSize || 12, 4, 300);
+      lines.push('gsave');
+      lines.push(`/Helvetica findfont ${fmt(fs)} scalefont setfont`);
+      lines.push(formatPsColor(t.color || '#000000', cs, false));
+      lines.push(`${fmt(x)} ${fmt(y)} moveto (${escapePsStr(t.text)}) show`);
+      lines.push('grestore');
+    }
+
+    lines.push('grestore', 'showpage', '%%EOF');
+    return encodeAscii(lines.join('\n') + '\n');
+  }
+
+  async function exportPdfPageToPureVectorSvg(pdfBytes, pageIdx) {
+    const ed = global.NillyPdfEditor;
+    if (!ed || typeof ed.scanPageObjects !== 'function') throw new Error('Vector engine unavailable');
+    const scan = await ed.scanPageObjects(pdfBytes, pageIdx || 0);
+    const pw = scan.pageW || 595.28, ph = scan.pageH || 841.89;
+    const wMm = (pw / PT_PER_MM).toFixed(2), hMm = (ph / PT_PER_MM).toFixed(2);
+    const body = [];
+
+    for (const p of (scan.paths || [])) {
+      if (!p.nodes || p.nodes.length < 2) continue;
+      const d = [];
+      for (let i = 0; i < p.nodes.length; i++) {
+        const n = p.nodes[i];
+        const x = (n.x * pw / PT_PER_MM).toFixed(3);
+        const y = (n.y * ph / PT_PER_MM).toFixed(3);
+        if (n.cmd === 'M' || i === 0) d.push(`M${x},${y}`);
+        else if (n.cmd === 'L') d.push(`L${x},${y}`);
+        else if (n.cmd === 'C') {
+          const c1x = (n.cp1x * pw / PT_PER_MM).toFixed(3), c1y = (n.cp1y * ph / PT_PER_MM).toFixed(3);
+          const c2x = (n.cp2x * pw / PT_PER_MM).toFixed(3), c2y = (n.cp2y * ph / PT_PER_MM).toFixed(3);
+          d.push(`C${c1x},${c1y} ${c2x},${c2y} ${x},${y}`);
+        }
+        if (n.close) d.push('Z');
+      }
+      if (!d.length) continue;
+      const fill = p.hasFill && p.fillHex ? p.fillHex : 'none';
+      const stroke = p.hasStroke && p.strokeHex ? p.strokeHex : 'none';
+      const sw = ((p.strokeW || 0.75) / PT_PER_MM).toFixed(3);
+      body.push(`  <path d="${d.join(' ')}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    }
+
+    for (const t of (scan.texts || [])) {
+      if (!t.text) continue;
+      const x = (t.box.x * pw / PT_PER_MM).toFixed(3);
+      const y = ((t.box.y + t.box.h * 0.82) * ph / PT_PER_MM).toFixed(3);
+      const fsMm = ((t.fontSize || 12) / PT_PER_MM).toFixed(3);
+      body.push(`  <text x="${x}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="${fsMm}" fill="${t.color || '#000000'}">${escapeXml(t.text)}</text>`);
+    }
+
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      `<!-- Generated by NillyDoc Pro — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/ -->`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${wMm}mm" height="${hMm}mm" viewBox="0 0 ${wMm} ${hMm}">`,
+      ...body,
+      '</svg>'
+    ].join('\n');
   }
 
   // ==========================================================================
@@ -1240,7 +1618,6 @@
     const u8 = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
     const low = String(fileName || '').toLowerCase();
 
-    // Direct standard PDF (or any file starting with %PDF- when named .pdf)
     if (low.endsWith('.pdf') || (!isSupportedDesignFile(low) && findBytes(u8, '%PDF-', 1024) >= 0)) {
       const pos = findBytes(u8, '%PDF-', 1024);
       return { pdfBytes: pos > 0 ? u8.slice(pos) : u8, sourceFormat: 'PDF', summary: null };
@@ -1259,6 +1636,8 @@
 
   global.NillyVectorImporters = {
     importFileToPdf,
-    isSupportedDesignFile
+    isSupportedDesignFile,
+    exportPdfPageToVectorEps,
+    exportPdfPageToPureVectorSvg
   };
 })(window);

@@ -116,7 +116,7 @@
     <!-- CONTEXTUAL EDIT RIBBON (HIDDEN BY DEFAULT — Opens cleanly ONLY when user clicks "Επεξεργασία"!) -->
     <nav id="toolStrip" class="tool-strip" hidden aria-label="Εργαλεία επεξεργασίας">
       <div class="tool-group">
-        <button class="tool-btn active" data-tool="select" title="Επιλογή, Μετακίνηση, Αλλαγή Μεγέθους & Περιστροφή όλων (Κείμενα, Εικόνες, Σχήματα) (V)">
+        <button class="tool-btn active" data-tool="select" title="Επιλογή, Μετακίνηση, Αλλαγή Μεγέθους & Περιστροφή όλων (V)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 1.5L9 21z"/></svg>
           <span>Επιλογή</span>
         </button>
@@ -124,43 +124,47 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18C8 6 16 6 20 18"/><rect x="2.5" y="16.5" width="3" height="3" fill="currentColor"/><rect x="18.5" y="16.5" width="3" height="3" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><line x1="6" y1="8" x2="18" y2="8" stroke-width="1.3"/></svg>
           <span>Σημεία</span>
         </button>
-        <button class="tool-btn" data-tool="edittext" title="Άμεση επεξεργασία υπαρχόντων κειμένων PDF χωρίς λευκό πλαίσιο (E)">
+        <button class="tool-btn" data-tool="bezierpen" title="Πένα Bezier (Pen Tool — Κλικ = γωνία, Κλικ+Σύρσιμο = καμπύλη, Enter = τέλος) (P)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+          <span>Πένα</span>
+        </button>
+        <button class="tool-btn" data-tool="brush" title="Πινέλο Vector (Smooth Brush — ελεύθερη καμπύλη υψηλής ακρίβειας) (B)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M18.37 2.63L14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
+          <span>Πινέλο</span>
+        </button>
+        <button class="tool-btn" data-tool="edittext" title="Άμεση επεξεργασία υπαρχόντων κειμένων χωρίς λευκό πλαίσιο (E)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          <span>Κείμενο PDF</span>
+          <span>Κείμενο</span>
         </button>
-        <button class="tool-btn" data-tool="text" title="Νέο κείμενο (Ελληνικά & Αγγλικά) (T)">
+        <button class="tool-btn" data-tool="text" title="Νέο κείμενο οπουδήποτε στη σελίδα (T)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-          <span>+ Κείμενο</span>
+          <span>+ T</span>
         </button>
-        <button class="tool-btn" data-tool="image" title="Εισαγωγή Εικόνας / Λογοτύπου (I)">
+        <button class="tool-btn" data-tool="image" title="Εισαγωγή Εικόνας / Λογοτύπου">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
           <span>Εικόνα</span>
-        </button>
-        <button class="tool-btn" data-tool="whiteout" title="Έξυπνη κάλυψη / Whiteout (παίρνει αυτόματα το χρώμα φόντου ή λευκό) (W)">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/></svg>
-          <span>Κάλυψη</span>
         </button>
 
         <!-- Clean Grouped Shapes & Markup Menu (Ariakit Menu — zero sprawling clutter!) -->
         <div class="menu-anchor" id="drawMenuWrap">
-          <button id="btnDrawMenu" class="tool-btn" title="Σχήματα, Σχόλια, Υπογραφή, Σφραγίδα, Χάρακας" aria-haspopup="menu" aria-expanded="false" aria-controls="drawMenu">
+          <button id="btnDrawMenu" class="tool-btn" title="Σχήματα, Πολύγωνο, Αστέρι, Κάλυψη, Σχόλια, Υπογραφή" aria-haspopup="menu" aria-expanded="false" aria-controls="drawMenu">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><circle cx="17" cy="7" r="4"/><path d="M3 21l8-8"/><path d="M13 17l4 4 4-8"/></svg>
-            <span id="lblDrawTool">Σχεδίαση</span>
+            <span id="lblDrawTool">Σχήματα</span>
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
-          <div id="drawMenu" class="popover-menu left" role="menu" aria-label="Σχεδίαση και Σημάνσεις" hidden>
-            <button class="menu-item" role="menuitem" data-subtool="rect"><span>Πλαίσιο / Ορθογώνιο</span><em>R</em></button>
+          <div id="drawMenu" class="popover-menu left" role="menu" aria-label="Σχήματα και Σχεδίαση" hidden>
+            <button class="menu-item" role="menuitem" data-subtool="rect"><span>Ορθογώνιο</span><em>R</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="roundrect"><span>Στρογγυλεμένο Ορθογώνιο</span><em>U</em></button>
             <button class="menu-item" role="menuitem" data-subtool="ellipse"><span>Έλλειψη / Κύκλος</span><em>O</em></button>
-            <button class="menu-item" role="menuitem" data-subtool="arrow"><span>Βέλος</span><em>A</em></button>
-            <button class="menu-item" role="menuitem" data-subtool="pen"><span>Ελεύθερο Στυλό</span><em>P</em></button>
-            <button class="menu-item" role="menuitem" data-subtool="highlight"><span>Μαρκαδόρος (Highlight)</span><em>H</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="polygon"><span>Πολύγωνο (6-γωνο)</span><em>G</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="star"><span>Αστέρι (5-άκτινο)</span><em>★</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="arrow"><span>Βέλος / Γραμμή</span><em>A</em></button>
             <div class="menu-sep"></div>
+            <button class="menu-item" role="menuitem" data-subtool="whiteout"><span>Έξυπνη Κάλυψη (Whiteout)</span><em>W</em></button>
+            <button class="menu-item" role="menuitem" data-subtool="highlight"><span>Μαρκαδόρος (Highlight)</span><em>H</em></button>
             <button class="menu-item" role="menuitem" data-subtool="note"><span>Σχόλιο / Sticky Note</span><em>N</em></button>
             <button class="menu-item" role="menuitem" data-subtool="sign"><span>Υπογραφή</span><em>S</em></button>
             <button class="menu-item" role="menuitem" data-subtool="stamp"><span>Σφραγίδα</span><em>M</em></button>
-            <div class="menu-sep"></div>
-            <button class="menu-item" role="menuitem" data-subtool="measure"><span>Χάρακας / Μέτρηση (mm)</span><em>L</em></button>
-            <button class="menu-item" role="menuitem" data-subtool="eyedrop"><span>Πιπέτα CMYK / TAC%</span><em>K</em></button>
             <div class="menu-sep"></div>
             <button class="menu-item" role="menuitem" id="btnToggleComments"><span>Σχόλια &amp; Σημειώσεις <strong id="badgeComments" class="menu-count" hidden>0</strong></span><em>Notes</em></button>
             <button class="menu-item" role="menuitem" id="btnWatermarkOpen"><span>Υδατογράφημα</span><em>Proof</em></button>
@@ -168,10 +172,17 @@
           </div>
         </div>
 
-        <button class="tool-btn" data-tool="measure" title="Χάρακας / Μέτρηση ακριβών διαστάσεων σε mm (L)">
+        <button class="tool-btn" data-tool="eyedrop" title="Πιπέτα Χρώματος & CMYK/TAC% (Κλικ = Fill, Shift+Κλικ = Stroke) (I)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 22l1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="M15 6l3-3a2.12 2.12 0 1 1 3 3l-3 3"/><path d="M12 6l6 6"/></svg>
+          <span>Πιπέτα</span>
+        </button>
+
+        <button class="tool-btn" data-tool="measure" title="Μέτρηση ακριβών διαστάσεων σε mm (L)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.3 8.7l-6-6a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11.2-11.2a1 1 0 0 0 0-1.4z"/><line x1="7.5" y1="10.5" x2="9.5" y2="12.5"/><line x1="10.5" y1="7.5" x2="12.5" y2="9.5"/><line x1="13.5" y1="4.5" x2="15.5" y2="6.5"/></svg>
           <span>Μέτρηση</span>
         </button>
+
+        <button id="btnToggleRulers" class="toggle-chip active" title="Εμφάνιση / Απόκρυψη Χαράκων & Οδηγών (Σύρε από τους χάρακες για Οδηγούς) (Ctrl+R)">Χάρακες</button>
       </div>
 
       <div class="tool-divider"></div>
@@ -202,6 +213,12 @@
               <button id="btnSampleColor" class="toggle-chip" title="Πιπέτα από το PDF">Πιπέτα</button>
             </div>
             <div id="lblPopCmyk" class="cmyk-readout">CMYK ≈ C0 M0 Y0 K100 · TAC 100%</div>
+            <div class="cmyk-sliders">
+              <div class="cmyk-row"><span class="c-tag c-c">C</span><input id="rngCmykC" type="range" min="0" max="100" value="0" /><strong id="valCmykC">0</strong></div>
+              <div class="cmyk-row"><span class="c-tag c-m">M</span><input id="rngCmykM" type="range" min="0" max="100" value="0" /><strong id="valCmykM">0</strong></div>
+              <div class="cmyk-row"><span class="c-tag c-y">Y</span><input id="rngCmykY" type="range" min="0" max="100" value="0" /><strong id="valCmykY">0</strong></div>
+              <div class="cmyk-row"><span class="c-tag c-k">K</span><input id="rngCmykK" type="range" min="0" max="100" value="100" /><strong id="valCmykK">100</strong></div>
+            </div>
             <div class="color-slider-row">
               <span>Διαφάνεια</span>
               <input id="rngObjOpacity" type="range" min="10" max="100" value="100" />
@@ -209,7 +226,7 @@
             </div>
             <div class="color-slider-row">
               <span>Πάχος (pt)</span>
-              <input id="rngObjStroke" type="range" min="0.5" max="12" step="0.5" value="2" />
+              <input id="rngObjStroke" type="range" min="0.5" max="32" step="0.5" value="2" />
               <strong id="lblObjStroke">2.0 pt</strong>
             </div>
             <label class="check-row compact-check">
@@ -269,6 +286,14 @@
         <button id="btnReplacePdfImg" class="toggle-chip xs" hidden title="Αντικατάσταση εικόνας από αρχείο">Αντικατ.</button>
         <button id="btnFlipObjH" class="icon-btn xs" hidden title="Οριζόντια αναστροφή (Flip H)">⇄</button>
         <button id="btnFlipObjV" class="icon-btn xs" hidden title="Κάθετη αναστροφή (Flip V)">⇅</button>
+        <div class="align-micro" id="alignMicroGroup" title="Στοίχιση επιλογής (σελίδα ή επιλεγμένα)">
+          <button class="icon-btn xs" data-align="left" title="Στοίχιση Αριστερά">⫷</button>
+          <button class="icon-btn xs" data-align="centerH" title="Κεντράρισμα Οριζόντια">⫿</button>
+          <button class="icon-btn xs" data-align="right" title="Στοίχιση Δεξιά">⫸</button>
+          <button class="icon-btn xs" data-align="top" title="Στοίχιση Πάνω">⫪</button>
+          <button class="icon-btn xs" data-align="centerV" title="Κεντράρισμα Κάθετα">⫫</button>
+          <button class="icon-btn xs" data-align="bottom" title="Στοίχιση Κάτω">⫯</button>
+        </div>
         <button id="btnDupSelected" class="icon-btn xs" title="Αντιγραφή επιλογής (Ctrl+D)">⧉</button>
         <button id="btnLayerFront" class="icon-btn xs" title="Μπροστά (Bring Forward)">⤒</button>
         <button id="btnLayerBack" class="icon-btn xs" title="Πίσω (Send Backward)">⤓</button>
@@ -309,8 +334,12 @@
         </div>
       </aside>
 
-      <!-- CENTER DRAFTING DESK -->
-      <section class="desk" id="deskViewport">
+      <!-- CENTER DRAFTING DESK + PRECISION RULERS (Top & Left mm/cm/pt/in + Drag-out Guides!) -->
+      <div id="deskWrap" class="desk-wrap no-rulers">
+        <button id="rulerCorner" class="ruler-corner" hidden title="Κλικ: αλλαγή μονάδας (mm/cm/pt/in) · Δεξί κλικ: καθαρισμός οδηγών">mm</button>
+        <canvas id="rulerTop" class="canvas-ruler top" hidden title="Σύρε προς τα κάτω για νέο οριζόντιο Οδηγό (Guide)"></canvas>
+        <canvas id="rulerLeft" class="canvas-ruler left" hidden title="Σύρε προς τα δεξιά για νέο κάθετο Οδηγό (Guide)"></canvas>
+        <section class="desk" id="deskViewport">
         <!-- EMPTY / WELCOME VIEW -->
         <div id="emptyState" class="empty-state">
           <div class="empty-card">
@@ -318,7 +347,7 @@
               <img src="./icon.svg?v=160" width="54" height="54" alt="NillyDoc Pro" />
             </div>
             <h1>Άνοιξε PDF, Illustrator, Corel ή SVG</h1>
-            <p class="empty-sub">Πανάλαφρο Vector &amp; Prepress Studio για <strong>.pdf, .ai, .eps, .cdr, .svg</strong>: επεξεργασία κειμένου χωρίς λευκά πλαίσια, εικόνες, σημεία Bezier, CMYK / RGB / DPI &amp; αποθήκευση. 100% τοπικά.</p>
+            <p class="empty-sub">Πανάλαφρο Vector &amp; Prepress Studio για <strong>.pdf, .ai, .eps, .cdr, .svg</strong>: Πένα Bezier, Πινέλο, Χάρακες/Οδηγοί, Χρωματική Παλέτα CMYK/RGB, κείμενα χωρίς λευκά πλαίσια &amp; μετατροπή μορφών. 100% τοπικά.</p>
             <div class="empty-actions">
               <button id="btnEmptyOpenPdf" class="primary-btn lg">Άνοιγμα Αρχείου</button>
               <button id="btnEmptyImgsPdf" class="secondary-btn lg">Εικόνες → PDF</button>
@@ -342,7 +371,30 @@
             <div id="edSecondary" class="ed-secondary">TAC 100% · #000000</div>
           </div>
         </div>
-      </section>
+        </section>
+      </div>
+
+      <!-- CORELDRAW / ILLUSTRATOR-STYLE DOCKED COLOR SWATCH PALETTE (Left-click = Fill, Right-click = Stroke!) -->
+      <aside id="swatchDock" class="swatch-dock" hidden aria-label="Χρωματική Παλέτα CMYK">
+        <div class="swatch-dock-top">
+          <div class="fill-stroke-pair" title="Αριστερό κλικ σε χρώμα = Γέμισμα (Fill) · Δεξί κλικ = Περίγραμμα (Stroke)">
+            <button id="btnDockFill" class="fs-fill active" title="Χρώμα Γεμίσματος (Fill) — Κλικ για CMYK Sliders"></button>
+            <button id="btnDockStroke" class="fs-stroke" title="Χρώμα Περιγράμματος (Stroke) — Κλικ για CMYK Sliders"></button>
+          </div>
+          <div class="fs-micro-row">
+            <button id="btnDockSwap" class="fs-micro-btn" title="Εναλλαγή Fill ↔ Stroke (Shift+X)">⇄</button>
+            <button id="btnDockNone" class="fs-micro-btn" title="Χωρίς χρώμα (None) στο ενεργό Fill/Stroke">⊘</button>
+          </div>
+        </div>
+        <div id="docSwatchesWrap" class="swatch-section" hidden>
+          <div class="swatch-sec-lbl" title="Χρώματα εγγράφου">DOC</div>
+          <div id="docSwatchList" class="swatch-col"></div>
+        </div>
+        <div class="swatch-section scroll">
+          <div class="swatch-sec-lbl" title="Επαγγελματική παλέτα εκτύπωσης CMYK">CMYK</div>
+          <div id="printSwatchList" class="swatch-col"></div>
+        </div>
+      </aside>
 
       <!-- RIGHT PREPRESS & PREFLIGHT STUDIO DRAWER (Minimal Ariakit Style) -->
       <aside id="prepressRail" class="side-rail right prepress-rail" hidden aria-label="Prepress Preflight Inspector">
@@ -497,10 +549,12 @@
         <label class="field-label" for="inpSaveName">Όνομα αρχείου</label>
         <input id="inpSaveName" type="text" class="text-input" value="document.pdf" />
 
-        <label class="field-label">Μορφή &amp; Χρωματικός Χώρος (CMYK / RGB)</label>
-        <div class="seg-row two" id="pdfSaveFormatRow" style="margin-bottom:6px;">
-          <button class="seg-btn active" data-savefmt="pdf">Ανοιχτό PDF (.pdf)</button>
-          <button class="seg-btn" data-savefmt="ai">Illustrator Vector (.ai)</button>
+        <label class="field-label">Μορφή &amp; Μετατροπή (PDF · Illustrator · Corel EPS · SVG)</label>
+        <div class="seg-row" id="pdfSaveFormatRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:6px;">
+          <button class="seg-btn active" data-savefmt="pdf" title="Ανοιχτό επεξεργάσιμο PDF (CMYK/RGB)">PDF (.pdf)</button>
+          <button class="seg-btn" data-savefmt="ai" title="Adobe Illustrator Vector (.ai — ανοίγει απευθείας στο Illustrator)">Illustrator (.ai)</button>
+          <button class="seg-btn" data-savefmt="eps" title="CorelDRAW &amp; Print PostScript Vector (.eps — ανοίγει επεξεργάσιμο σε CorelDRAW &amp; Illustrator)">Corel / Print (.eps)</button>
+          <button class="seg-btn" data-savefmt="svg" title="Καθαρό Vector SVG σε mm (ανοίγει σε CorelDRAW, Illustrator &amp; Web)">Vector (.svg)</button>
         </div>
         <div class="seg-row" id="pdfSaveColorRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:4px;">
           <button class="seg-btn active" data-savecs="original" title="Διατηρεί τα αρχικά χρωματικά προφίλ του αρχείου">Αρχικό</button>
@@ -874,10 +928,11 @@
   <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=210"></script>
-  <script src="./pdf-editor-engine.js?v=210"></script>
-  <script src="./vector-importers.js?v=210"></script>
-  <script src="./app.js?v=210"></script>
-  <script src="./suite-controls.js?v=210"></script>
+  <script src="./prepress.js?v=220"></script>
+  <script src="./pdf-editor-engine.js?v=220"></script>
+  <script src="./vector-importers.js?v=220"></script>
+  <script src="./studio-tools.js?v=220"></script>
+  <script src="./app.js?v=220"></script>
+  <script src="./suite-controls.js?v=220"></script>
 </body>
 </html>

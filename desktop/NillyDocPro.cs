@@ -25,8 +25,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace NillyDocPro
 {
@@ -768,10 +768,12 @@ namespace NillyDocPro
                             using (SaveFileDialog dlg = new SaveFileDialog())
                             {
                                 bool wantsAi = suggested.EndsWith(".ai", StringComparison.OrdinalIgnoreCase);
-                                dlg.Title = "NillyDoc Pro — Αποθήκευση PDF / Illustrator";
-                                dlg.Filter = "PDF Document (*.pdf)|*.pdf|Adobe Illustrator PDF-Compatible (*.ai)|*.ai";
-                                dlg.FilterIndex = wantsAi ? 2 : 1;
-                                dlg.DefaultExt = wantsAi ? "ai" : "pdf";
+                                bool wantsEps = suggested.EndsWith(".eps", StringComparison.OrdinalIgnoreCase);
+                                bool wantsSvg = suggested.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+                                dlg.Title = "NillyDoc Pro — Αποθήκευση / Μετατροπή (PDF · AI · EPS · SVG)";
+                                dlg.Filter = "Ανοιχτό PDF (*.pdf)|*.pdf|Adobe Illustrator Vector (*.ai)|*.ai|CorelDRAW / Print Vector EPS (*.eps)|*.eps|Pure Vector SVG (*.svg)|*.svg";
+                                dlg.FilterIndex = wantsSvg ? 4 : (wantsEps ? 3 : (wantsAi ? 2 : 1));
+                                dlg.DefaultExt = wantsSvg ? "svg" : (wantsEps ? "eps" : (wantsAi ? "ai" : "pdf"));
                                 dlg.AddExtension = true;
                                 dlg.OverwritePrompt = true;
                                 dlg.InitialDirectory = initialDir;

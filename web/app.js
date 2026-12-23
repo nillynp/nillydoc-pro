@@ -23,6 +23,7 @@
   const PP = window.NillyPrepress;
   const PE = window.NillyPdfEditor;
   const VI = window.NillyVectorImporters;
+  const ST = window.NillyStudioTools;
   const urlParams = new URLSearchParams(window.location.search);
   const DESKTOP_MODE = urlParams.get('desktop') === '1';
   const SESSION_TOKEN = urlParams.get('t') || '';
@@ -34,16 +35,17 @@
   };
 
   const SUBTOOL_LABELS = {
-    rect: 'Πλαίσιο',
+    rect: 'Ορθογώνιο',
+    roundrect: 'Στρογγ. Πλαίσιο',
     ellipse: 'Έλλειψη',
+    polygon: 'Πολύγωνο',
+    star: 'Αστέρι',
     arrow: 'Βέλος',
-    pen: 'Στυλό',
+    whiteout: 'Κάλυψη',
     highlight: 'Highlight',
     note: 'Σχόλιο',
     sign: 'Υπογραφή',
-    stamp: 'Σφραγίδα',
-    measure: 'Μέτρηση',
-    eyedrop: 'Πιπέτα'
+    stamp: 'Σφραγίδα'
   };
 
   // ==========================================================================
@@ -159,9 +161,19 @@
     // Modal selections
     pageRotations: [],
     saveMode: 'vector',
-    saveFormat: 'pdf',        // 'pdf' | 'ai'
+    saveFormat: 'pdf',        // 'pdf' | 'ai' | 'eps' | 'svg'
     saveColorSpace: 'original', // 'original' | 'cmyk' | 'rgb' | 'gray'
     sourceFormat: 'PDF',
+
+    // Studio v2.2.0: Fill/Stroke Palette, Canvas Rulers, Guides & Bezier Pen
+    fillColor: '#000000',     // null = None
+    strokeColor: '#FC961F',   // null = None
+    activeColorSlot: 'fill',  // 'fill' | 'stroke'
+    showRulers: true,
+    guides: {},               // { [pageIdx]: [{ axis:'h'|'v', pos:0..1 }] }
+    guideDrag: null,          // { pageIdx, guideIdx, axis }
+    rulerCursor: null,        // { x, y } client coords
+    bezierPen: null,          // { pageIdx, anchors:[...], draggingHandle:bool, cursor:{x,y} }
     expScope: 'current',
     expFmt: 'png',
     expDpi: 300,
@@ -307,6 +319,28 @@
     thumbRail: $('thumbRail'),
     btnAddBlankPage: $('btnAddBlankPage'),
     thumbList: $('thumbList'),
+    deskWrap: $('deskWrap'),
+    rulerCorner: $('rulerCorner'),
+    rulerTop: $('rulerTop'),
+    rulerLeft: $('rulerLeft'),
+    btnToggleRulers: $('btnToggleRulers'),
+    swatchDock: $('swatchDock'),
+    btnDockFill: $('btnDockFill'),
+    btnDockStroke: $('btnDockStroke'),
+    btnDockSwap: $('btnDockSwap'),
+    btnDockNone: $('btnDockNone'),
+    docSwatchesWrap: $('docSwatchesWrap'),
+    docSwatchList: $('docSwatchList'),
+    printSwatchList: $('printSwatchList'),
+    alignMicroGroup: $('alignMicroGroup'),
+    rngCmykC: $('rngCmykC'),
+    rngCmykM: $('rngCmykM'),
+    rngCmykY: $('rngCmykY'),
+    rngCmykK: $('rngCmykK'),
+    valCmykC: $('valCmykC'),
+    valCmykM: $('valCmykM'),
+    valCmykY: $('valCmykY'),
+    valCmykK: $('valCmykK'),
     deskViewport: $('deskViewport'),
     emptyState: $('emptyState'),
     btnEmptyOpenPdf: $('btnEmptyOpenPdf'),
@@ -479,9 +513,9 @@
 
   function ensurePdfExt(name, fmt) {
     const clean = (name || 'document.pdf').trim().replace(/[<>:"/\\|?*]+/g, '_');
-    const wantAi = fmt === 'ai' || (!fmt && /\.ai$/i.test(clean));
-    if (wantAi) return /\.(ai|pdf)$/i.test(clean) ? clean.replace(/\.pdf$/i, '.ai') : clean + '.ai';
-    return /\.(pdf|ai)$/i.test(clean) ? clean.replace(/\.ai$/i, '.pdf') : clean + '.pdf';
+    const targetFmt = fmt || (/\.(ai|eps|svg)$/i.exec(clean)?.[1]?.toLowerCase()) || 'pdf';
+    const base = clean.replace(/\.(pdf|ai|ait|eps|epsf|svg|svgz|cdr|cdt|cmx|des)$/i, '');
+    return `${base}.${targetFmt}`;
   }
 
   // Unified importer for PDF, Adobe Illustrator (.ai/.ait/.eps), CorelDRAW (.cdr/.cdt/.cmx/.des) & SVG/SVGZ!
@@ -505,7 +539,6 @@
         state.saveFormat = 'ai';
         targetName = targetName.replace(/\.ait$/i, '.ai');
       } else if (sourceFmt !== 'PDF') {
-        // Corel / EPS / SVG -> save as clean open PDF (never overwrite original .cdr/.svg binary!)
         state.saveFormat = 'pdf';
         allowDirectDiskSave = false;
         targetName = targetName.replace(/\.[^.]+$/, '') + '.pdf';
@@ -513,9 +546,15 @@
         state.saveFormat = 'pdf';
       }
       state.sourceFormat = sourceFmt;
+      state.guides = {};
+      state.bezierPen = null;
 
       await loadPdfBytes(pdfBytes, targetName, { ...options, hasDiskPath: allowDirectDiskSave });
-      if (summary) showToast(`Άνοιξε: ${summary}`, 4200);
+      // For CorelDRAW / Illustrator / EPS / SVG design files, auto-enter Studio Edit Mode so Rulers, Palette, Pen & Brush are immediately ready!
+      if (sourceFmt !== 'PDF') {
+        setEditMode(true);
+      }
+      if (summary) showToast(`Άνοιξε: ${summary}`, 4500);
     } catch (err) {
       console.error('openDesignOrPdfBytes error:', err);
       showToast('Αδυναμία ανοίγματος αρχείου: ' + (err && err.message ? err.message : ''), 4500);
@@ -598,6 +637,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t === 'light' ? '#FFFFFF' : '#141519');
     try { localStorage.setItem(LS_THEME, t); } catch (_) {}
+    renderStudioRulers();
   }
 
   function stampPdfMetadata(pdfLibDoc) {
@@ -619,10 +659,103 @@
   // ==========================================================================
   // STUDIO EDIT MODE & LIVE COLOR / DIMENSIONS SYNCHRONIZATION
   // ==========================================================================
+  function syncRulersUI() {
+    const show = !!(state.editMode && state.showRulers && state.pdfDoc);
+    if (el.deskWrap) el.deskWrap.classList.toggle('no-rulers', !show);
+    if (el.rulerCorner) { el.rulerCorner.hidden = !show; el.rulerCorner.textContent = state.unit; }
+    if (el.rulerTop) el.rulerTop.hidden = !show;
+    if (el.rulerLeft) el.rulerLeft.hidden = !show;
+    if (el.btnToggleRulers) el.btnToggleRulers.classList.toggle('active', !!state.showRulers);
+    if (show) requestAnimationFrame(renderStudioRulers);
+  }
+
+  function renderStudioRulers() {
+    if (!ST || !state.editMode || !state.showRulers || !state.pdfDoc) return;
+    const activeView = state.pageViews[state.currentPage - 1] || state.pageViews[0];
+    ST.drawCanvasRulers({
+      topCanvas: el.rulerTop,
+      leftCanvas: el.rulerLeft,
+      deskEl: el.deskViewport,
+      activeView,
+      unit: state.unit,
+      cursorClient: state.rulerCursor
+    });
+  }
+
+  function refreshDocumentSwatches() {
+    if (!el.docSwatchList || !el.docSwatchesWrap) return;
+    const seen = new Set();
+    const cols = [];
+    const addCol = (hex) => {
+      if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return;
+      const u = hex.toUpperCase();
+      if (!seen.has(u) && cols.length < 10) { seen.add(u); cols.push(u); }
+    };
+    const scan = state.pageObjects[state.currentPage - 1];
+    if (scan) {
+      for (const p of (scan.paths || [])) { addCol(p.fillHex); addCol(p.strokeHex); }
+      for (const t of (scan.texts || [])) addCol(t.colorHex);
+    }
+    el.docSwatchList.innerHTML = '';
+    el.docSwatchesWrap.hidden = cols.length === 0;
+    for (const hex of cols) {
+      const btn = document.createElement('button');
+      btn.className = 'dock-swatch';
+      btn.style.background = hex;
+      btn.dataset.hex = hex;
+      const cm = ST ? ST.hexToCmykPct(hex) : { c: 0, m: 0, y: 0, k: 100 };
+      btn.title = `Χρώμα Εγγράφου ${hex} (C${cm.c} M${cm.m} Y${cm.y} K${cm.k})\nΑριστερό κλικ = Fill · Δεξί κλικ = Stroke`;
+      btn.addEventListener('click', () => applySwatchColor(hex, 'fill'));
+      btn.addEventListener('contextmenu', (e) => { e.preventDefault(); applySwatchColor(hex, 'stroke'); });
+      el.docSwatchList.appendChild(btn);
+    }
+  }
+
+  function syncSwatchDockUI() {
+    if (!el.btnDockFill || !el.btnDockStroke) return;
+    const fCol = state.fillColor;
+    const sCol = state.strokeColor;
+    el.btnDockFill.style.background = fCol || 'transparent';
+    el.btnDockFill.classList.toggle('is-none', !fCol);
+    el.btnDockFill.classList.toggle('active', state.activeColorSlot === 'fill');
+    el.btnDockStroke.style.borderColor = sCol || 'rgba(148,163,184,0.35)';
+    el.btnDockStroke.classList.toggle('is-none', !sCol);
+    el.btnDockStroke.classList.toggle('active', state.activeColorSlot === 'stroke');
+    const actHex = (state.activeColorSlot === 'stroke' ? sCol : fCol) || '';
+    if (el.printSwatchList) {
+      el.printSwatchList.querySelectorAll('.dock-swatch').forEach((b) => {
+        b.classList.toggle('active', actHex && (b.dataset.hex || '').toUpperCase() === actHex.toUpperCase());
+      });
+    }
+  }
+
+  function applySwatchColor(hex, slot) {
+    const targetSlot = slot || state.activeColorSlot || 'fill';
+    state.activeColorSlot = targetSlot;
+    if (targetSlot === 'fill') {
+      state.fillColor = hex;
+      state.shapeFill = !!hex;
+      if (el.chkShapeFill) el.chkShapeFill.checked = !!hex;
+      if (hex) syncColorControlsUI(hex, true);
+      else syncSwatchDockUI();
+      if (state.inlineEditor && hex) { state.inlineEditor.color = hex; state.inlineEditor.el.style.color = hex; }
+      applyStyleToSelection({ fillColor: hex, color: hex || undefined, filled: !!hex });
+    } else {
+      state.strokeColor = hex;
+      if (hex) syncColorControlsUI(hex, true);
+      else syncSwatchDockUI();
+      applyStyleToSelection({ strokeColor: hex });
+    }
+    showToast(hex
+      ? `${targetSlot === 'fill' ? 'Γέμισμα (Fill)' : 'Περίγραμμα (Stroke)'}: ${hex}`
+      : `${targetSlot === 'fill' ? 'Γέμισμα' : 'Περίγραμμα'}: Χωρίς χρώμα (None)`, 1800);
+  }
+
   function setEditMode(on) {
     const next = !!on && !!state.pdfDoc;
     if (!next) {
       commitInlineEditor(true);
+      commitBezierPen(false);
       clearSelection();
       state.hoveredNativeObj = null;
       if (state.tool !== 'measure' && state.tool !== 'eyedrop') state.tool = 'select';
@@ -632,10 +765,12 @@
     el.btnEditMode.setAttribute('aria-pressed', String(next));
     el.toolStrip.hidden = !next;
     el.editDimBar.hidden = !(next || state.tool === 'measure');
+    if (el.swatchDock) el.swatchDock.hidden = !next;
+    syncRulersUI();
+    syncSwatchDockUI();
     if (next) {
       setTool(state.tool === 'measure' || state.tool === 'eyedrop' ? state.tool : 'select', true);
-      // Scan current & visible pages for native PDF text/images/vector paths immediately!
-      ensurePageObjectsScanned(state.currentPage - 1);
+      ensurePageObjectsScanned(state.currentPage - 1).then(() => refreshDocumentSwatches());
       for (const v of state.pageViews) {
         if (v.renderedZoom > 0 && v.pageIdx !== state.currentPage - 1) ensurePageObjectsScanned(v.pageIdx);
       }
@@ -645,7 +780,7 @@
     }
     updateDimensionsUI();
     if (state.fitWidth && state.pdfDoc) {
-      setTimeout(() => rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)), 40);
+      setTimeout(() => { rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)); renderStudioRulers(); }, 45);
     }
   }
 
@@ -658,25 +793,38 @@
       b.classList.toggle('active', act);
       b.setAttribute('aria-checked', String(act));
     });
+    if (el.rulerCorner) el.rulerCorner.textContent = u;
     updateDimensionsUI();
     updateFooterSummary();
     updatePageBadges();
+    renderStudioRulers();
     if (state.prepress && !el.prepressRail.hidden) renderPrepressPanels();
     redrawVisibleAnnotations();
   }
 
-  function syncColorControlsUI(hex) {
+  function syncColorControlsUI(hex, skipSlotOverwrite) {
     const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toUpperCase() : '#000000';
     state.color = clean;
+    if (!skipSlotOverwrite) {
+      if (state.activeColorSlot === 'stroke') state.strokeColor = clean;
+      else state.fillColor = clean;
+    }
     el.activeColorSwatch.style.background = clean;
     el.inpCustomColor.value = clean;
     el.inpHexColor.value = clean;
     const cm = PP ? PP.hexToApproxCmyk(clean) : { c: 0, m: 0, y: 0, k: 100, tac: 100 };
     el.activeColorCmyk.textContent = `${cm.c}/${cm.m}/${cm.y}/${cm.k}`;
     el.lblPopCmyk.textContent = `CMYK ≈ C${cm.c} M${cm.m} Y${cm.y} K${cm.k} · TAC ${cm.tac}%`;
+    if (el.rngCmykC) {
+      el.rngCmykC.value = String(cm.c); el.valCmykC.textContent = String(cm.c);
+      el.rngCmykM.value = String(cm.m); el.valCmykM.textContent = String(cm.m);
+      el.rngCmykY.value = String(cm.y); el.valCmykY.textContent = String(cm.y);
+      el.rngCmykK.value = String(cm.k); el.valCmykK.textContent = String(cm.k);
+    }
     el.inkPalette.querySelectorAll('.ink-dot').forEach((d) => {
       d.classList.toggle('active', (d.dataset.color || '').toUpperCase() === clean);
     });
+    syncSwatchDockUI();
   }
 
   function getPageExtraRot(pageIdx) {
@@ -2228,6 +2376,7 @@
       const ot = getStageTopInDesk(v);
       if (ot + v.stageH >= top && ot <= bot) ensurePageRendered(v.pageNum);
     }
+    requestAnimationFrame(renderStudioRulers);
   }
 
   let sharedMeasureCtx = null;
@@ -2960,34 +3109,37 @@
       } else if (a.type === 'rect') {
         const bx = Math.min(a.x, a.x + a.w) * W, by = Math.min(a.y, a.y + a.h) * H;
         const bw = Math.abs(a.w) * W, bh = Math.abs(a.h) * H;
-        if (a.filled) {
-          ctx.fillStyle = a.color || '#000000';
-          ctx.fillRect(bx, by, bw, bh);
-        } else {
-          ctx.strokeStyle = a.color || '#000000';
-          ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf);
-          ctx.strokeRect(bx, by, bw, bh);
-        }
+        const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+        const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+        if (fCol) { ctx.fillStyle = fCol; ctx.fillRect(bx, by, bw, bh); }
+        if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.strokeRect(bx, by, bw, bh); }
       } else if (a.type === 'ellipse') {
         const bx = Math.min(a.x, a.x + a.w) * W, by = Math.min(a.y, a.y + a.h) * H;
         const bw = Math.abs(a.w) * W, bh = Math.abs(a.h) * H;
         ctx.beginPath();
         ctx.ellipse(bx + bw / 2, by + bh / 2, Math.max(1, bw / 2), Math.max(1, bh / 2), 0, 0, Math.PI * 2);
-        if (a.filled) {
-          ctx.fillStyle = a.color || '#000000';
-          ctx.fill();
-        } else {
-          ctx.strokeStyle = a.color || '#000000';
-          ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf);
-          ctx.stroke();
+        const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+        const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+        if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
+        if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.stroke(); }
+      } else if ((a.type === 'roundrect' || a.type === 'polygon' || a.type === 'star') && ST) {
+        const nodes = a.type === 'roundrect'
+          ? ST.makeRoundedRectNodes(a.x, a.y, a.w, a.h, 0.16)
+          : ST.makePolygonNodes(a.x, a.y, a.w, a.h, a.type === 'star' ? 5 : 6, a.type === 'star' ? 0.44 : 1.0);
+        if (nodes) {
+          traceNodesOnCtx(ctx, nodes, W, H);
+          const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+          const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+          if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
+          if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.lineJoin = 'round'; ctx.stroke(); }
         }
       } else if (a.type === 'path' && a.nodes && a.nodes.length >= 2) {
         traceNodesOnCtx(ctx, a.nodes, W, H);
-        if (a.filled) {
-          ctx.fillStyle = a.color || '#000000';
-          ctx.fill();
-        } else {
-          ctx.strokeStyle = a.color || '#000000';
+        const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+        const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+        if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
+        if (sCol) {
+          ctx.strokeStyle = sCol;
           ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf);
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
@@ -3227,6 +3379,17 @@
         const hPt = (db.h / H) * opts.view.baseH;
         drawHudPill(ctx, db.x, db.y - 26 * sf, `${fmtDim(wPt)} × ${fmtDim(hPt)} ${state.unit}`, sf);
       }
+    }
+
+    // Studio v2.2.0: Active Bezier Pen Tool Live Preview & Page Drag-out Guides!
+    if (opts.drawOverlays && ST && state.bezierPen && state.bezierPen.pageIdx === (opts.pageNum - 1)) {
+      ST.drawPenToolOverlay(ctx, state.bezierPen, W, H, sf, state.strokeColor || state.color, state.fillColor);
+      const nA = state.bezierPen.anchors.length;
+      drawHudPill(ctx, 10 * sf, 10 * sf, `Πένα Bezier (${nA} κόμβοι) · Κλικ = γωνία · Σύρε = καμπύλη · Enter = τέλος · Esc = ακύρωση`, sf);
+    }
+    if (opts.drawOverlays && ST && state.showRulers && state.guides && state.guides[opts.pageNum - 1] && opts.view) {
+      const actG = (state.guideDrag && state.guideDrag.pageIdx === (opts.pageNum - 1)) ? state.guideDrag.guideIdx : -1;
+      ST.drawGuidesOnPage(ctx, state.guides[opts.pageNum - 1], W, H, sf, opts.view.baseW, opts.view.baseH, state.unit, fmtDim, actG);
     }
 
     // Multi-Select Marquee Box
@@ -3876,9 +4039,9 @@
     el.toolStrip.querySelectorAll('.tool-btn[data-tool]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tool === state.tool);
     });
-    const isSub = !!SUBTOOL_LABELS[state.tool] && state.tool !== 'measure';
+    const isSub = !!SUBTOOL_LABELS[state.tool];
     el.btnDrawMenu.classList.toggle('active', isSub);
-    el.lblDrawTool.textContent = isSub ? SUBTOOL_LABELS[state.tool] : 'Σχεδίαση';
+    el.lblDrawTool.textContent = isSub ? SUBTOOL_LABELS[state.tool] : 'Σχήματα';
     applyToolClassesToAllPages();
   }
 
@@ -3935,6 +4098,7 @@
 
   function setTool(toolName, keepMode) {
     commitInlineEditor(true);
+    if (state.tool === 'bezierpen' && toolName !== 'bezierpen') commitBezierPen(false);
     if (!keepMode && toolName !== 'select' && toolName !== 'measure' && toolName !== 'eyedrop' && !state.editMode) {
       setEditMode(true);
     }
@@ -3951,14 +4115,21 @@
     if (toolName === 'sign') openSignModal();
     else if (toolName === 'stamp') openModal(el.modalStamp);
     else if (toolName === 'image') { el.fileInsertImg.value = ''; el.fileInsertImg.click(); }
-    else if (toolName === 'points') {
+    else if (toolName === 'bezierpen') {
+      showToast('Πένα Bezier (P): Κλικ = ευθεία · Κλικ+Σύρσιμο = καμπύλη · Κλικ στο 1ο σημείο = κλείσιμο · Enter = τέλος');
+    } else if (toolName === 'brush') {
+      showToast('Πινέλο Vector (B): Ελεύθερη σχεδίαση με αυτόματη εξομάλυνση καμπύλης Bezier (πάχος & χρώμα από την παλέτα)');
+    } else if (toolName === 'eyedrop') {
+      state.eyedropPickForStyle = true;
+      showToast('Πιπέτα (I): Κλικ = επιλογή Γεμίσματος (Fill) · Shift+Κλικ = Περίγραμμα (Stroke)');
+    } else if (toolName === 'points') {
       ensurePageObjectsScanned(state.currentPage - 1);
       showToast('Σημεία (D): Κλικ σε οποιοδήποτε σχήμα/διάνυσμα για επεξεργασία κόμβων & καμπυλών');
     } else if (toolName === 'edittext') {
       ensurePageObjectsScanned(state.currentPage - 1);
-      showToast('Κείμενο PDF: Κλικ για επεξεργασία χωρίς λευκό πλαίσιο · Σύρε τις γωνίες για μέγεθος');
+      showToast('Κείμενο: Κλικ σε υπάρχον κείμενο (χωρίς λευκό πλαίσιο) ή σε κενό σημείο για νέο κείμενο');
     } else if (toolName === 'measure') {
-      showToast('Χάρακας (mm): Σύρε πάνω στη σελίδα για μέτρηση ή κλικ σε εικόνα για DPI');
+      showToast('Μέτρηση (L): Σύρε πάνω στη σελίδα για ακριβείς διαστάσεις mm ή κλικ σε εικόνα για DPI');
     }
   }
 
@@ -4088,17 +4259,17 @@
       highlightActiveThumb(view.pageNum);
       const pt = getNormPoint(view, e);
 
-      // Eyedropper / CMYK & TAC% Inspector
+      // Eyedropper / CMYK & TAC% Inspector (Left-click = Fill, Shift+Click = Stroke!)
       if (state.tool === 'eyedrop') {
         e.preventDefault();
         const res = inspectEyedropAt(view, e, pt);
         if (res) {
           if (state.eyedropPickForStyle) {
-            syncColorControlsUI(res.px.hex);
-            applyStyleToSelection({ color: res.px.hex });
+            const slot = e.shiftKey ? 'stroke' : 'fill';
+            applySwatchColor(res.px.hex, slot);
             state.eyedropPickForStyle = false;
             setTool('select', true);
-            showToast(`Επιλέχθηκε χρώμα ${res.px.hex} (C${res.cm.c} M${res.cm.m} Y${res.cm.y} K${res.cm.k})`);
+            showToast(`${slot === 'stroke' ? 'Περίγραμμα' : 'Γέμισμα'}: ${res.px.hex} (C${res.cm.c} M${res.cm.m} Y${res.cm.y} K${res.cm.k})`);
           } else {
             const clip = `C${res.cm.c} M${res.cm.m} Y${res.cm.y} K${res.cm.k} (TAC ${res.cm.tac}%) · ${res.px.hex}`;
             try { navigator.clipboard.writeText(clip); } catch (_) {}
@@ -4106,6 +4277,52 @@
           }
         }
         return;
+      }
+
+      // REAL BEZIER PEN TOOL (`bezierpen` / Πένα / P — Illustrator & CorelDRAW style!)
+      if (state.tool === 'bezierpen' && ST) {
+        e.preventDefault();
+        if (!state.editMode) setEditMode(true);
+        if (!state.bezierPen || state.bezierPen.pageIdx !== pageIdx) {
+          state.bezierPen = { pageIdx, anchors: [], draggingHandle: false, cursor: pt };
+        }
+        const bp = state.bezierPen;
+        // Snap-close if clicking near the first anchor with >= 3 points!
+        if (bp.anchors.length >= 3) {
+          const first = bp.anchors[0];
+          const distPx = Math.hypot((pt.x - first.x) * view.annoCanvas.width, (pt.y - first.y) * view.annoCanvas.height);
+          if (distPx < 14 * (view.annoCanvas.width / REF_PAGE_WIDTH)) {
+            commitBezierPen(true);
+            return;
+          }
+        }
+        bp.anchors.push({ x: pt.x, y: pt.y, inX: pt.x, inY: pt.y, outX: pt.x, outY: pt.y, smooth: false });
+        bp.draggingHandle = true;
+        bp.cursor = pt;
+        state.dragging = true;
+        state.dragPageIdx = pageIdx;
+        state.dragMode = 'bezierpen-handle';
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        drawAnnotationsForPage(pageIdx);
+        return;
+      }
+
+      // Interactive Dragging of Existing Canvas Guides (in Select mode!)
+      if (state.editMode && state.showRulers && state.tool === 'select' && state.guides[pageIdx] && state.guides[pageIdx].length) {
+        const gList = state.guides[pageIdx];
+        const hitTolX = 7 / Math.max(100, view.stageW);
+        const hitTolY = 7 / Math.max(100, view.stageH);
+        const gIdx = gList.findIndex((g) => (g.axis === 'h' ? Math.abs(g.pos - pt.y) < hitTolY : Math.abs(g.pos - pt.x) < hitTolX));
+        if (gIdx >= 0) {
+          e.preventDefault();
+          state.dragging = true;
+          state.dragPageIdx = pageIdx;
+          state.dragMode = 'guide-drag';
+          state.guideDrag = { pageIdx, guideIdx: gIdx, axis: gList[gIdx].axis };
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          drawAnnotationsForPage(pageIdx);
+          return;
+        }
       }
 
       // Ruler / Measure Tool (L)
@@ -4500,26 +4717,31 @@
       if (state.tool === 'sign' && state.pendingSignSrc) { e.preventDefault(); placeImageOverlay(state.pendingSignSrc, 'sign', pt.x, pt.y, 0.24, pageIdx); return; }
       if (state.tool === 'image' && state.pendingImgSrc) { e.preventDefault(); placeImageOverlay(state.pendingImgSrc, 'image', pt.x, pt.y, 0.30, pageIdx); return; }
 
-      // Drag-drawing tools: whiteout (smart bg match!), highlight, rect, ellipse, arrow, pen
+      // Drag-drawing tools: brush, pen, whiteout, highlight, rect, roundrect, ellipse, polygon, star, arrow
       e.preventDefault();
       state.dragging = true;
       state.dragPageIdx = pageIdx;
       state.dragMode = 'draw';
       const strokeW = state.strokePt || 2.0;
 
-      if (state.tool === 'pen') {
-        state.draftAnno = { id: uid(), type: 'pen', color: state.color, stroke: strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
+      if (state.tool === 'pen' || state.tool === 'brush') {
+        const bCol = state.strokeColor || state.color || '#000000';
+        state.draftAnno = { id: uid(), type: 'pen', isBrush: state.tool === 'brush', color: bCol, strokeColor: bCol, stroke: state.tool === 'brush' ? Math.max(1.5, strokeW * 1.4) : strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
       } else if (state.tool === 'arrow') {
-        state.draftAnno = { id: uid(), type: 'arrow', color: state.color, stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+        const aCol = state.strokeColor || state.color || '#DC2626';
+        state.draftAnno = { id: uid(), type: 'arrow', color: aCol, stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else if (state.tool === 'whiteout') {
         const bgSample = samplePixelRgb(view, pt.x, pt.y);
         const coverCol = (bgSample && (state.color === '#000000' || state.color === '#FFFFFF')) ? bgSample.hex : state.color;
         state.draftAnno = { id: uid(), type: 'whiteout', color: coverCol || '#FFFFFF', x: pt.x, y: pt.y, w: 0, h: 0, opacity: 100, rot: 0 };
       } else {
+        const fCol = state.shapeFill ? (state.fillColor || state.color) : null;
+        const sCol = state.strokeColor || (!fCol ? (state.color || '#000000') : null);
         state.draftAnno = {
           id: uid(), type: state.tool,
-          color: state.tool === 'highlight' && state.color === '#000000' ? '#EAB308' : state.color,
-          stroke: strokeW, filled: !!state.shapeFill, opacity: state.objOpacity, rot: 0,
+          color: state.tool === 'highlight' && state.color === '#000000' ? '#EAB308' : (fCol || sCol || state.color),
+          fillColor: fCol, strokeColor: sCol,
+          stroke: strokeW, filled: !!fCol, opacity: state.objOpacity, rot: 0,
           x: pt.x, y: pt.y, w: 0, h: 0
         };
       }
@@ -4529,8 +4751,17 @@
 
     stage.addEventListener('pointermove', (e) => {
       const pt = getNormPoint(view, e);
+      if (state.editMode && state.showRulers) {
+        state.rulerCursor = { x: e.clientX, y: e.clientY };
+        renderStudioRulers();
+      }
       if (state.tool === 'eyedrop') {
         inspectEyedropAt(view, e, pt);
+        return;
+      }
+      if (state.tool === 'bezierpen' && state.bezierPen && state.bezierPen.pageIdx === view.pageIdx && !state.dragging) {
+        state.bezierPen.cursor = pt;
+        drawAnnotationsForPage(view.pageIdx);
         return;
       }
 
@@ -4616,6 +4847,26 @@
       }
 
       if (state.dragPageIdx !== view.pageIdx) return;
+
+      if (state.dragMode === 'bezierpen-handle' && state.bezierPen && state.bezierPen.anchors.length) {
+        const last = state.bezierPen.anchors[state.bezierPen.anchors.length - 1];
+        last.outX = pt.x; last.outY = pt.y;
+        last.inX = last.x * 2 - pt.x; last.inY = last.y * 2 - pt.y;
+        last.smooth = true;
+        state.bezierPen.cursor = pt;
+        drawAnnotationsForPage(view.pageIdx);
+        return;
+      }
+
+      if (state.dragMode === 'guide-drag' && state.guideDrag) {
+        const gd = state.guideDrag;
+        const g = state.guides[gd.pageIdx] && state.guides[gd.pageIdx][gd.guideIdx];
+        if (g) {
+          g.pos = clamp(gd.axis === 'h' ? pt.y : pt.x, -0.05, 1.05);
+          drawAnnotationsForPage(gd.pageIdx);
+        }
+        return;
+      }
 
       if (state.dragMode === 'measure' && state.measureLine) {
         state.measureLine.x2 = e.shiftKey && Math.abs(pt.x - state.measureLine.x1) < Math.abs(pt.y - state.measureLine.y1) ? state.measureLine.x1 : pt.x;
@@ -4751,14 +5002,26 @@
       const dy = pt.y - state.dragStartNorm.y;
 
       if (state.dragMode === 'move') {
+        let sDx = dx, sDy = dy;
+        // Snap single selected object to page Guides if Rulers are active!
+        const pageGuides = state.showRulers && state.guides[view.pageIdx];
+        if (ST && pageGuides && pageGuides.length && state.selectedIds.length === 1) {
+          const orig = state.dragOrigSnapshots.get(state.selectedIds[0]);
+          if (orig && orig.x !== undefined) {
+            const snappedX = ST.snapCoordToGuides(orig.x + dx, 'v', pageGuides);
+            const snappedY = ST.snapCoordToGuides(orig.y + dy, 'h', pageGuides);
+            sDx = snappedX - orig.x;
+            sDy = snappedY - orig.y;
+          }
+        }
         for (const sel of getSelectedAnnos(view.pageIdx)) {
           const orig = state.dragOrigSnapshots.get(sel.id);
           if (!orig) continue;
-          if (sel.type === 'path' && orig.nodes) sel.nodes = translateNodes(orig.nodes, dx, dy);
-          else if (sel.type === 'pen') sel.pts = orig.pts.map(([px, py]) => [px + dx, py + dy]);
+          if (sel.type === 'path' && orig.nodes) sel.nodes = translateNodes(orig.nodes, sDx, sDy);
+          else if (sel.type === 'pen') sel.pts = orig.pts.map(([px, py]) => [px + sDx, py + sDy]);
           else if (sel.type === 'arrow') {
-            sel.x1 = orig.x1 + dx; sel.y1 = orig.y1 + dy; sel.x2 = orig.x2 + dx; sel.y2 = orig.y2 + dy;
-          } else { sel.x = orig.x + dx; sel.y = orig.y + dy; }
+            sel.x1 = orig.x1 + sDx; sel.y1 = orig.y1 + sDy; sel.x2 = orig.x2 + sDx; sel.y2 = orig.y2 + sDy;
+          } else { sel.x = orig.x + sDx; sel.y = orig.y + sDy; }
         }
         drawAnnotationsForPage(view.pageIdx);
         updateDimensionsUI();
@@ -4878,6 +5141,25 @@
       }
       state.nativeDragPreview = null;
 
+      if (mode === 'bezierpen-handle') {
+        if (state.bezierPen) state.bezierPen.draggingHandle = false;
+        drawAnnotationsForPage(view.pageIdx);
+        return;
+      }
+
+      if (mode === 'guide-drag' && state.guideDrag) {
+        const gd = state.guideDrag;
+        const gList = state.guides[gd.pageIdx];
+        if (gList && gList[gd.guideIdx]) {
+          // Dragging guide outside page edges deletes it cleanly (just like CorelDRAW & Illustrator!)
+          const p = gList[gd.guideIdx].pos;
+          if (p < 0 || p > 1) { gList.splice(gd.guideIdx, 1); showToast('Αφαιρέθηκε ο οδηγός'); }
+        }
+        state.guideDrag = null;
+        drawAnnotationsForPage(view.pageIdx);
+        return;
+      }
+
       if (mode === 'measure' && state.measureLine) {
         const ml = state.measureLine;
         const dist = Math.hypot((ml.x2 - ml.x1) * view.baseW, (ml.y2 - ml.y1) * view.baseH);
@@ -4914,15 +5196,40 @@
         drawAnnotationsForPage(view.pageIdx);
         updateDimensionsUI();
       } else if (mode === 'draw' && state.draftAnno) {
-        const d = state.draftAnno;
+        let d = state.draftAnno;
         state.draftAnno = null;
         let valid = true;
-        if (d.type === 'pen') valid = d.pts.length > 2;
-        else if (d.type === 'arrow') valid = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.012;
-        else {
+        if (d.type === 'pen') {
+          valid = d.pts.length > 2;
+          // Smooth Vector Brush: fit silky cubic Bezier path so brush strokes stay crisp infinite-zoom vectors!
+          if (valid && d.isBrush && ST) {
+            const nodes = ST.freehandPointsToBezierNodes(d.pts, 0.0024);
+            if (nodes && nodes.length >= 2) {
+              d = {
+                id: d.id, type: 'path', nodes, color: d.color, fillColor: null, strokeColor: d.strokeColor || d.color,
+                filled: false, stroke: d.stroke, opacity: d.opacity, rot: 0
+              };
+            }
+          }
+        } else if (d.type === 'arrow') {
+          valid = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.012;
+        } else {
           if (d.w < 0) { d.x += d.w; d.w = Math.abs(d.w); }
           if (d.h < 0) { d.y += d.h; d.h = Math.abs(d.h); }
           valid = d.w > 0.006 && d.h > 0.005;
+          // Convert Rounded Rect / Polygon / Star into native editable vector Bezier paths!
+          if (valid && ST && (d.type === 'roundrect' || d.type === 'polygon' || d.type === 'star')) {
+            const nodes = d.type === 'roundrect'
+              ? ST.makeRoundedRectNodes(d.x, d.y, d.w, d.h, 0.16)
+              : ST.makePolygonNodes(d.x, d.y, d.w, d.h, d.type === 'star' ? 5 : 6, d.type === 'star' ? 0.44 : 1.0);
+            if (nodes) {
+              d = {
+                id: d.id, type: 'path', nodes, color: d.color,
+                fillColor: d.fillColor, strokeColor: d.strokeColor,
+                filled: !!d.fillColor, stroke: d.stroke, opacity: d.opacity, rot: 0
+              };
+            }
+          }
         }
         if (valid) {
           pushUndo(view.pageIdx);
@@ -4940,7 +5247,27 @@
     stage.addEventListener('dblclick', async (e) => {
       if (!state.pdfDoc) return;
       if (e.target && e.target.closest && e.target.closest('.inline-editor')) return;
+      // Double-click finishes open Bezier Pen curve!
+      if (state.tool === 'bezierpen' && state.bezierPen && state.bezierPen.anchors.length >= 2) {
+        e.preventDefault();
+        // Remove duplicate anchor placed by 2nd click of dblclick
+        if (state.bezierPen.anchors.length >= 3) state.bezierPen.anchors.pop();
+        commitBezierPen(false);
+        return;
+      }
       const pt = getNormPoint(view, e);
+      // Double-click on a Guide removes it cleanly!
+      if (state.editMode && state.showRulers && state.guides[view.pageIdx] && state.guides[view.pageIdx].length) {
+        const gList = state.guides[view.pageIdx];
+        const hitTolX = 8 / Math.max(100, view.stageW), hitTolY = 8 / Math.max(100, view.stageH);
+        const gi = gList.findIndex((g) => (g.axis === 'h' ? Math.abs(g.pos - pt.y) < hitTolY : Math.abs(g.pos - pt.x) < hitTolX));
+        if (gi >= 0) {
+          gList.splice(gi, 1);
+          drawAnnotationsForPage(view.pageIdx);
+          showToast('Αφαιρέθηκε ο οδηγός');
+          return;
+        }
+      }
       const hit = hitTestAnno(view, pt.x, pt.y);
       if (hit && hit.type === 'text') {
         if (!state.editMode) setEditMode(true);
@@ -5038,26 +5365,145 @@
     }
   }
 
+  function commitBezierPen(closed) {
+    const bp = state.bezierPen;
+    state.bezierPen = null;
+    if (!bp || !ST || !bp.anchors || bp.anchors.length < 2) {
+      if (bp) drawAnnotationsForPage(bp.pageIdx);
+      return;
+    }
+    const nodes = ST.penAnchorsToNodes(bp.anchors, !!closed);
+    if (!nodes || nodes.length < 2) { drawAnnotationsForPage(bp.pageIdx); return; }
+    const fCol = closed && state.shapeFill ? (state.fillColor || state.color) : null;
+    const sCol = state.strokeColor || (!fCol ? (state.color || '#000000') : null);
+    const item = {
+      id: uid(), type: 'path', nodes,
+      color: fCol || sCol || '#000000',
+      fillColor: fCol, strokeColor: sCol,
+      filled: !!fCol, stroke: state.strokePt || 2.0, opacity: state.objOpacity, rot: 0
+    };
+    pushUndo(bp.pageIdx);
+    getPageAnnos(bp.pageIdx).push(item);
+    state.selectedPageIdx = bp.pageIdx;
+    state.selectedIds = [item.id];
+    drawAnnotationsForPage(bp.pageIdx);
+    updateDimensionsUI();
+    showToast(closed ? 'Δημιουργήθηκε κλειστό διάνυσμα Bezier (Σημεία D για επεξεργασία)' : 'Δημιουργήθηκε καμπύλη Bezier');
+  }
+
+  async function alignSelectedObjects(mode) {
+    const selAnnos = getSelectedAnnos();
+    const selNative = getSelectedNativeObject();
+    if (!selAnnos.length && !selNative) return;
+
+    // Align native PDF/CDR/AI image or path relative to Page!
+    if (!selAnnos.length && selNative) {
+      const b = selNative.curBox;
+      if (!b) return;
+      const margin = 0.03;
+      let dx = 0, dy = 0;
+      if (mode === 'left') dx = margin - b.x;
+      else if (mode === 'centerH') dx = (0.5 - b.w / 2) - b.x;
+      else if (mode === 'right') dx = (1 - margin - b.w) - b.x;
+      else if (mode === 'top') dy = margin - b.y;
+      else if (mode === 'centerV') dy = (0.5 - b.h / 2) - b.y;
+      else if (mode === 'bottom') dy = (1 - margin - b.h) - b.y;
+      if (Math.abs(dx) < 1e-5 && Math.abs(dy) < 1e-5) return;
+      pushUndo(selNative.pageIdx);
+      const mut = getPageMutation(selNative.pageIdx);
+      const nb = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+      if (selNative.kind === 'pdf-image') {
+        const origImg = state.pageObjects[selNative.pageIdx]?.images?.find((x) => x.id === selNative.id);
+        if (origImg) {
+          mut.imageEdits[origImg.id] = {
+            streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd, ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+            origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h }, newBox: nb,
+            rot: selNative.rot || 0, flipH: !!selNative.flipH, flipV: !!selNative.flipV
+          };
+        }
+      } else if (selNative.kind === 'pdf-path') {
+        mut.pathEdits[selNative.id] = {
+          streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd, paintOp: selNative.paintOp,
+          ctm: selNative.ctm, invCtm: selNative.invCtm, hasFill: selNative.hasFill, hasStroke: selNative.hasStroke,
+          fillHex: selNative.fillHex, strokeHex: selNative.strokeHex, lineWidthPt: selNative.lineWidthPt,
+          nodes: translateNodes(selNative.nodes, dx, dy), rot: selNative.rot || 0
+        };
+      }
+      await rebuildMutatedPdfAndRerenderPage(selNative.pageIdx);
+      updateDimensionsUI();
+      return;
+    }
+
+    // Align overlays (1 object -> relative to Page; multiple objects -> relative to Selection Bounds!)
+    const pageIdx = state.selectedPageIdx;
+    const view = state.pageViews[pageIdx];
+    if (!view) return;
+    const cv = view.annoCanvas, ctx = cv.getContext('2d');
+    const W = cv.width || view.baseW, H = cv.height || view.baseH;
+    const boxes = selAnnos.map((a) => {
+      const px = measureAnnoBox(ctx, a, W, H, view.baseW);
+      return { a, x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
+    });
+    const ref = selAnnos.length === 1
+      ? { x: 0.03, y: 0.03, w: 0.94, h: 0.94 }
+      : {
+          x: Math.min(...boxes.map((b) => b.x)),
+          y: Math.min(...boxes.map((b) => b.y)),
+          w: Math.max(...boxes.map((b) => b.x + b.w)) - Math.min(...boxes.map((b) => b.x)),
+          h: Math.max(...boxes.map((b) => b.y + b.h)) - Math.min(...boxes.map((b) => b.y))
+        };
+    pushUndo(pageIdx);
+    for (const item of boxes) {
+      let dx = 0, dy = 0;
+      if (mode === 'left') dx = ref.x - item.x;
+      else if (mode === 'centerH') dx = (ref.x + ref.w / 2 - item.w / 2) - item.x;
+      else if (mode === 'right') dx = (ref.x + ref.w - item.w) - item.x;
+      else if (mode === 'top') dy = ref.y - item.y;
+      else if (mode === 'centerV') dy = (ref.y + ref.h / 2 - item.h / 2) - item.y;
+      else if (mode === 'bottom') dy = (ref.y + ref.h - item.h) - item.y;
+      const a = item.a;
+      if (a.type === 'path' && a.nodes) a.nodes = translateNodes(a.nodes, dx, dy);
+      else if (a.type === 'pen' && a.pts) a.pts = a.pts.map(([x, y]) => [x + dx, y + dy]);
+      else if (a.type === 'arrow') { a.x1 += dx; a.y1 += dy; a.x2 += dx; a.y2 += dy; }
+      else { a.x += dx; a.y += dy; }
+    }
+    drawAnnotationsForPage(pageIdx);
+    updateDimensionsUI();
+  }
+
   async function applyStyleToSelection(patch) {
     // 1. Live-update any currently open inline text editor!
     if (state.inlineEditor) updateLiveInlineEditor(patch);
 
-    // 2. Update selected native PDF vector path (color, fill, stroke width) directly in PDF stream!
+    // 2. Update selected native PDF/CDR/AI vector path (independent Fill & Stroke!) directly in PDF stream!
     const sn = getSelectedNativeObject();
     if (sn && sn.kind === 'pdf-path') {
-      if (patch.color !== undefined || patch.stroke !== undefined || patch.filled !== undefined) {
+      if (patch.color !== undefined || patch.fillColor !== undefined || patch.strokeColor !== undefined || patch.stroke !== undefined || patch.filled !== undefined) {
         pushUndo(sn.pageIdx);
         const mut = getPageMutation(sn.pageIdx);
-        const nextFill = patch.color !== undefined && sn.hasFill ? patch.color : sn.fillHex;
-        const nextStroke = patch.color !== undefined && (sn.hasStroke || !sn.hasFill) ? patch.color : sn.strokeHex;
+        let hasFill = sn.hasFill, hasStroke = sn.hasStroke;
+        let nextFill = sn.fillHex, nextStroke = sn.strokeHex;
+        if (patch.fillColor !== undefined) {
+          hasFill = !!patch.fillColor;
+          if (patch.fillColor) nextFill = patch.fillColor;
+        } else if (patch.filled !== undefined) {
+          hasFill = !!patch.filled;
+        }
+        if (patch.strokeColor !== undefined) {
+          hasStroke = !!patch.strokeColor;
+          if (patch.strokeColor) nextStroke = patch.strokeColor;
+        }
+        if (patch.color !== undefined && patch.fillColor === undefined && patch.strokeColor === undefined) {
+          if (hasFill) nextFill = patch.color;
+          if (hasStroke || !hasFill) nextStroke = patch.color;
+        }
         mut.pathEdits[sn.id] = {
           streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd, paintOp: sn.paintOp,
           ctm: sn.ctm, invCtm: sn.invCtm,
-          hasFill: patch.filled !== undefined ? !!patch.filled : sn.hasFill,
-          hasStroke: sn.hasStroke,
-          fillHex: nextFill,
-          strokeHex: nextStroke,
-          lineWidthPt: patch.stroke !== undefined ? patch.stroke : sn.lineWidthPt,
+          hasFill, hasStroke,
+          fillHex: nextFill || '#000000',
+          strokeHex: nextStroke || '#000000',
+          lineWidthPt: patch.stroke !== undefined ? patch.stroke : (sn.lineWidthPt || 1),
           nodes: sn.nodes, rot: sn.rot || 0
         };
         await rebuildMutatedPdfAndRerenderPage(sn.pageIdx);
@@ -5071,10 +5517,24 @@
     if (!selAnnos.length || state.selectedPageIdx < 0) return;
     pushUndo(state.selectedPageIdx);
     for (const a of selAnnos) {
-      if (patch.color !== undefined && a.color !== undefined) a.color = patch.color;
+      if (patch.fillColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) {
+        a.fillColor = patch.fillColor;
+        a.filled = !!patch.fillColor;
+        if (patch.fillColor) a.color = patch.fillColor;
+      } else if (patch.color !== undefined && a.color !== undefined && patch.strokeColor === undefined) {
+        a.color = patch.color;
+        if ((a.type === 'rect' || a.type === 'ellipse' || a.type === 'path') && a.fillColor !== undefined && a.filled) a.fillColor = patch.color;
+      }
+      if (patch.strokeColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path' || a.type === 'pen' || a.type === 'arrow')) {
+        a.strokeColor = patch.strokeColor;
+        if ((a.type === 'pen' || a.type === 'arrow') && patch.strokeColor) a.color = patch.strokeColor;
+      }
       if (patch.opacity !== undefined) a.opacity = patch.opacity;
       if (patch.stroke !== undefined && a.stroke !== undefined) a.stroke = patch.stroke;
-      if (patch.filled !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) a.filled = patch.filled;
+      if (patch.filled !== undefined && patch.fillColor === undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) {
+        a.filled = patch.filled;
+        a.fillColor = patch.filled ? (a.fillColor || a.color || state.fillColor || '#000000') : null;
+      }
       if (patch.size !== undefined && a.type === 'text') a.size = clamp(patch.size, 4, 220);
       if (patch.bold !== undefined && a.type === 'text') a.bold = patch.bold;
       if (patch.italic !== undefined && a.type === 'text') a.italic = patch.italic;
@@ -5688,14 +6148,19 @@
             continue;
           }
 
-          // 3. NATIVE VECTOR BEZIER PATHS (`type === 'path'`)!
+          // 3. NATIVE VECTOR BEZIER PATHS (`type === 'path'` — supports independent Fill + Stroke!)
           if (a.type === 'path' && a.nodes && a.nodes.length >= 2 && Math.abs(a.rot || 0) < 0.5 && op01 >= 0.98) {
             try {
-              const [r, g, b] = PE ? PE.hexToRgb01(a.color || '#000000') : [0, 0, 0];
+              const fHex = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+              const sHex = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
               const ops = [PL.pushGraphicsState()];
-              if (a.filled) ops.push(PL.setFillingRgbColor(r, g, b));
-              else {
-                ops.push(PL.setStrokingRgbColor(r, g, b));
+              if (fHex) {
+                const [fr, fg, fb] = PE ? PE.hexToRgb01(fHex) : [0, 0, 0];
+                ops.push(PL.setFillingRgbColor(fr, fg, fb));
+              }
+              if (sHex) {
+                const [sr, sg, sb] = PE ? PE.hexToRgb01(sHex) : [0, 0, 0];
+                ops.push(PL.setStrokingRgbColor(sr, sg, sb));
                 ops.push(PL.setLineWidth(Math.max(0.5, a.stroke || 2)));
               }
               for (const nd of a.nodes) {
@@ -5711,7 +6176,7 @@
                   ));
                 }
               }
-              ops.push(a.filled ? PL.fill() : PL.stroke());
+              ops.push(fHex && sHex ? PL.fillAndStroke() : (fHex ? PL.fill() : PL.stroke()));
               ops.push(PL.popGraphicsState());
               pg.pushOperators(...ops);
               continue;
@@ -5815,7 +6280,9 @@
   }
 
   function browserDownloadBytes(bytes, safeName) {
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const low = String(safeName || '').toLowerCase();
+    const mime = low.endsWith('.svg') ? 'image/svg+xml' : (low.endsWith('.eps') || low.endsWith('.ai') ? 'application/postscript' : 'application/pdf');
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     const a = document.createElement('a'); a.href = url; a.download = safeName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -5859,15 +6326,19 @@
     const targetName = ensurePdfExt(el.inpSaveName.value || state.fileName, saveFmt);
     const embedNotes = !!el.chkEmbedNotes.checked;
     const nameChanged = targetName.toLowerCase() !== ensurePdfExt(state.fileName || '', saveFmt).toLowerCase();
-    const needsPicker = forceSaveAs || !DESKTOP_MODE || !state.hasDiskPath || nameChanged;
+    const isVectorConvert = saveFmt === 'eps' || saveFmt === 'svg';
+    const needsPicker = forceSaveAs || isVectorConvert || !DESKTOP_MODE || !state.hasDiskPath || nameChanged;
 
     let pickedHandle = null;
     if (needsPicker && typeof window.showSaveFilePicker === 'function') {
       try {
-        const types = saveFmt === 'ai'
-          ? [{ description: 'Adobe Illustrator PDF-Compatible (.ai)', accept: { 'application/postscript': ['.ai'], 'application/pdf': ['.pdf'] } }]
-          : [{ description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } }];
-        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types });
+        const typesMap = {
+          pdf: [{ description: 'Ανοιχτό PDF (.pdf)', accept: { 'application/pdf': ['.pdf'] } }],
+          ai:  [{ description: 'Adobe Illustrator Vector (.ai)', accept: { 'application/postscript': ['.ai'], 'application/pdf': ['.pdf'] } }],
+          eps: [{ description: 'CorelDRAW / Print Vector EPS (.eps)', accept: { 'application/postscript': ['.eps'] } }],
+          svg: [{ description: 'Pure Vector SVG (.svg)', accept: { 'image/svg+xml': ['.svg'] } }]
+        };
+        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types: typesMap[saveFmt] || typesMap.pdf });
       } catch (pickErr) {
         if (pickErr && pickErr.name === 'AbortError') return;
         pickedHandle = null;
@@ -5876,16 +6347,26 @@
 
     const origLabel = el.btnConfirmSave.textContent;
     el.btnConfirmSave.disabled = true; el.btnSaveAsDesktop.disabled = true;
-    el.btnConfirmSave.textContent = saveCs !== 'original' ? `Μετατροπή ${saveCs.toUpperCase()}…` : 'Προετοιμασία…';
+    el.btnConfirmSave.textContent = isVectorConvert ? `Μετατροπή σε .${saveFmt.toUpperCase()}…` : (saveCs !== 'original' ? `Μετατροπή ${saveCs.toUpperCase()}…` : 'Προετοιμασία…');
     try {
-      const outBytes = state.saveMode === 'vector'
-        ? await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs })
-        : await buildCompressedPdfBytes(state.saveMode, embedNotes, saveCs);
+      let outBytes;
+      if (saveFmt === 'eps' && VI) {
+        const vecPdf = await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs });
+        outBytes = await VI.exportPdfPageToVectorEps(vecPdf, state.currentPage - 1, saveCs);
+      } else if (saveFmt === 'svg' && VI) {
+        const vecPdf = await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs === 'gray' ? 'gray' : 'original' });
+        const svgStr = await VI.exportPdfPageToPureVectorSvg(vecPdf, state.currentPage - 1);
+        outBytes = new TextEncoder().encode(svgStr);
+      } else {
+        outBytes = state.saveMode === 'vector'
+          ? await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs })
+          : await buildCompressedPdfBytes(state.saveMode, embedNotes, saveCs);
+      }
       const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name, saveFmt) : targetName;
-      if (await deliverOutputBytes(outBytes, finalName, forceSaveAs, pickedHandle)) {
+      if (await deliverOutputBytes(outBytes, finalName, forceSaveAs || isVectorConvert, pickedHandle)) {
         closeModal(el.modalSave);
         const csTag = saveCs !== 'original' ? ` · ${saveCs.toUpperCase()}` : '';
-        const msg = state.saveMode === 'vector'
+        const msg = (state.saveMode === 'vector' || isVectorConvert)
           ? `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(outBytes.byteLength)})`
           : `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
         showToast(msg, 4500);
@@ -6674,6 +7155,7 @@
     el.imgLayoutRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.imgLayout = b.dataset.layout; el.imgLayoutRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
     el.btnBuildImgPdf.addEventListener('click', buildPdfFromImageQueue);
 
+    const saveBtnLabels = { pdf: 'Αποθήκευση PDF', ai: 'Αποθήκευση .AI', eps: 'Αποθήκευση .EPS', svg: 'Αποθήκευση .SVG' };
     el.btnSaveOpen.addEventListener('click', () => {
       commitInlineEditor(true); if (!state.pdfBytes) return;
       el.inpSaveName.value = ensurePdfExt(state.fileName, state.saveFormat);
@@ -6684,7 +7166,7 @@
       if (el.pdfSaveColorRow) {
         el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.savecs === state.saveColorSpace));
       }
-      el.btnConfirmSave.textContent = state.saveFormat === 'ai' ? 'Αποθήκευση .AI' : 'Αποθήκευση PDF';
+      el.btnConfirmSave.textContent = saveBtnLabels[state.saveFormat] || 'Αποθήκευση PDF';
       el.btnSaveAsDesktop.hidden = !DESKTOP_MODE;
       openModal(el.modalSave);
     });
@@ -6693,7 +7175,7 @@
         state.saveFormat = b.dataset.savefmt || 'pdf';
         el.pdfSaveFormatRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
         el.inpSaveName.value = ensurePdfExt(el.inpSaveName.value || state.fileName, state.saveFormat);
-        el.btnConfirmSave.textContent = state.saveFormat === 'ai' ? 'Αποθήκευση .AI' : 'Αποθήκευση PDF';
+        el.btnConfirmSave.textContent = saveBtnLabels[state.saveFormat] || 'Αποθήκευση PDF';
       }));
     }
     if (el.pdfSaveColorRow) {
@@ -6814,7 +7296,26 @@
         return;
       }
 
+      if (e.key === 'Enter' && !typing && state.tool === 'bezierpen' && state.bezierPen && state.bezierPen.anchors.length >= 2) {
+        e.preventDefault();
+        commitBezierPen(false);
+        return;
+      }
+      if (mod && (e.code === 'KeyR' || k === 'r') && state.pdfDoc && state.editMode) {
+        e.preventDefault();
+        state.showRulers = !state.showRulers;
+        syncRulersUI();
+        redrawVisibleAnnotations();
+        return;
+      }
+      if (e.shiftKey && !mod && !typing && e.code === 'KeyX' && state.editMode) {
+        e.preventDefault();
+        if (el.btnDockSwap) el.btnDockSwap.click();
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (state.bezierPen) { state.bezierPen = null; redrawVisibleAnnotations(); showToast('Ακυρώθηκε η καμπύλη Πένας'); return; }
         commitInlineEditor(false);
         closeAllPopovers();
         document.querySelectorAll('.modal-backdrop:not([hidden])').forEach((m) => closeModal(m));
@@ -6863,14 +7364,146 @@
         if (state.editMode) {
           if (e.code === 'KeyD') { enterPointEditForSelection(); return; }
           const mapped = {
-            KeyV: 'select', KeyT: 'text', KeyW: 'whiteout', KeyN: 'note',
-            KeyH: 'highlight', KeyP: 'pen', KeyA: 'arrow', KeyR: 'rect', KeyO: 'ellipse',
-            KeyS: 'sign', KeyM: 'stamp', KeyI: 'image'
+            KeyV: 'select', KeyP: 'bezierpen', KeyB: 'brush', KeyI: 'eyedrop',
+            KeyT: 'text', KeyW: 'whiteout', KeyN: 'note', KeyH: 'highlight',
+            KeyA: 'arrow', KeyR: 'rect', KeyU: 'roundrect', KeyO: 'ellipse',
+            KeyS: 'sign', KeyM: 'stamp'
           }[e.code];
           if (mapped) setTool(mapped);
         }
       }
     }, true);
+
+    // =========================================================================
+    // STUDIO v2.2.0: RULERS, DRAG-OUT GUIDES, CORELDRAW SWATCH DOCK & ALIGN
+    // =========================================================================
+    if (el.btnToggleRulers) {
+      el.btnToggleRulers.addEventListener('click', () => {
+        state.showRulers = !state.showRulers;
+        syncRulersUI();
+        redrawVisibleAnnotations();
+      });
+    }
+    if (el.rulerCorner) {
+      el.rulerCorner.addEventListener('click', () => {
+        const order = ['mm', 'cm', 'pt', 'in'];
+        setUnit(order[(order.indexOf(state.unit) + 1) % order.length]);
+      });
+      el.rulerCorner.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        state.guides = {};
+        redrawVisibleAnnotations();
+        showToast('Καθαρίστηκαν όλοι οι οδηγοί (Guides)');
+      });
+    }
+    el.deskViewport.addEventListener('scroll', () => { if (state.editMode && state.showRulers) renderStudioRulers(); }, { passive: true });
+    window.addEventListener('resize', () => { if (state.editMode && state.showRulers) renderStudioRulers(); });
+
+    // Drag-out Guides directly from Top Ruler (horizontal) and Left Ruler (vertical)!
+    const wireRulerGuidePull = (rulerEl, axis) => {
+      if (!rulerEl) return;
+      rulerEl.addEventListener('pointerdown', (e) => {
+        if (!state.pdfDoc || !state.editMode) return;
+        e.preventDefault();
+        const pageIdx = state.currentPage - 1;
+        const view = state.pageViews[pageIdx];
+        if (!view || !view.stageEl) return;
+        if (!state.guides[pageIdx]) state.guides[pageIdx] = [];
+        const gIdx = state.guides[pageIdx].length;
+        state.guides[pageIdx].push({ axis, pos: 0.02 });
+        state.guideDrag = { pageIdx, guideIdx: gIdx, axis };
+
+        const onMove = (ev) => {
+          const r = view.stageEl.getBoundingClientRect();
+          const pos = axis === 'h' ? (ev.clientY - r.top) / Math.max(1, r.height) : (ev.clientX - r.left) / Math.max(1, r.width);
+          state.guides[pageIdx][gIdx].pos = clamp(pos, -0.05, 1.05);
+          state.rulerCursor = { x: ev.clientX, y: ev.clientY };
+          renderStudioRulers();
+          drawAnnotationsForPage(pageIdx);
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const g = state.guides[pageIdx] && state.guides[pageIdx][gIdx];
+          if (g && (g.pos < 0 || g.pos > 1)) state.guides[pageIdx].splice(gIdx, 1);
+          else if (g) {
+            const valPt = axis === 'h' ? g.pos * view.baseH : g.pos * view.baseW;
+            showToast(`Νέος οδηγός ${axis === 'h' ? 'Y' : 'X'} = ${fmtDim(valPt)} ${state.unit} (Διπλό κλικ για διαγραφή)`, 2400);
+          }
+          state.guideDrag = null;
+          drawAnnotationsForPage(pageIdx);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    };
+    wireRulerGuidePull(el.rulerTop, 'h');
+    wireRulerGuidePull(el.rulerLeft, 'v');
+
+    // Build 24 CMYK Print Swatches in CorelDRAW-style Right Dock!
+    if (el.printSwatchList && ST) {
+      el.printSwatchList.innerHTML = '';
+      for (const sw of ST.PRINT_SWATCHES) {
+        const b = document.createElement('button');
+        b.className = 'dock-swatch';
+        b.style.background = sw.hex;
+        b.dataset.hex = sw.hex;
+        b.title = `${sw.name} (${sw.hex})\nΑριστερό κλικ = Γέμισμα (Fill) · Δεξί κλικ = Περίγραμμα (Stroke)`;
+        b.addEventListener('click', () => applySwatchColor(sw.hex, 'fill'));
+        b.addEventListener('contextmenu', (e) => { e.preventDefault(); applySwatchColor(sw.hex, 'stroke'); });
+        el.printSwatchList.appendChild(b);
+      }
+    }
+    if (el.btnDockFill) {
+      el.btnDockFill.addEventListener('click', () => {
+        state.activeColorSlot = 'fill';
+        syncSwatchDockUI();
+        if (state.fillColor) syncColorControlsUI(state.fillColor, true);
+        if (el.btnColorPop) el.btnColorPop.click();
+      });
+    }
+    if (el.btnDockStroke) {
+      el.btnDockStroke.addEventListener('click', () => {
+        state.activeColorSlot = 'stroke';
+        syncSwatchDockUI();
+        if (state.strokeColor) syncColorControlsUI(state.strokeColor, true);
+        if (el.btnColorPop) el.btnColorPop.click();
+      });
+    }
+    if (el.btnDockSwap) {
+      el.btnDockSwap.addEventListener('click', () => {
+        const tmp = state.fillColor;
+        state.fillColor = state.strokeColor;
+        state.strokeColor = tmp;
+        syncSwatchDockUI();
+        applyStyleToSelection({ fillColor: state.fillColor, strokeColor: state.strokeColor });
+        showToast('Εναλλαγή Fill ↔ Stroke', 1400);
+      });
+    }
+    if (el.btnDockNone) {
+      el.btnDockNone.addEventListener('click', () => applySwatchColor(null, state.activeColorSlot));
+    }
+
+    // Live CMYK Sliders inside Color Studio Popover!
+    if (ST && el.rngCmykC && el.rngCmykM && el.rngCmykY && el.rngCmykK) {
+      const onCmykSlide = () => {
+        const c = parseInt(el.rngCmykC.value, 10) || 0;
+        const m = parseInt(el.rngCmykM.value, 10) || 0;
+        const y = parseInt(el.rngCmykY.value, 10) || 0;
+        const k = parseInt(el.rngCmykK.value, 10) || 0;
+        el.valCmykC.textContent = String(c); el.valCmykM.textContent = String(m);
+        el.valCmykY.textContent = String(y); el.valCmykK.textContent = String(k);
+        const hex = ST.cmykPctToHex(c, m, y, k);
+        applySwatchColor(hex, state.activeColorSlot);
+        if (el.lblPopCmyk) el.lblPopCmyk.textContent = `CMYK C${c} M${m} Y${y} K${k} · TAC ${c + m + y + k}%`;
+      };
+      [el.rngCmykC, el.rngCmykM, el.rngCmykY, el.rngCmykK].forEach((r) => r.addEventListener('input', onCmykSlide));
+    }
+
+    // Align Micro-Bar buttons!
+    if (el.alignMicroGroup) {
+      el.alignMicroGroup.querySelectorAll('[data-align]').forEach((b) => b.addEventListener('click', () => alignSelectedObjects(b.dataset.align)));
+    }
   }
 
   window.__nillyDocApi = {
@@ -6878,7 +7511,11 @@
     buildVectorPdfBytes,
     buildCompressedPdfBytes,
     openDesignOrPdfBytes,
-    ensurePageObjectsScanned
+    ensurePageObjectsScanned,
+    commitBezierPen,
+    alignSelectedObjects,
+    applySwatchColor,
+    renderStudioRulers
   };
 
   bindEvents();

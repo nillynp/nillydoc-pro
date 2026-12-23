@@ -1,27 +1,30 @@
 # NillyDoc Pro — Ultra-Light Prepress & Pro PDF Studio
 
-> **Πανάλαφρο (1 μόνο `.exe` ~828 KB!), Acrobat Pro+ PDF, Illustrator (`.ai`/`.eps`), CorelDRAW (`.cdr`) & SVG Editor + CMYK/RGB Prepress Studio για Windows 10/11 & Κινητό (PWA).**
+> **Πανάλαφρο (1 μόνο `.exe` ~849 KB!), Vector Graphic Studio για PDF, Illustrator (`.ai`/`.eps`), CorelDRAW (`.cdr` v7–2025) & SVG — με Πένα Bezier, Πινέλο, Χάρακες/Οδηγούς, Χρωματική Παλέτα CMYK/RGB & Μετατροπή Μορφών.**
 > **0 MB RAM στο παρασκήνιο** · **100% τοπική επεξεργασία (0 uploads, 0 τηλεμετρία)** · **Χωρίς Electron, χωρίς συνδρομές, χωρίς διαφημίσεις.**
 >
 > **created by [Nilly graphics (Sotiris Christos)](https://nillygraphics.com/)**
 
 ---
 
-## Γιατί NillyDoc Pro v2.1.0;
+## Γιατί NillyDoc Pro v2.2.0;
 
-| Λύση | Μέγεθος στον δίσκο | Background RAM | PDF / AI / EPS / CDR / SVG | Prepress CMYK/RGB/DPI | Windows Default | 100% Τοπικό |
+| Λύση | Μέγεθος στον δίσκο | Background RAM | PDF / AI / EPS / CDR / SVG | Πένα · Πινέλο · Χάρακες · Παλέτα | Μετατροπή & CMYK FOGRA39 | 100% Τοπικό |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Adobe Acrobat / Illustrator | ~5.000 MB | 300–800 MB | Ναι (Συνδρομή) | Ναι | Ναι | Όχι (Cloud) |
-| PDFgear | 377.6 MB | ~35 MB | Μόνο PDF | Όχι | Ναι | Ναι |
-| **NillyDoc Pro v2.1.0** | **~828 KB (1 EXE)** | **0 MB** | **PDF + AI/EPS + CDR + SVG** | **Ναι (CMYK FOGRA39 / RGB / Gray)** | **Ναι (Native Zero-Admin)** | **Ναι (0 CDNs)** |
+| Adobe Acrobat / Illustrator / CorelDRAW | ~5.000+ MB | 300–900 MB | Ναι (Συνδρομή) | Ναι | Ναι | Όχι (Cloud) |
+| PDFgear | 377.6 MB | ~35 MB | Μόνο PDF | Όχι | Όχι | Ναι |
+| **NillyDoc Pro v2.2.0** | **~849 KB (1 EXE)** | **0 MB** | **PDF + AI/EPS + CDR v7–2025 + SVG** | **Ναι (Πένα, Πινέλο, Χάρακες/Οδηγοί, CMYK Παλέτα)** | **PDF · AI · EPS · SVG + CMYK/RGB/Gray** | **Ναι (0 CDNs)** |
 
 ---
 
-## Δυνατότητες NillyDoc Pro v2.1.0
+## Δυνατότητες NillyDoc Pro v2.2.0
 
-- **Άνοιγμα, Επεξεργασία & Αποθήκευση PDF + Illustrator + CorelDRAW + SVG (CMYK / RGB / Grayscale):**
-  - **Ανοιχτά αρχεία σχεδιασμού:** ανοίγει άμεσα **`.pdf`**, **Adobe Illustrator (`.ai` / `.ait`)**, **`.eps` / `.epsf` / `.epsi`**, **`.svg` / `.svgz`** και **CorelDRAW (`.cdr` / `.cdt` / `.cmx` / `.des`)** — native vector parser για CorelDRAW X4–2025 (ZIP) & v7–X3 (RIFF/CMPR) με αυτόματο fallback σε ενσωματωμένο high-res preview.
-  - **Πραγματική Μετατροπή Χρωματικού Χώρου στην Αποθήκευση:** αποθηκεύει ως **Ανοιχτό `.pdf`** ή **Illustrator Vector `.ai`** με επιλογή **Αρχικό**, **CMYK Εκτύπωσης (`Coated FOGRA39`, `100% K` μαύρο, `TAC ≤ 300%`, μετατρέπει ΚΑΙ τα διανύσματα/κείμενα ΚΑΙ τις RGB εικόνες σε `DeviceCMYK`)**, **RGB (Οθόνη/Web)** ή **Grayscale (100% K)**.
+- **Πραγματικό Vector Graphic Studio (CorelDRAW / Illustrator Essentials — σε 849 KB!):**
+  - **Πραγματικό Άνοιγμα CorelDRAW v7–2025 (`.cdr` / `.cdt` / `.cmx` / `.des`), Illustrator (`.ai` / `.ait`), `.eps`, `.svg` / `.svgz` & ανοιχτών `.pdf`:** αποκωδικοποιεί εγγενώς διανυσματικές καμπύλες Bezier από CorelDRAW v7–X3 (`LIST cmpr`), X4–X5 (`riffData.cdr`) & X6–2025 (`root.dat` + `data/*.dat`), με 100% καθαρά διανύσματα χωρίς pixel.
+  - **Εργαλεία Σχεδίασης & Επεξεργασίας:** **Πένα Bezier (`P`)** με λαβές καμπύλης & live preview, **Πινέλο Vector (`B`)** με εξομάλυνση cubic Bezier, **Σχήματα** (Ορθογώνιο, Στρογγυλεμένο, Έλλειψη, Πολύγωνο, Αστέρι, Βέλος), **Κείμενο (`T`/`E`)** χωρίς λευκά πλαίσια, **Επεξεργασία Σημείων (`D`)**, **Στοίχιση (`Align`)**, **Πιπέτα (`I`)**.
+  - **Χάρακες Ακριβείας & Οδηγοί (Guides):** Επάνω & αριστερός χάρακας σε `mm / cm / pt / in`, σύρσιμο οδηγών από τους χάρακες πάνω στη σελίδα & αυτόματο snap αντικειμένων.
+  - **Χρωματική Παλέτα Εκτύπωσης (CorelDRAW-style Right Dock):** 24 CMYK print swatches + χρώματα εγγράφου + Fill/Stroke (Αριστερό κλικ = Γέμισμα, Δεξί κλικ = Περίγραμμα, `⇄` Swap, `⊘` None) + ζωντανοί sliders `C / M / Y / K (0–100%)` & `TAC%`.
+  - **Μετατροπή Μορφών & Αποθήκευση CMYK / RGB / Grayscale:** αποθήκευση & μετατροπή (π.χ. Corel → Illustrator, Corel → EPS/SVG/PDF) σε **Ανοιχτό `.pdf`**, **Illustrator `.ai`**, **Corel / Print Vector `.eps`** & **Pure Vector `.svg` (mm)** με επιλογή **Αρχικό**, **CMYK Εκτύπωσης (`Coated FOGRA39`, `100% K`, `TAC ≤ 300%`)**, **RGB (Οθόνη)** ή **Grayscale (100% K)**.
 
 - **Πραγματική Επεξεργασία Αντικειμένων & Σημείων PDF (Acrobat Pro+ Engine — Μηδέν Λευκά Πλαίσια!):**
   - **Διάφανη επεξεργασία κειμένου PDF (χωρίς λευκό κουτί από πίσω):** αφαιρεί το αρχικό κείμενο απευθείας από το PDF content stream, διατηρώντας 100% άθικτες ρίγες, σκούρα banners, gradients & φωτογραφίες από πίσω. Live stepper μεγέθους (`4–220 pt`), 8 λαβές αλλαγής μεγέθους & περιστροφή σε όλες τις λειτουργίες, και αποθήκευση ως πραγματικό selectable vector κείμενο (WinAnsi) + 4× print DPI Ελληνικά.
@@ -46,7 +49,7 @@
 
 ## Εγκατάσταση στα Windows 10/11 (1 Μόνο `.exe` — Zero Admin)
 
-1. Κατέβασε το **`NillyDoc-Pro-v2.1.0-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
+1. Κατέβασε το **`NillyDoc-Pro-v2.2.0-Windows.zip`** από τα [GitHub Releases](https://github.com/nillynp/nillydoc-pro/releases) (περιέχει **μόνο 1 αρχείο: `NillyDocPro.exe`**).
 2. Τρέξε το **`NillyDocPro.exe`**: εγγράφεται αυτόματα στα Windows στο «Άνοιγμα με...» για αρχεία `.pdf`, `.ai`, `.eps`, `.svg`, `.cdr` (χωρίς Administrator) και φτιάχνει συντομεύσεις σε Desktop & Start Menu.
 3. Για να ανοίγει κάθε `.pdf` με διπλό κλικ: Δεξί κλικ σε `.pdf` → **Άνοιγμα με** → **NillyDoc Pro** → **Πάντα**.
 4. **Απεγκατάσταση:** Τρέξε `NillyDocPro.exe --uninstall`.
