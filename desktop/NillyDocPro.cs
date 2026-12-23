@@ -25,8 +25,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
 [assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace NillyDocPro
 {
@@ -582,7 +582,10 @@ namespace NillyDocPro
                 byte[] data = File.ReadAllBytes(path);
                 Dictionary<string, string> extra = new Dictionary<string, string>();
                 extra["X-File-Name"] = Uri.EscapeDataString(Path.GetFileName(path));
-                SendResponse(stream, 200, "OK", "application/pdf", data, extra);
+                string mime = string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase)
+                    ? "application/pdf"
+                    : "application/octet-stream";
+                SendResponse(stream, 200, "OK", mime, data, extra);
                 return;
             }
 
@@ -764,9 +767,11 @@ namespace NillyDocPro
                             try { SetForegroundWindow(owner.Handle); } catch { }
                             using (SaveFileDialog dlg = new SaveFileDialog())
                             {
-                                dlg.Title = "NillyDoc Pro — Αποθήκευση PDF";
-                                dlg.Filter = "PDF Document (*.pdf)|*.pdf";
-                                dlg.DefaultExt = "pdf";
+                                bool wantsAi = suggested.EndsWith(".ai", StringComparison.OrdinalIgnoreCase);
+                                dlg.Title = "NillyDoc Pro — Αποθήκευση PDF / Illustrator";
+                                dlg.Filter = "PDF Document (*.pdf)|*.pdf|Adobe Illustrator PDF-Compatible (*.ai)|*.ai";
+                                dlg.FilterIndex = wantsAi ? 2 : 1;
+                                dlg.DefaultExt = wantsAi ? "ai" : "pdf";
                                 dlg.AddExtension = true;
                                 dlg.OverwritePrompt = true;
                                 dlg.InitialDirectory = initialDir;
@@ -979,7 +984,7 @@ namespace NillyDocPro
                     if (File.Exists(stableExe)) targetExe = stableExe;
                 }
 
-                string marker = Path.Combine(appDir, ".nillydoc_standalone_v1");
+                string marker = Path.Combine(appDir, ".nillydoc_standalone_v2");
                 string prevExe = File.Exists(marker) ? File.ReadAllText(marker, Encoding.UTF8).Trim() : "";
                 string expectedCmd = "\"" + targetExe + "\" \"%1\"";
 
@@ -1010,8 +1015,12 @@ namespace NillyDocPro
                     if (k != null) k.SetValue("FriendlyAppName", "NillyDoc Pro");
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\NillyDocPro.PDF\shell\open\command"))
                     if (k != null) k.SetValue(null, expectedCmd);
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\.pdf\OpenWithProgids"))
-                    if (k != null) k.SetValue("NillyDocPro.PDF", new byte[0], RegistryValueKind.Binary);
+                string[] designExts = new string[] { ".pdf", ".ai", ".ait", ".eps", ".svg", ".svgz", ".cdr", ".cdt", ".cmx" };
+                for (int ei = 0; ei < designExts.Length; ei++)
+                {
+                    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + designExts[ei] + @"\OpenWithProgids"))
+                        if (k != null) k.SetValue("NillyDocPro.PDF", new byte[0], RegistryValueKind.Binary);
+                }
 
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe"))
                     if (k != null) k.SetValue("FriendlyAppName", "NillyDoc Pro");
@@ -1020,18 +1029,24 @@ namespace NillyDocPro
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe\shell\open\command"))
                     if (k != null) k.SetValue(null, expectedCmd);
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\NillyDocPro.exe\SupportedTypes"))
-                    if (k != null) k.SetValue(".pdf", "");
+                {
+                    if (k != null)
+                        for (int ei = 0; ei < designExts.Length; ei++) k.SetValue(designExts[ei], "");
+                }
 
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyDocPro\Capabilities"))
                 {
                     if (k != null)
                     {
                         k.SetValue("ApplicationName", "NillyDoc Pro");
-                        k.SetValue("ApplicationDescription", "Ultra-light Prepress & Pro PDF Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                        k.SetValue("ApplicationDescription", "Acrobat Pro+ PDF, Illustrator (.ai), CorelDRAW (.cdr) & SVG Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
                     }
                 }
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyDocPro\Capabilities\FileAssociations"))
-                    if (k != null) k.SetValue(".pdf", "NillyDocPro.PDF");
+                {
+                    if (k != null)
+                        for (int ei = 0; ei < designExts.Length; ei++) k.SetValue(designExts[ei], "NillyDocPro.PDF");
+                }
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
                     if (k != null) k.SetValue("NillyDocPro", @"Software\NillyGraphics\NillyDocPro\Capabilities");
 

@@ -22,6 +22,7 @@
 
   const PP = window.NillyPrepress;
   const PE = window.NillyPdfEditor;
+  const VI = window.NillyVectorImporters;
   const urlParams = new URLSearchParams(window.location.search);
   const DESKTOP_MODE = urlParams.get('desktop') === '1';
   const SESSION_TOKEN = urlParams.get('t') || '';
@@ -158,6 +159,9 @@
     // Modal selections
     pageRotations: [],
     saveMode: 'vector',
+    saveFormat: 'pdf',        // 'pdf' | 'ai'
+    saveColorSpace: 'original', // 'original' | 'cmyk' | 'rgb' | 'gray'
+    sourceFormat: 'PDF',
     expScope: 'current',
     expFmt: 'png',
     expDpi: 300,
@@ -358,6 +362,8 @@
     modalSave: $('modalSave'),
     lblSaveMeta: $('lblSaveMeta'),
     inpSaveName: $('inpSaveName'),
+    pdfSaveFormatRow: $('pdfSaveFormatRow'),
+    pdfSaveColorRow: $('pdfSaveColorRow'),
     pdfSaveSizeGrid: $('pdfSaveSizeGrid'),
     chkEmbedNotes: $('chkEmbedNotes'),
     btnSaveAsDesktop: $('btnSaveAsDesktop'),
@@ -471,9 +477,49 @@
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-  function ensurePdfExt(name) {
+  function ensurePdfExt(name, fmt) {
     const clean = (name || 'document.pdf').trim().replace(/[<>:"/\\|?*]+/g, '_');
-    return /\.pdf$/i.test(clean) ? clean : clean + '.pdf';
+    const wantAi = fmt === 'ai' || (!fmt && /\.ai$/i.test(clean));
+    if (wantAi) return /\.(ai|pdf)$/i.test(clean) ? clean.replace(/\.pdf$/i, '.ai') : clean + '.ai';
+    return /\.(pdf|ai)$/i.test(clean) ? clean.replace(/\.ai$/i, '.pdf') : clean + '.pdf';
+  }
+
+  // Unified importer for PDF, Adobe Illustrator (.ai/.ait/.eps), CorelDRAW (.cdr/.cdt/.cmx/.des) & SVG/SVGZ!
+  async function openDesignOrPdfBytes(rawBytes, fileName, options = {}) {
+    try {
+      setStatus(`Άνοιγμα ${fileName || 'αρχείου'}…`);
+      let pdfBytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+      let sourceFmt = 'PDF';
+      let summary = null;
+      let targetName = fileName || 'document.pdf';
+      let allowDirectDiskSave = !!options.hasDiskPath;
+
+      if (VI) {
+        const imp = await VI.importFileToPdf(pdfBytes, targetName);
+        pdfBytes = imp.pdfBytes;
+        sourceFmt = imp.sourceFormat || 'PDF';
+        summary = imp.summary;
+      }
+
+      if (sourceFmt === 'AI' || sourceFmt === 'AIT' || sourceFmt === 'AI-PS') {
+        state.saveFormat = 'ai';
+        targetName = targetName.replace(/\.ait$/i, '.ai');
+      } else if (sourceFmt !== 'PDF') {
+        // Corel / EPS / SVG -> save as clean open PDF (never overwrite original .cdr/.svg binary!)
+        state.saveFormat = 'pdf';
+        allowDirectDiskSave = false;
+        targetName = targetName.replace(/\.[^.]+$/, '') + '.pdf';
+      } else {
+        state.saveFormat = 'pdf';
+      }
+      state.sourceFormat = sourceFmt;
+
+      await loadPdfBytes(pdfBytes, targetName, { ...options, hasDiskPath: allowDirectDiskSave });
+      if (summary) showToast(`Άνοιξε: ${summary}`, 4200);
+    } catch (err) {
+      console.error('openDesignOrPdfBytes error:', err);
+      showToast('Αδυναμία ανοίγματος αρχείου: ' + (err && err.message ? err.message : ''), 4500);
+    }
   }
 
   function getCachedImage(src) {
@@ -1801,6 +1847,9 @@
       state.originalPdfBytes = copy;
       state.pdfBytes = copy;
       state.pdfDoc = doc;
+      state.prepressScanId++;
+      state.prepress = null;
+      state.prepressScanning = true;
       state.pdfMutations = {};
       state.pageObjects = {};
       state.pageScanPromises = {};
@@ -5490,8 +5539,16 @@
       return f;
     };
 
+    const targetCs = opts.colorSpace || state.saveColorSpace || 'original';
     const hexToPlRgb = (hex) => {
       const [r, g, b] = PE ? PE.hexToRgb01(hex) : [0, 0, 0];
+      if (targetCs === 'cmyk' && PE && PE.rgb01ToCmyk01) {
+        const [c, m, y, k] = PE.rgb01ToCmyk01(r, g, b);
+        return PL.cmyk(c, m, y, k);
+      }
+      if (targetCs === 'gray' && PE && PE.rgb01ToGray01) {
+        return PL.grayscale(PE.rgb01ToGray01(r, g, b));
+      }
       return PL.rgb(r, g, b);
     };
 
@@ -5711,11 +5768,16 @@
       const embedded = await pdfDoc.embedPng(new Uint8Array(await blob.arrayBuffer()));
       pg.drawImage(embedded, { x: bx0, y: by0, width: bw, height: bh });
     }
-    return await pdfDoc.save({ useObjectStreams: false });
+    let outBytes = await pdfDoc.save({ useObjectStreams: false });
+    if (targetCs !== 'original' && PE && typeof PE.convertPdfColorSpace === 'function') {
+      outBytes = await PE.convertPdfColorSpace(outBytes, targetCs);
+    }
+    return outBytes;
   }
 
-  async function buildCompressedPdfBytes(mode, embedNotes) {
+  async function buildCompressedPdfBytes(mode, embedNotes, colorSpace) {
     commitInlineEditor(true);
+    const targetCs = colorSpace || state.saveColorSpace || 'original';
     const presets = { micro: { dpi: 72, quality: 0.46 }, ultrasmall: { dpi: 90, quality: 0.58 }, small: { dpi: 115, quality: 0.70 }, medium: { dpi: 150, quality: 0.82 }, large: { dpi: 240, quality: 0.90 } };
     const cfg = presets[mode] || presets.medium;
     const scale = cfg.dpi / 72;
@@ -5734,7 +5796,7 @@
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
       const list = state.annotations[p - 1] || [];
       if (list.length || (state.watermark && state.watermark.text) || state.pageNumbers) {
-        renderAnnoListToContext(ctx, cv.width, cv.height, list, { embedNotes, preloadedImages: await preloadAnnoImages(list), pageNum: p, pageCount: state.pageCount });
+        renderAnnoListToContext(ctx, cv.width, cv.height, list, { embedNotes, preloadedImages: await preloadAnnoImages(list), pageNum: p, pageCount: state.pageCount, pageBaseW: vp1.width });
       }
       const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', cfg.quality));
       cv.width = 0; cv.height = 0;
@@ -5743,9 +5805,13 @@
       const img = await outDoc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
       outDoc.addPage([vp1.width, vp1.height]).drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
     }
-    el.btnConfirmSave.textContent = 'Δημιουργία PDF…';
+    el.btnConfirmSave.textContent = targetCs !== 'original' ? `Μετατροπή ${targetCs.toUpperCase()}…` : 'Δημιουργία PDF…';
     await new Promise((r) => setTimeout(r, 0));
-    return await outDoc.save();
+    let outBytes = await outDoc.save({ useObjectStreams: false });
+    if (targetCs !== 'original' && PE && typeof PE.convertPdfColorSpace === 'function') {
+      outBytes = await PE.convertPdfColorSpace(outBytes, targetCs);
+    }
+    return outBytes;
   }
 
   function browserDownloadBytes(bytes, safeName) {
@@ -5788,15 +5854,20 @@
   async function executeSave(forceSaveAs = false) {
     if (!state.pdfBytes) return;
     const origSize = state.pdfBytes.byteLength;
-    const targetName = ensurePdfExt(el.inpSaveName.value || state.fileName);
+    const saveFmt = state.saveFormat || 'pdf';
+    const saveCs = state.saveColorSpace || 'original';
+    const targetName = ensurePdfExt(el.inpSaveName.value || state.fileName, saveFmt);
     const embedNotes = !!el.chkEmbedNotes.checked;
-    const nameChanged = targetName.toLowerCase() !== ensurePdfExt(state.fileName || '').toLowerCase();
+    const nameChanged = targetName.toLowerCase() !== ensurePdfExt(state.fileName || '', saveFmt).toLowerCase();
     const needsPicker = forceSaveAs || !DESKTOP_MODE || !state.hasDiskPath || nameChanged;
 
     let pickedHandle = null;
     if (needsPicker && typeof window.showSaveFilePicker === 'function') {
       try {
-        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types: [{ description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } }] });
+        const types = saveFmt === 'ai'
+          ? [{ description: 'Adobe Illustrator PDF-Compatible (.ai)', accept: { 'application/postscript': ['.ai'], 'application/pdf': ['.pdf'] } }]
+          : [{ description: 'PDF Document', accept: { 'application/pdf': ['.pdf'] } }];
+        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types });
       } catch (pickErr) {
         if (pickErr && pickErr.name === 'AbortError') return;
         pickedHandle = null;
@@ -5805,20 +5876,23 @@
 
     const origLabel = el.btnConfirmSave.textContent;
     el.btnConfirmSave.disabled = true; el.btnSaveAsDesktop.disabled = true;
-    el.btnConfirmSave.textContent = 'Προετοιμασία…';
+    el.btnConfirmSave.textContent = saveCs !== 'original' ? `Μετατροπή ${saveCs.toUpperCase()}…` : 'Προετοιμασία…';
     try {
-      const outBytes = state.saveMode === 'vector' ? await buildVectorPdfBytes({ embedNotes }) : await buildCompressedPdfBytes(state.saveMode, embedNotes);
-      const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name) : targetName;
+      const outBytes = state.saveMode === 'vector'
+        ? await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs })
+        : await buildCompressedPdfBytes(state.saveMode, embedNotes, saveCs);
+      const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name, saveFmt) : targetName;
       if (await deliverOutputBytes(outBytes, finalName, forceSaveAs, pickedHandle)) {
         closeModal(el.modalSave);
+        const csTag = saveCs !== 'original' ? ` · ${saveCs.toUpperCase()}` : '';
         const msg = state.saveMode === 'vector'
-          ? `Αποθηκεύτηκε: ${finalName} (${formatBytes(outBytes.byteLength)})`
-          : `Αποθηκεύτηκε: ${finalName} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
+          ? `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(outBytes.byteLength)})`
+          : `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
         showToast(msg, 4500);
       }
     } catch (err) {
       console.error('Save error:', err);
-      showToast('Σφάλμα κατά την αποθήκευση PDF: ' + (err && err.message ? err.message : ''), 4500);
+      showToast('Σφάλμα κατά την αποθήκευση: ' + (err && err.message ? err.message : ''), 4500);
     } finally {
       el.btnConfirmSave.disabled = false; el.btnSaveAsDesktop.disabled = false; el.btnConfirmSave.textContent = origLabel;
     }
@@ -6134,7 +6208,7 @@
       if (resp.status === 200) {
         const buf = await resp.arrayBuffer();
         const name = decodeURIComponent(resp.headers.get('X-File-Name') || 'document.pdf');
-        if (buf.byteLength > 0) await loadPdfBytes(new Uint8Array(buf), name, { hasDiskPath: true });
+        if (buf.byteLength > 0) await openDesignOrPdfBytes(new Uint8Array(buf), name, { hasDiskPath: true });
       }
     } catch (_) {}
   }
@@ -6463,7 +6537,7 @@
 
     // File Inputs & Drag/Drop
     el.fileOpenPdf.addEventListener('change', async (e) => {
-      const f = e.target.files[0]; if (f) await loadPdfBytes(new Uint8Array(await f.arrayBuffer()), f.name, { hasDiskPath: false });
+      const f = e.target.files[0]; if (f) await openDesignOrPdfBytes(new Uint8Array(await f.arrayBuffer()), f.name, { hasDiskPath: false });
     });
     el.fileMergePdf.addEventListener('change', (e) => mergePdfFiles(Array.from(e.target.files || [])));
     el.fileImgsToPdf.addEventListener('change', (e) => enqueueImagesForPdf(e.target.files));
@@ -6522,12 +6596,14 @@
     window.addEventListener('drop', async (e) => {
       e.preventDefault(); dragC = 0; el.dropTarget.classList.remove('drop-active');
       const files = Array.from(e.dataTransfer?.files || []); if (!files.length) return;
-      const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
-      const imgs = files.filter((f) => /^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name));
-      if (imgs.length) await enqueueImagesForPdf(imgs);
-      else if (pdfs.length) {
-        await loadPdfBytes(new Uint8Array(await pdfs[0].arrayBuffer()), pdfs[0].name, { hasDiskPath: false });
-        if (pdfs.length > 1) await mergePdfFiles(pdfs.slice(1));
+      const docs = files.filter((f) => (VI && VI.isSupportedDesignFile(f.name)) || /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+      const imgs = files.filter((f) => !docs.includes(f) && (/^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name)));
+      if (docs.length) {
+        await openDesignOrPdfBytes(new Uint8Array(await docs[0].arrayBuffer()), docs[0].name, { hasDiskPath: false });
+        const extraPdfs = docs.slice(1).filter((f) => /\.pdf$/i.test(f.name));
+        if (extraPdfs.length) await mergePdfFiles(extraPdfs);
+      } else if (imgs.length) {
+        await enqueueImagesForPdf(imgs);
       }
     });
 
@@ -6600,11 +6676,32 @@
 
     el.btnSaveOpen.addEventListener('click', () => {
       commitInlineEditor(true); if (!state.pdfBytes) return;
-      el.inpSaveName.value = state.fileName;
-      el.lblSaveMeta.textContent = `Τρέχον μέγεθος: ${formatBytes(state.pdfBytes.byteLength)} · ${state.pageCount} σελίδες`;
+      el.inpSaveName.value = ensurePdfExt(state.fileName, state.saveFormat);
+      el.lblSaveMeta.textContent = `Τρέχον μέγεθος: ${formatBytes(state.pdfBytes.byteLength)} · ${state.pageCount} σελίδες${state.sourceFormat && state.sourceFormat !== 'PDF' ? ' · από ' + state.sourceFormat : ''}`;
+      if (el.pdfSaveFormatRow) {
+        el.pdfSaveFormatRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.savefmt === state.saveFormat));
+      }
+      if (el.pdfSaveColorRow) {
+        el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.savecs === state.saveColorSpace));
+      }
+      el.btnConfirmSave.textContent = state.saveFormat === 'ai' ? 'Αποθήκευση .AI' : 'Αποθήκευση PDF';
       el.btnSaveAsDesktop.hidden = !DESKTOP_MODE;
       openModal(el.modalSave);
     });
+    if (el.pdfSaveFormatRow) {
+      el.pdfSaveFormatRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.saveFormat = b.dataset.savefmt || 'pdf';
+        el.pdfSaveFormatRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+        el.inpSaveName.value = ensurePdfExt(el.inpSaveName.value || state.fileName, state.saveFormat);
+        el.btnConfirmSave.textContent = state.saveFormat === 'ai' ? 'Αποθήκευση .AI' : 'Αποθήκευση PDF';
+      }));
+    }
+    if (el.pdfSaveColorRow) {
+      el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.saveColorSpace = b.dataset.savecs || 'original';
+        el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      }));
+    }
     el.pdfSaveSizeGrid.querySelectorAll('.size-card').forEach((c) => c.addEventListener('click', () => { state.saveMode = c.dataset.mode; el.pdfSaveSizeGrid.querySelectorAll('.size-card').forEach((x) => x.classList.toggle('active', x === c)); }));
     el.btnConfirmSave.addEventListener('click', () => executeSave(false));
     el.btnSaveAsDesktop.addEventListener('click', () => executeSave(true));
@@ -6779,6 +6876,8 @@
   window.__nillyDocApi = {
     getState: () => state,
     buildVectorPdfBytes,
+    buildCompressedPdfBytes,
+    openDesignOrPdfBytes,
     ensurePageObjectsScanned
   };
 

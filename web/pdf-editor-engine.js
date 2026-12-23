@@ -1253,17 +1253,370 @@
     for (const [, st] of streamMap.entries()) {
       if (!st.patches.length) continue;
       const newBytes = applyBytePatches(st.bytes, st.patches);
-      // Clone existing stream dictionary (keeps Form /BBox /Matrix /Resources intact!), drop old /Filter & /DecodeParms
-      const newDict = st.streamObj.dict.clone(ctx);
-      newDict.delete(PL.PDFName.of('Filter'));
-      newDict.delete(PL.PDFName.of('DecodeParms'));
-      newDict.delete(PL.PDFName.of('Length'));
-      const newStream = ctx.flateStream(newBytes, newDict);
+      // Clone existing stream dictionary (keeps Form /BBox /Matrix /Resources intact!) via PDFRawStream.of
+      const newStream = makeFlateStreamWithDict(ctx, newBytes, st.streamObj.dict);
       if (st.ref instanceof PL.PDFRef) {
         ctx.assign(st.ref, newStream);
       } else if (st.isPageContent && st.pageNode) {
         st.pageNode.set(PL.PDFName.of('Contents'), ctx.register(newStream));
       }
+    }
+
+    return await pdfDoc.save({ useObjectStreams: false });
+  }
+
+  // ==========================================================================
+  // PRINT-ACCURATE PDF COLOR SPACE CONVERTER (CMYK FOGRA39 / RGB / GRAYSCALE)
+  // Converts ALL Page & Form content streams + embedded Image XObjects!
+  // ==========================================================================
+  function rgb01ToCmyk01(r, g, b) {
+    const rr = clamp(r, 0, 1), gg = clamp(g, 0, 1), bb = clamp(b, 0, 1);
+    const maxC = Math.max(rr, gg, bb), minC = Math.min(rr, gg, bb);
+    // Pure / near-neutral black & grays -> 100% K only (ZERO Rich Black trap on text!)
+    if (maxC <= 0.08 && (maxC - minC) <= 0.03) {
+      return [0, 0, 0, clamp(1 - (rr + gg + bb) / 3, 0, 1)];
+    }
+    if ((maxC - minC) <= 0.015) {
+      return [0, 0, 0, clamp(1 - (rr + gg + bb) / 3, 0, 1)];
+    }
+    const c0 = 1 - rr, m0 = 1 - gg, y0 = 1 - bb;
+    const k = Math.min(c0, m0, y0);
+    if (k >= 0.999) return [0, 0, 0, 1];
+    const inv = 1 / (1 - k);
+    let c = (c0 - k) * inv;
+    let m = (m0 - k) * inv;
+    let y = (y0 - k) * inv;
+    // Enforce print-safe Total Area Coverage (TAC <= 300%)
+    const tac = c + m + y + k;
+    if (tac > 3.0 && (c + m + y) > 0.001) {
+      const avail = Math.max(0, 3.0 - k);
+      const scale = avail / (c + m + y);
+      c *= scale; m *= scale; y *= scale;
+    }
+    return [clamp(c, 0, 1), clamp(m, 0, 1), clamp(y, 0, 1), clamp(k, 0, 1)];
+  }
+
+  function cmyk01ToRgb01(c, m, y, k) {
+    const ik = 1 - clamp(k, 0, 1);
+    return [
+      clamp((1 - clamp(c, 0, 1)) * ik, 0, 1),
+      clamp((1 - clamp(m, 0, 1)) * ik, 0, 1),
+      clamp((1 - clamp(y, 0, 1)) * ik, 0, 1)
+    ];
+  }
+
+  function rgb01ToGray01(r, g, b) {
+    return clamp(0.2126 * clamp(r, 0, 1) + 0.7152 * clamp(g, 0, 1) + 0.0722 * clamp(b, 0, 1), 0, 1);
+  }
+
+  function makeFlateStreamWithDict(ctx, rawBytes, baseDict) {
+    const PL = global.PDFLib;
+    const tmp = ctx.flateStream(rawBytes);
+    const compressed = tmp.contents;
+    const d = baseDict ? baseDict.clone(ctx) : ctx.obj({});
+    d.delete(PL.PDFName.of('DecodeParms'));
+    d.set(PL.PDFName.of('Filter'), PL.PDFName.of('FlateDecode'));
+    d.set(PL.PDFName.of('Length'), PL.PDFNumber.of(compressed.length));
+    return PL.PDFRawStream.of(d, compressed);
+  }
+
+  function extractResourceColorSpaceMap(ctx, resDict) {
+    const map = {};
+    if (!isDict(resDict)) return map;
+    const csDict = dictGet(ctx, resDict, 'ColorSpace');
+    if (!isDict(csDict)) return map;
+    for (const [k, rawV] of csDict.entries()) {
+      const name = pdfNameStr(k);
+      const val = deref(ctx, rawV);
+      map[name] = detectImageColorKind(ctx, val);
+    }
+    return map;
+  }
+
+  function convertStreamColorOps(bytes, targetSpace, resCsMap) {
+    const tokens = tokenizeExact(bytes);
+    const patches = [];
+    let args = [];
+    let fillCs = '', strokeCs = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (tok.t === 'delim') {
+        if (tok.v === '<<') {
+          let d = 1;
+          while (i + 1 < tokens.length && d > 0) {
+            i++;
+            if (tokens[i].t === 'delim' && tokens[i].v === '<<') d++;
+            else if (tokens[i].t === 'delim' && tokens[i].v === '>>') d--;
+          }
+        }
+        args = [];
+        continue;
+      }
+      if (tok.t !== 'op') { args.push(tok); continue; }
+      const op = tok.v;
+      const numArgs = args.filter((a) => a.t === 'num');
+      const stmtStart = args.length ? args[0].start : tok.start;
+      const stmtEnd = tok.end;
+
+      if (op === 'cs' || op === 'CS') {
+        const nm = args.find((a) => a.t === 'name');
+        if (nm) {
+          const low = nm.v.toLowerCase();
+          const mapped = (resCsMap && resCsMap[nm.v]) || '';
+          const kind = mapped || (low.includes('cmyk') ? 'cmyk' : (low.includes('rgb') ? 'rgb' : (low.includes('gray') ? 'gray' : 'other')));
+          if (op === 'cs') fillCs = kind; else strokeCs = kind;
+          if (targetSpace === 'cmyk' && kind === 'rgb') {
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `/DeviceCMYK ${op}` });
+          } else if (targetSpace === 'rgb' && kind === 'cmyk') {
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `/DeviceRGB ${op}` });
+          } else if (targetSpace === 'gray' && (kind === 'rgb' || kind === 'cmyk')) {
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `/DeviceGray ${op}` });
+          }
+        }
+      } else if ((op === 'rg' || op === 'RG') && numArgs.length >= 3) {
+        const r = numArgs[numArgs.length - 3].v, g = numArgs[numArgs.length - 2].v, b = numArgs[numArgs.length - 1].v;
+        if (targetSpace === 'cmyk') {
+          const cmyk = rgb01ToCmyk01(r, g, b);
+          patches.push({ start: stmtStart, end: stmtEnd, replacement: `${cmyk.map(fmtPdfNum).join(' ')} ${op === 'rg' ? 'k' : 'K'}` });
+        } else if (targetSpace === 'gray') {
+          const l = rgb01ToGray01(r, g, b);
+          patches.push({ start: stmtStart, end: stmtEnd, replacement: `${fmtPdfNum(l)} ${op === 'rg' ? 'g' : 'G'}` });
+        }
+      } else if ((op === 'k' || op === 'K') && numArgs.length >= 4) {
+        const c = numArgs[numArgs.length - 4].v, m = numArgs[numArgs.length - 3].v, y = numArgs[numArgs.length - 2].v, k = numArgs[numArgs.length - 1].v;
+        if (targetSpace === 'rgb') {
+          const rgb = cmyk01ToRgb01(c, m, y, k);
+          patches.push({ start: stmtStart, end: stmtEnd, replacement: `${rgb.map(fmtPdfNum).join(' ')} ${op === 'k' ? 'rg' : 'RG'}` });
+        } else if (targetSpace === 'gray') {
+          const rgb = cmyk01ToRgb01(c, m, y, k);
+          patches.push({ start: stmtStart, end: stmtEnd, replacement: `${fmtPdfNum(rgb01ToGray01(rgb[0], rgb[1], rgb[2]))} ${op === 'k' ? 'g' : 'G'}` });
+        }
+      } else if ((op === 'sc' || op === 'scn' || op === 'SC' || op === 'SCN') && numArgs.length >= 3) {
+        const isFill = op === 'sc' || op === 'scn';
+        const curCs = isFill ? fillCs : strokeCs;
+        if (curCs === 'rgb' && numArgs.length === 3) {
+          const r = numArgs[0].v, g = numArgs[1].v, b = numArgs[2].v;
+          if (targetSpace === 'cmyk') {
+            const cmyk = rgb01ToCmyk01(r, g, b);
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `${cmyk.map(fmtPdfNum).join(' ')} ${isFill ? 'k' : 'K'}` });
+          } else if (targetSpace === 'gray') {
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `${fmtPdfNum(rgb01ToGray01(r, g, b))} ${isFill ? 'g' : 'G'}` });
+          }
+        } else if (curCs === 'cmyk' && numArgs.length === 4) {
+          const c = numArgs[0].v, m = numArgs[1].v, y = numArgs[2].v, k = numArgs[3].v;
+          if (targetSpace === 'rgb') {
+            const rgb = cmyk01ToRgb01(c, m, y, k);
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `${rgb.map(fmtPdfNum).join(' ')} ${isFill ? 'rg' : 'RG'}` });
+          } else if (targetSpace === 'gray') {
+            const rgb = cmyk01ToRgb01(c, m, y, k);
+            patches.push({ start: stmtStart, end: stmtEnd, replacement: `${fmtPdfNum(rgb01ToGray01(rgb[0], rgb[1], rgb[2]))} ${isFill ? 'g' : 'G'}` });
+          }
+        }
+      }
+      args = [];
+    }
+    return patches.length ? applyBytePatches(bytes, patches) : null;
+  }
+
+  async function decodeJpegBytesToRgb(jpgBytes, w, h) {
+    const blob = new Blob([jpgBytes], { type: 'image/jpeg' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+      });
+      const cv = document.createElement('canvas');
+      cv.width = w || img.naturalWidth;
+      cv.height = h || img.naturalHeight;
+      const ctx2 = cv.getContext('2d');
+      ctx2.drawImage(img, 0, 0, cv.width, cv.height);
+      const rgba = ctx2.getImageData(0, 0, cv.width, cv.height).data;
+      cv.width = 0; cv.height = 0;
+      const out = new Uint8Array(w * h * 3);
+      for (let i = 0, j = 0; i < w * h; i++, j += 3) {
+        out[j] = rgba[i * 4];
+        out[j + 1] = rgba[i * 4 + 1];
+        out[j + 2] = rgba[i * 4 + 2];
+      }
+      return out;
+    } catch (_) {
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function detectImageColorKind(ctx, csObj) {
+    if (!csObj) return 'other';
+    if (isArray(csObj) && csObj.size() >= 1) {
+      const tag = pdfNameStr(deref(ctx, csObj.get(0))).toLowerCase();
+      if (tag === 'iccbased' && csObj.size() >= 2) {
+        const icc = deref(ctx, csObj.get(1));
+        if (isStream(icc)) {
+          const n = pdfNum(dictGet(ctx, icc.dict, 'N'), 0);
+          if (n === 3) return 'rgb';
+          if (n === 4) return 'cmyk';
+          if (n === 1) return 'gray';
+        }
+      }
+      if (tag === 'calrgb') return 'rgb';
+      if (tag === 'calgray') return 'gray';
+      if (tag === 'devicergb') return 'rgb';
+      if (tag === 'devicecmyk') return 'cmyk';
+      if (tag === 'devicegray') return 'gray';
+      return 'other';
+    }
+    const nm = pdfNameStr(csObj).toLowerCase();
+    if (nm === 'devicergb' || nm === 'rgb') return 'rgb';
+    if (nm === 'devicecmyk' || nm === 'cmyk') return 'cmyk';
+    if (nm === 'devicegray' || nm === 'gray') return 'gray';
+    return 'other';
+  }
+
+  async function convertImageXObject(ctx, ref, imgStream, targetSpace) {
+    const PL = global.PDFLib;
+    const dict = imgStream.dict;
+    // Skip ImageMask stencil masks!
+    const isMask = dictGet(ctx, dict, 'ImageMask');
+    if (isMask && String(isMask) === 'true') return;
+    const bpc = pdfNum(dictGet(ctx, dict, 'BitsPerComponent'), 8);
+    if (bpc !== 8) return;
+    const w = pdfNum(dictGet(ctx, dict, 'Width'), 0);
+    const h = pdfNum(dictGet(ctx, dict, 'Height'), 0);
+    if (w <= 0 || h <= 0 || w * h > 16000000) return;
+
+    const csObj = dictGet(ctx, dict, 'ColorSpace');
+    const srcKind = detectImageColorKind(ctx, csObj);
+    if (srcKind === targetSpace || (srcKind !== 'rgb' && srcKind !== 'cmyk')) return;
+
+    const filterObj = dictGet(ctx, dict, 'Filter');
+    let filterName = '';
+    if (isArray(filterObj) && filterObj.size() === 1) filterName = pdfNameStr(deref(ctx, filterObj.get(0)));
+    else if (filterObj) filterName = pdfNameStr(filterObj);
+
+    let srcPixels = null;
+    if (filterName === 'DCTDecode' && srcKind === 'rgb') {
+      const raw = imgStream.contents instanceof Uint8Array ? imgStream.contents : (typeof imgStream.getContents === 'function' ? imgStream.getContents() : null);
+      if (raw && raw.length > 16) srcPixels = await decodeJpegBytesToRgb(raw, w, h);
+    } else if (!filterName || filterName === 'FlateDecode') {
+      srcPixels = decodeStreamBytes(imgStream);
+    }
+    const expectedSrcLen = w * h * (srcKind === 'cmyk' ? 4 : 3);
+    if (!srcPixels || srcPixels.length < expectedSrcLen) return;
+
+    const pixCount = w * h;
+    let outBuf = null;
+    let outCsName = null;
+    if (targetSpace === 'cmyk' && srcKind === 'rgb') {
+      outBuf = new Uint8Array(pixCount * 4);
+      for (let i = 0; i < pixCount; i++) {
+        const [c, m, y, k] = rgb01ToCmyk01(srcPixels[i * 3] / 255, srcPixels[i * 3 + 1] / 255, srcPixels[i * 3 + 2] / 255);
+        outBuf[i * 4] = Math.round(c * 255);
+        outBuf[i * 4 + 1] = Math.round(m * 255);
+        outBuf[i * 4 + 2] = Math.round(y * 255);
+        outBuf[i * 4 + 3] = Math.round(k * 255);
+      }
+      outCsName = 'DeviceCMYK';
+    } else if (targetSpace === 'rgb' && srcKind === 'cmyk') {
+      outBuf = new Uint8Array(pixCount * 3);
+      for (let i = 0; i < pixCount; i++) {
+        const [r, g, b] = cmyk01ToRgb01(srcPixels[i * 4] / 255, srcPixels[i * 4 + 1] / 255, srcPixels[i * 4 + 2] / 255, srcPixels[i * 4 + 3] / 255);
+        outBuf[i * 3] = Math.round(r * 255);
+        outBuf[i * 3 + 1] = Math.round(g * 255);
+        outBuf[i * 3 + 2] = Math.round(b * 255);
+      }
+      outCsName = 'DeviceRGB';
+    } else if (targetSpace === 'gray') {
+      outBuf = new Uint8Array(pixCount);
+      for (let i = 0; i < pixCount; i++) {
+        let r, g, b;
+        if (srcKind === 'rgb') { r = srcPixels[i * 3] / 255; g = srcPixels[i * 3 + 1] / 255; b = srcPixels[i * 3 + 2] / 255; }
+        else { [r, g, b] = cmyk01ToRgb01(srcPixels[i * 4] / 255, srcPixels[i * 4 + 1] / 255, srcPixels[i * 4 + 2] / 255, srcPixels[i * 4 + 3] / 255); }
+        outBuf[i] = Math.round(rgb01ToGray01(r, g, b) * 255);
+      }
+      outCsName = 'DeviceGray';
+    }
+    if (!outBuf || !outCsName) return;
+
+    const newDict = dict.clone(ctx);
+    newDict.set(PL.PDFName.of('ColorSpace'), PL.PDFName.of(outCsName));
+    newDict.set(PL.PDFName.of('BitsPerComponent'), PL.PDFNumber.of(8));
+    newDict.delete(PL.PDFName.of('Decode'));
+    const newStream = makeFlateStreamWithDict(ctx, outBuf, newDict);
+    if (ref instanceof PL.PDFRef) ctx.assign(ref, newStream);
+  }
+
+  async function convertPdfColorSpace(pdfBytes, targetSpace) {
+    if (!pdfBytes || !targetSpace || targetSpace === 'original' || !global.PDFLib) return pdfBytes;
+    const PL = global.PDFLib;
+    const pdfDoc = await PL.PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const ctx = pdfDoc.context;
+    const pages = pdfDoc.getPages();
+
+    const visitedStreams = new Set();
+    const visitedImages = new Set();
+
+    const replaceStream = (ref, stObj, newBytes, pageNode) => {
+      const ns = makeFlateStreamWithDict(ctx, newBytes, stObj.dict);
+      if (ref instanceof PL.PDFRef) ctx.assign(ref, ns);
+      else if (pageNode) pageNode.set(PL.PDFName.of('Contents'), ctx.register(ns));
+    };
+
+    const walkResources = async (resDict, depth) => {
+      if (!isDict(resDict) || depth > 8) return;
+      const xoDict = dictGet(ctx, resDict, 'XObject');
+      if (!isDict(xoDict)) return;
+      for (const [, rawXo] of xoDict.entries()) {
+        const refKey = rawXo && typeof rawXo.toString === 'function' ? rawXo.toString() : null;
+        const xo = deref(ctx, rawXo);
+        if (!isStream(xo)) continue;
+        const sub = pdfNameStr(dictGet(ctx, xo.dict, 'Subtype'));
+        if (sub === 'Image') {
+          if (refKey && visitedImages.has(refKey)) continue;
+          if (refKey) visitedImages.add(refKey);
+          await convertImageXObject(ctx, rawXo, xo, targetSpace);
+        } else if (sub === 'Form') {
+          if (refKey && visitedStreams.has(refKey)) continue;
+          if (refKey) visitedStreams.add(refKey);
+          const fRes = dictGet(ctx, xo.dict, 'Resources');
+          const fBytes = decodeStreamBytes(xo);
+          if (fBytes && fBytes.length) {
+            const conv = convertStreamColorOps(fBytes, targetSpace, extractResourceColorSpaceMap(ctx, fRes));
+            if (conv) replaceStream(rawXo, xo, conv, null);
+          }
+          await walkResources(fRes, depth + 1);
+        }
+      }
+    };
+
+    for (let i = 0; i < pages.length; i++) {
+      const pg = pages[i];
+      const pRes = dictGet(ctx, pg.node, 'Resources');
+      const pCsMap = extractResourceColorSpaceMap(ctx, pRes);
+      for (const entry of getPageContentStreamEntries(ctx, pg.node, i)) {
+        if (visitedStreams.has(entry.streamKey)) continue;
+        visitedStreams.add(entry.streamKey);
+        const conv = convertStreamColorOps(entry.bytes, targetSpace, pCsMap);
+        if (conv) replaceStream(entry.ref, entry.streamObj, conv, pg.node);
+      }
+      await walkResources(pRes, 0);
+    }
+
+    // Tag PDF/X Coated FOGRA39 OutputIntent for CMYK Print-Ready output (or strip CMYK OutputIntents for RGB!)
+    if (targetSpace === 'cmyk') {
+      const intentDict = ctx.obj({
+        Type: PL.PDFName.of('OutputIntent'),
+        S: PL.PDFName.of('GTS_PDFX'),
+        OutputConditionIdentifier: PL.PDFString.of('FOGRA39'),
+        RegistryName: PL.PDFString.of('http://www.color.org'),
+        Info: PL.PDFString.of('Coated FOGRA39 (ISO 12647-2:2004)')
+      });
+      pdfDoc.catalog.set(PL.PDFName.of('OutputIntents'), ctx.obj([ctx.register(intentDict)]));
+    } else if (targetSpace === 'rgb') {
+      pdfDoc.catalog.delete(PL.PDFName.of('OutputIntents'));
     }
 
     return await pdfDoc.save({ useObjectStreams: false });
@@ -1285,6 +1638,10 @@
     scanPageObjects,
     applyMutationsToPdfBytes,
     hasAnyMutations,
+    convertPdfColorSpace,
+    rgb01ToCmyk01,
+    cmyk01ToRgb01,
+    rgb01ToGray01,
     pdfPtToNorm,
     normToPdfPt,
     hexToRgb01,

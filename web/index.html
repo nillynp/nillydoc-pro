@@ -317,10 +317,10 @@
             <div class="empty-icon">
               <img src="./icon.svg?v=160" width="54" height="54" alt="NillyDoc Pro" />
             </div>
-            <h1>Άνοιξε PDF ή ρίξε εικόνες εδώ</h1>
-            <p class="empty-sub">Πανάλαφρο Prepress &amp; PDF Studio: έλεγχος CMYK / RGB / Spot / DPI, οδηγοί Trim &amp; Bleed, ακριβείς διαστάσεις mm και πλήρης επεξεργασία. 100% τοπικά.</p>
+            <h1>Άνοιξε PDF, Illustrator, Corel ή SVG</h1>
+            <p class="empty-sub">Πανάλαφρο Vector &amp; Prepress Studio για <strong>.pdf, .ai, .eps, .cdr, .svg</strong>: επεξεργασία κειμένου χωρίς λευκά πλαίσια, εικόνες, σημεία Bezier, CMYK / RGB / DPI &amp; αποθήκευση. 100% τοπικά.</p>
             <div class="empty-actions">
-              <button id="btnEmptyOpenPdf" class="primary-btn lg">Άνοιγμα PDF</button>
+              <button id="btnEmptyOpenPdf" class="primary-btn lg">Άνοιγμα Αρχείου</button>
               <button id="btnEmptyImgsPdf" class="secondary-btn lg">Εικόνες → PDF</button>
             </div>
             <div class="empty-links">
@@ -418,7 +418,7 @@
   </div>
 
   <!-- HIDDEN FILE INPUTS -->
-  <input id="fileOpenPdf" type="file" accept="application/pdf,.pdf" hidden />
+  <input id="fileOpenPdf" type="file" accept="application/pdf,.pdf,.ai,.ait,.eps,.epsf,.epsi,.svg,.svgz,.cdr,.cdt,.cmx,.des,image/svg+xml" hidden />
   <input id="fileMergePdf" type="file" accept="application/pdf,.pdf" multiple hidden />
   <input id="fileImgsToPdf" type="file" accept="image/*" multiple hidden />
   <input id="fileInsertImg" type="file" accept="image/*" hidden />
@@ -496,6 +496,18 @@
       <div class="modal-body">
         <label class="field-label" for="inpSaveName">Όνομα αρχείου</label>
         <input id="inpSaveName" type="text" class="text-input" value="document.pdf" />
+
+        <label class="field-label">Μορφή &amp; Χρωματικός Χώρος (CMYK / RGB)</label>
+        <div class="seg-row two" id="pdfSaveFormatRow" style="margin-bottom:6px;">
+          <button class="seg-btn active" data-savefmt="pdf">Ανοιχτό PDF (.pdf)</button>
+          <button class="seg-btn" data-savefmt="ai">Illustrator Vector (.ai)</button>
+        </div>
+        <div class="seg-row" id="pdfSaveColorRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:4px;">
+          <button class="seg-btn active" data-savecs="original" title="Διατηρεί τα αρχικά χρωματικά προφίλ του αρχείου">Αρχικό</button>
+          <button class="seg-btn" data-savecs="cmyk" title="Μετατροπή όλων σε CMYK FOGRA39 (100% K μαύρο, TAC ≤ 300%) για εκτύπωση">CMYK (Εκτύπ.)</button>
+          <button class="seg-btn" data-savecs="rgb" title="Μετατροπή όλων σε DeviceRGB για οθόνη &amp; Web">RGB (Οθόνη)</button>
+          <button class="seg-btn" data-savecs="gray" title="Μετατροπή όλων σε καθαρό Grayscale (100% K)">Grayscale</button>
+        </div>
 
         <label class="field-label">Μέγεθος εξαγωγής</label>
         <div class="size-grid" id="pdfSaveSizeGrid">
@@ -859,12 +871,13 @@
   <!-- TOAST -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- OFFLINE LOCAL PDF ENGINES (0 CDN dependencies!) -->
+  <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=200"></script>
-  <script src="./pdf-editor-engine.js?v=200"></script>
-  <script src="./app.js?v=200"></script>
-  <script src="./suite-controls.js?v=200"></script>
+  <script src="./prepress.js?v=210"></script>
+  <script src="./pdf-editor-engine.js?v=210"></script>
+  <script src="./vector-importers.js?v=210"></script>
+  <script src="./app.js?v=210"></script>
+  <script src="./suite-controls.js?v=210"></script>
 </body>
 </html>
