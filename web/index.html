@@ -15,8 +15,8 @@
   <link rel="shortcut icon" href="./favicon.ico?v=160" />
   <link rel="apple-touch-icon" href="./icon-128.png?v=160" />
   <link rel="manifest" href="./manifest.json?v=160" />
-  <link rel="stylesheet" href="./style.css?v=250" />
-  <link rel="stylesheet" href="./suite-controls.css?v=250" />
+  <link rel="stylesheet" href="./style.css?v=251" />
+  <link rel="stylesheet" href="./suite-controls.css?v=251" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -40,6 +40,8 @@
           <button class="menu-item" role="menuitem" data-act="file-print"><span>Εκτύπωση…</span><em>Ctrl+P</em></button>
           <button class="menu-item" role="menuitem" data-act="file-info"><span>Ιδιότητες &amp; Μεταδεδομένα</span><em>Info</em></button>
           <button class="menu-item" role="menuitem" data-act="file-reveal"><span>Άνοιγμα φακέλου αρχείου</span><em>Folder</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item danger" role="menuitem" data-act="file-exit"><span>Έξοδος</span><em>Alt+F4</em></button>
         </div>
       </div>
 
@@ -340,8 +342,8 @@
             </div>
             <div class="color-slider-row">
               <span>Πάχος (pt)</span>
-              <input id="rngObjStroke" type="range" min="0.5" max="32" step="0.5" value="2" />
-              <strong id="lblObjStroke">2.0 pt</strong>
+              <input id="rngObjStroke" type="range" min="0.3" max="32" step="0.1" value="1.6" />
+              <strong id="lblObjStroke">1.6 pt</strong>
             </div>
             <div class="color-slider-row">
               <span>Στυλ</span>
@@ -376,7 +378,33 @@
 
         <div class="tool-divider"></div>
 
-        <!-- Real Installed Windows Fonts + Curated Print/Greek Favorites -->
+        <!-- CONTEXTUAL PRO BRUSH / SIGNATURE INK BAR (Shown when Brush tool or ink stroke is active!) -->
+        <div id="brushPropsGroup" class="prop-group-inline" hidden aria-label="Ρυθμίσεις Πινέλου και Υπογραφής">
+          <div class="brush-quick-inks" id="brushQuickInks" title="Γρήγορα μελάνια υπογραφής &amp; πινέλου">
+            <button type="button" class="ink-dot sm active" data-bcolor="#000000" style="--c:#000000" title="Μαύρο Μελάνι (100% K)"></button>
+            <button type="button" class="ink-dot sm" data-bcolor="#1D4ED8" style="--c:#1D4ED8" title="Μπλε Στυλό (Υπογραφή)"></button>
+            <button type="button" class="ink-dot sm" data-bcolor="#0F296B" style="--c:#0F296B" title="Σκούρο Μπλε Μελάνι"></button>
+            <button type="button" class="ink-dot sm" data-bcolor="#DC2626" style="--c:#DC2626" title="Κόκκινο Μελάνι"></button>
+          </div>
+          <span class="brush-lbl">Μύτη</span>
+          <div class="font-stepper brush-stepper" title="Πάχος μύτης πινέλου σε pt (0.3 – 24 pt)">
+            <button id="btnBrushDec" type="button" class="step-btn" title="Λεπτότερη μύτη" aria-label="Λεπτότερη μύτη">−</button>
+            <input id="inpBrushPt" type="number" class="step-num" min="0.3" max="24" step="0.2" value="1.6" aria-label="Πάχος πινέλου (pt)" />
+            <button id="btnBrushInc" type="button" class="step-btn" title="Παχύτερη μύτη" aria-label="Παχύτερη μύτη">+</button>
+          </div>
+          <input id="rngBrushPt" type="range" class="mini-range" min="0.3" max="16" step="0.1" value="1.6" title="Πάχος μύτης (0.3 – 16 pt)" />
+          <span class="brush-lbl">Smooth</span>
+          <input id="rngBrushSmooth" type="range" class="mini-range sm" min="0" max="100" step="5" value="68" title="Εξομάλυνση πινέλου (0–100%)" />
+          <span id="lblBrushSmooth" class="mono-micro">68%</span>
+          <div class="prop-seg-group" id="brushModeGroup" aria-label="Τύπος πινέλου">
+            <button type="button" class="toggle-chip active" data-bmode="taper" title="Πένα Υπογραφής — λεπτή μύτη στην αρχή/τέλος &amp; φυσικό πάχος ταχύτητας">Υπογραφή</button>
+            <button type="button" class="toggle-chip" data-bmode="uniform" title="Μονόπαχο Smooth Πινέλο (σταθερό πάχος)">Μονόπαχο</button>
+          </div>
+          <button id="btnQuickSignModal" type="button" class="toggle-chip" title="Άνοιγμα ειδικού παραθύρου Υπογραφής &amp; αποθηκευμένων υπογραφών (S)">✍ Pad</button>
+        </div>
+
+        <!-- CONTEXTUAL PRO TYPOGRAPHY BAR (Real Installed Windows Fonts + Align/Outline/Shadow) -->
+        <div id="textPropsGroup" class="prop-group-inline">
         <select id="selFontFamily" class="mini-select font-family-select" title="Γραμματοσειρά (Περιλαμβάνει όλες τις εγκατεστημένες γραμματοσειρές Windows)">
           <optgroup label="Βασικές / Εκτύπωση" id="optGroupBaseFonts">
             <option value="sans" selected>Segoe UI (Sans)</option>
@@ -465,6 +493,7 @@
         </div>
 
         <button id="btnTextBg" type="button" class="toggle-chip" title="Φόντο κάλυψης πίσω από το κείμενο">BG</button>
+        </div>
       </div>
 
       <div class="tool-divider"></div>
@@ -945,14 +974,19 @@
       </div>
       <div class="modal-body">
         <div class="sign-pad-wrap">
-          <canvas id="signCanvas" width="520" height="190"></canvas>
+          <canvas id="signCanvas" width="1040" height="380"></canvas>
         </div>
         <div class="sheet-toolbar">
           <div class="ink-dots" id="signInks">
-            <button class="ink-dot active" data-color="#111827" style="--c:#111827"></button>
-            <button class="ink-dot" data-color="#1D4ED8" style="--c:#1D4ED8"></button>
-            <button class="ink-dot" data-color="#DC2626" style="--c:#DC2626"></button>
+            <button class="ink-dot active" data-color="#000000" style="--c:#000000" title="Μαύρο Μελάνι"></button>
+            <button class="ink-dot" data-color="#1D4ED8" style="--c:#1D4ED8" title="Μπλε Στυλό"></button>
+            <button class="ink-dot" data-color="#0F296B" style="--c:#0F296B" title="Σκούρο Μπλε"></button>
+            <button class="ink-dot" data-color="#DC2626" style="--c:#DC2626" title="Κόκκινο"></button>
           </div>
+          <label class="range-inline" style="gap:6px;">
+            <span>Μύτη: <strong id="lblSignWidth">2.4</strong></span>
+            <input id="rngSignWidth" type="range" min="1.0" max="6.0" step="0.2" value="2.4" style="width:86px;" />
+          </label>
           <div class="row-gap">
             <button id="btnUploadSign" class="secondary-btn sm">Ανέβασμα PNG</button>
             <button id="btnClearSign" class="text-btn sm">Καθαρισμός</button>
@@ -1199,7 +1233,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v2.5.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v2.5.1 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
@@ -1418,6 +1452,30 @@
     </div>
   </div>
 
+  <!-- MODAL 16: UNSAVED CHANGES ON CLOSE (Save / Save As / Discard / Cancel) -->
+  <div id="modalUnsavedClose" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlUnsavedClose" hidden>
+    <div class="modal-sheet compact">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlUnsavedClose">Αποθήκευση αλλαγών πριν το κλείσιμο;</h2>
+          <p id="lblUnsavedCloseSub" class="modal-sub">Έχεις μη αποθηκευμένες αλλαγές που θα χαθούν αν κλείσεις χωρίς αποθήκευση.</p>
+        </div>
+        <button id="btnUnsavedCancelX" type="button" class="icon-btn sm" aria-label="Άκυρο">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="lblUnsavedFileBox" class="unsaved-file-box">document.pdf</div>
+      </div>
+      <div class="modal-foot unsaved-close-foot">
+        <button id="btnUnsavedDiscard" type="button" class="text-btn danger-txt">Μη αποθήκευση</button>
+        <div class="row-gap">
+          <button id="btnUnsavedCancel" type="button" class="secondary-btn">Άκυρο</button>
+          <button id="btnUnsavedSaveAs" type="button" class="secondary-btn">Αποθήκευση ως…</button>
+          <button id="btnUnsavedSave" type="button" class="primary-btn">Αποθήκευση</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- OBJECT & CANVAS CONTEXT MENU (Right-Click Studio Menu — Fixed Width, Never Stretches!) -->
   <div id="objContextMenu" class="popover-menu obj-context-menu" role="menu" aria-label="Ενέργειες αντικειμένου" hidden>
     <button class="menu-item" role="menuitem" data-ctx="cut"><span>Αποκοπή</span><em>Ctrl+X</em></button>
@@ -1466,11 +1524,11 @@
   <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=250"></script>
-  <script src="./pdf-editor-engine.js?v=250"></script>
-  <script src="./vector-importers.js?v=250"></script>
-  <script src="./studio-tools.js?v=250"></script>
-  <script src="./app.js?v=250"></script>
-  <script src="./suite-controls.js?v=250"></script>
+  <script src="./prepress.js?v=251"></script>
+  <script src="./pdf-editor-engine.js?v=251"></script>
+  <script src="./vector-importers.js?v=251"></script>
+  <script src="./studio-tools.js?v=251"></script>
+  <script src="./app.js?v=251"></script>
+  <script src="./suite-controls.js?v=251"></script>
 </body>
 </html>

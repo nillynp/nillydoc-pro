@@ -129,7 +129,10 @@
     // Active editing tool & formatting
     tool: 'select',
     color: '#000000',
-    strokePt: 2.0,
+    strokePt: 1.6,
+    brushWidthPt: 1.6,
+    brushSmooth: 0.68,
+    brushTapered: true,
     strokeSize: 14,
     fontFamily: 'sans',
     textBold: true,
@@ -200,7 +203,7 @@
 
     // Studio v2.2.0: Fill/Stroke Palette, Canvas Rulers, Guides & Bezier Pen
     fillColor: '#000000',     // null = None
-    strokeColor: '#FC961F',   // null = None
+    strokeColor: '#000000',   // null = None (Crisp Black ink default!)
     activeColorSlot: 'fill',  // 'fill' | 'stroke'
     showRulers: true,
     guides: {},               // { [pageIdx]: [{ axis:'h'|'v', pos:0..1 }] }
@@ -218,11 +221,18 @@
     pnFmt: 'of',
     boxScope: 'current',
 
-    // Signature pad
-    signInk: '#111827',
+    // Signature pad (HiDPI smooth tapered ink)
+    signInk: '#000000',
+    signWidth: 2.4,
+    signStrokes: [],
+    signCurPts: null,
     signDrawing: false,
     signHasInk: false,
     signLastPt: null,
+
+    pendingClosePrompt: null,
+    pendingCloseAfterSave: null,
+    bypassBeforeUnload: false,
 
     promptCallback: null,
     lastFocusedBeforeModal: null,
@@ -326,6 +336,17 @@
     chkObjShadow: $('chkObjShadow'),
     chkObjMultiply: $('chkObjMultiply'),
     btnToggleLayers: $('btnToggleLayers'),
+    textPropsGroup: $('textPropsGroup'),
+    brushPropsGroup: $('brushPropsGroup'),
+    brushQuickInks: $('brushQuickInks'),
+    btnBrushDec: $('btnBrushDec'),
+    inpBrushPt: $('inpBrushPt'),
+    btnBrushInc: $('btnBrushInc'),
+    rngBrushPt: $('rngBrushPt'),
+    rngBrushSmooth: $('rngBrushSmooth'),
+    lblBrushSmooth: $('lblBrushSmooth'),
+    brushModeGroup: $('brushModeGroup'),
+    btnQuickSignModal: $('btnQuickSignModal'),
     selFontFamily: $('selFontFamily'),
     btnFontDec: $('btnFontDec'),
     inpFontSize: $('inpFontSize'),
@@ -485,6 +506,8 @@
     modalSign: $('modalSign'),
     signCanvas: $('signCanvas'),
     signInks: $('signInks'),
+    rngSignWidth: $('rngSignWidth'),
+    lblSignWidth: $('lblSignWidth'),
     btnUploadSign: $('btnUploadSign'),
     btnClearSign: $('btnClearSign'),
     savedSignsRow: $('savedSignsRow'),
@@ -601,6 +624,15 @@
     btnCancelPdfPassX: $('btnCancelPdfPassX'),
     btnCancelPdfPass: $('btnCancelPdfPass'),
     btnSubmitPdfPass: $('btnSubmitPdfPass'),
+
+    modalUnsavedClose: $('modalUnsavedClose'),
+    lblUnsavedCloseSub: $('lblUnsavedCloseSub'),
+    lblUnsavedFileBox: $('lblUnsavedFileBox'),
+    btnUnsavedCancelX: $('btnUnsavedCancelX'),
+    btnUnsavedDiscard: $('btnUnsavedDiscard'),
+    btnUnsavedCancel: $('btnUnsavedCancel'),
+    btnUnsavedSaveAs: $('btnUnsavedSaveAs'),
+    btnUnsavedSave: $('btnUnsavedSave'),
 
     toast: $('toast')
   };
@@ -729,6 +761,10 @@
   function closeModal(m) {
     if (!m) return;
     m.hidden = true;
+    if (m === el.modalSave && state._saveModalCancelClearsPending) {
+      state.pendingCloseAfterSave = null;
+      state._saveModalCancelClearsPending = false;
+    }
     if (state.lastFocusedBeforeModal && state.lastFocusedBeforeModal.isConnected) {
       try { state.lastFocusedBeforeModal.focus(); } catch (_) {}
       state.lastFocusedBeforeModal = null;
@@ -751,12 +787,46 @@
     };
   }
 
+  function syncDirtyIndicators() {
+    if (state.activeTabId) {
+      const curTab = state.tabs.find((t) => t.id === state.activeTabId);
+      if (curTab) curTab.dirty = !!state.dirty;
+      renderDocTabs();
+    }
+    if (state.pdfDoc && state.fileName) {
+      document.title = `${state.dirty ? '● ' : ''}${state.fileName} — NillyDoc Pro`;
+    }
+  }
+
+  function markDirty() {
+    const changed = !state.dirty;
+    state.dirty = true;
+    if (changed || state.tabs.length > 0) syncDirtyIndicators();
+  }
+
+  function clearDirty() {
+    state.dirty = false;
+    syncDirtyIndicators();
+  }
+
+  function getUnsavedTabsList() {
+    if (!state.pdfDoc) return [];
+    if (state.tabs.length === 0) return state.dirty ? [{ id: null, fileName: state.fileName || 'document.pdf', dirty: true }] : [];
+    return state.tabs
+      .map((t) => ({ id: t.id, fileName: t.fileName || 'document.pdf', dirty: t.id === state.activeTabId ? !!state.dirty : !!t.dirty }))
+      .filter((t) => t.dirty);
+  }
+
+  function hasAnyUnsavedDocs() {
+    return getUnsavedTabsList().length > 0;
+  }
+
   function pushUndo(pageIdx) {
     if (!state.undoStack[pageIdx]) state.undoStack[pageIdx] = [];
     state.undoStack[pageIdx].push(clonePageState(pageIdx));
     if (state.undoStack[pageIdx].length > 50) state.undoStack[pageIdx].shift();
     state.redoStack[pageIdx] = [];
-    state.dirty = true;
+    markDirty();
     updateUndoButtons();
   }
 
@@ -879,11 +949,64 @@
     }
   }
 
+  function isInkOrStrokeToolOrSel() {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length > 0) {
+      return selAnnos.every((a) => a.isBrush || a.isInkStroke || a.type === 'pen' || a.type === 'line' || a.type === 'arrow' || (a.type === 'path' && !a.filled && !!a.strokeColor));
+    }
+    return ['brush', 'pen', 'line', 'arrow'].includes(state.tool);
+  }
+
+  function syncContextualPropBar() {
+    const selAnnos = getSelectedAnnos();
+    const isBrushCtx = state.tool === 'brush'
+      || (selAnnos.length > 0 && selAnnos.every((a) => a.isBrush || a.isInkStroke || a.type === 'pen'));
+    if (el.brushPropsGroup) el.brushPropsGroup.hidden = !isBrushCtx;
+    if (el.textPropsGroup) el.textPropsGroup.hidden = isBrushCtx;
+    if (!isBrushCtx) return;
+
+    const single = selAnnos.length === 1 ? selAnnos[0] : null;
+    const curW = clamp(Number(single && (single.brushWidthPt ?? single.stroke) || state.brushWidthPt) || 1.6, 0.3, 24);
+    const curSm = clamp(single && single.brushSmooth !== undefined ? single.brushSmooth : state.brushSmooth, 0, 1);
+    const curTap = single && single.brushTapered !== undefined ? !!single.brushTapered : !!state.brushTapered;
+    const curCol = ((single && (single.color || single.fillColor || single.strokeColor)) || state.strokeColor || state.color || '#000000').toUpperCase();
+
+    if (el.inpBrushPt && document.activeElement !== el.inpBrushPt) el.inpBrushPt.value = curW.toFixed(1);
+    if (el.rngBrushPt) el.rngBrushPt.value = String(clamp(curW, 0.3, 16));
+    if (el.rngObjStroke) el.rngObjStroke.value = String(clamp(curW, 0.3, 12));
+    if (el.lblObjStroke) el.lblObjStroke.textContent = curW.toFixed(1) + ' pt';
+    if (el.rngBrushSmooth) el.rngBrushSmooth.value = String(Math.round(curSm * 100));
+    if (el.lblBrushSmooth) el.lblBrushSmooth.textContent = Math.round(curSm * 100) + '%';
+    if (el.brushModeGroup) {
+      el.brushModeGroup.querySelectorAll('[data-bmode]').forEach((b) => {
+        const act = (b.dataset.bmode === 'taper') === curTap;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-checked', String(act));
+      });
+    }
+    if (el.brushQuickInks) {
+      el.brushQuickInks.querySelectorAll('.ink-dot').forEach((d) => {
+        const dc = (d.dataset.bcolor || d.dataset.color || '').toUpperCase();
+        d.classList.toggle('active', dc === curCol);
+      });
+    }
+  }
+
   function applySwatchColor(hex, slot) {
     const targetSlot = slot || state.activeColorSlot || 'fill';
     state.activeColorSlot = targetSlot;
     const selAnnos = getSelectedAnnos();
     const isTextTarget = !!state.inlineEditor || (selAnnos.length > 0 && selAnnos.every((a) => a.type === 'text'));
+    if (hex && isInkOrStrokeToolOrSel()) {
+      state.color = hex;
+      state.strokeColor = hex;
+      state.fillColor = hex;
+      syncColorControlsUI(hex, true);
+      syncContextualPropBar();
+      applyStyleToSelection({ inkColor: hex });
+      showToast(`Μελάνι / Πινέλο: ${hex}`, 1500);
+      return;
+    }
     if (targetSlot === 'fill') {
       state.fillColor = hex;
       state.shapeFill = !!hex;
@@ -934,6 +1057,7 @@
     syncRulersUI();
     syncSwatchDockUI();
     syncTypographyToolbarUI();
+    syncContextualPropBar();
     if (next) {
       setTool(state.tool === 'measure' || state.tool === 'eyedrop' ? state.tool : 'select', true);
       ensurePageObjectsScanned(state.currentPage - 1).then(() => refreshDocumentSwatches());
@@ -1375,6 +1499,7 @@
     }
 
     el.measureReadoutGroup.hidden = state.tool !== 'measure' && !hoverLineDims;
+    syncContextualPropBar();
     if (el.layersRail && !el.layersRail.hidden) renderLayersPanel();
   }
 
@@ -2711,11 +2836,78 @@
     return true;
   }
 
-  async function closeTab(tabId) {
+  function openUnsavedCloseModal(ctx) {
+    if (!el.modalUnsavedClose) return false;
+    state.pendingClosePrompt = ctx || { kind: 'window' };
+    let names = [];
+    if (ctx && ctx.kind === 'tab') {
+      const t = state.tabs.find((x) => x.id === ctx.tabId);
+      names = [t ? t.fileName : (state.fileName || 'document.pdf')];
+    } else {
+      names = getUnsavedTabsList().map((t) => t.fileName);
+      if (!names.length && state.fileName) names = [state.fileName];
+    }
+    if (el.lblUnsavedCloseSub) {
+      el.lblUnsavedCloseSub.textContent = names.length > 1
+        ? `Υπάρχουν ${names.length} αρχεία με μη αποθηκευμένες αλλαγές. Θέλεις να αποθηκεύσεις πριν το κλείσιμο;`
+        : 'Έχεις μη αποθηκευμένες αλλαγές. Θέλεις να αποθηκεύσεις πριν το κλείσιμο;';
+    }
+    if (el.lblUnsavedFileBox) {
+      el.lblUnsavedFileBox.textContent = names.map((n) => `• ${n}`).join('\n');
+      el.lblUnsavedFileBox.style.whiteSpace = 'pre-line';
+    }
+    openModal(el.modalUnsavedClose);
+    return true;
+  }
+
+  async function forceCloseWindow() {
+    state.bypassBeforeUnload = true;
+    state.pendingClosePrompt = null;
+    state.pendingCloseAfterSave = null;
+    if (DESKTOP_MODE && SESSION_TOKEN) {
+      try { navigator.sendBeacon(`/api/bye?t=${encodeURIComponent(SESSION_TOKEN)}`); } catch (_) {}
+    }
+    try { window.close(); } catch (_) {}
+    // Fallback if opened in regular browser tab where window.close() is blocked
+    setTimeout(async () => {
+      if (!document.hidden && state.tabs.length > 0) {
+        while (state.tabs.length > 0) await closeTab(state.tabs[0].id, true);
+        state.bypassBeforeUnload = false;
+        showToast('Όλα τα έγγραφα έκλεισαν — μπορείς να κλείσεις το παράθυρο.');
+      }
+    }, 220);
+  }
+
+  async function finishPendingCloseAfterSave(pend) {
+    if (!pend) return;
+    if (pend.kind === 'tab') {
+      await closeTab(pend.tabId, true);
+      return;
+    }
+    if (pend.kind === 'window') {
+      const remaining = getUnsavedTabsList();
+      if (remaining.length > 0) {
+        if (remaining[0].id && remaining[0].id !== state.activeTabId) {
+          await switchToTab(remaining[0].id);
+        }
+        openUnsavedCloseModal({ kind: 'window' });
+      } else {
+        await forceCloseWindow();
+      }
+    }
+  }
+
+  async function closeTab(tabId, force = false) {
     const targetId = tabId || state.activeTabId;
     const idx = state.tabs.findIndex((t) => t.id === targetId);
     if (idx < 0) return false;
+    const targetTab = state.tabs[idx];
     const wasActive = targetId === state.activeTabId;
+    const isDirty = wasActive ? !!state.dirty : !!targetTab.dirty;
+    if (!force && isDirty) {
+      openUnsavedCloseModal({ kind: 'tab', tabId: targetId });
+      return false;
+    }
     state.tabs.splice(idx, 1);
 
     if (!wasActive) {
@@ -3874,12 +4066,40 @@
           if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
           if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = lw; ctx.lineJoin = 'round'; applyDash(lw); ctx.stroke(); }
         }
+      } else if (a.type === 'ink-draft' && a._liveNodes && a._liveNodes.length >= 2) {
+        traceNodesOnCtx(ctx, a._liveNodes, W, H);
+        if (a._liveFilled) {
+          ctx.fillStyle = a.color || '#000000';
+          ctx.fill('nonzero');
+          if ((a.widthPt || 1.6) <= 1.3) {
+            ctx.strokeStyle = a.color || '#000000';
+            ctx.lineWidth = Math.max(0.4, 0.22 * ptSf);
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+          }
+        } else {
+          const lw = Math.max(0.6, (a.widthPt || 1.6) * ptSf);
+          ctx.strokeStyle = a.color || '#000000';
+          ctx.lineWidth = lw;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
       } else if (a.type === 'path' && a.nodes && a.nodes.length >= 2) {
         traceNodesOnCtx(ctx, a.nodes, W, H);
         const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
         const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
-        const lw = Math.max(1, (a.stroke || 2) * ptSf);
-        if (fCol) { ctx.fillStyle = fCol; ctx.fill(a.evenOdd ? 'evenodd' : 'nonzero'); }
+        const lw = Math.max(0.6, (a.stroke || 1.6) * ptSf);
+        if (fCol) {
+          ctx.fillStyle = fCol;
+          ctx.fill(a.evenOdd ? 'evenodd' : 'nonzero');
+          if (a.isInkStroke && (a.brushWidthPt || a.stroke || 1.6) <= 1.3) {
+            ctx.strokeStyle = fCol;
+            ctx.lineWidth = Math.max(0.4, 0.22 * ptSf);
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+          }
+        }
         if (sCol) {
           ctx.strokeStyle = sCol;
           ctx.lineWidth = lw;
@@ -4984,6 +5204,7 @@
 
     syncToolStripButtonsUI();
     if (toolName !== 'select' && toolName !== 'edittext' && toolName !== 'points' && toolName !== 'crop') clearSelection();
+    syncContextualPropBar();
     updateDimensionsUI();
     redrawVisibleAnnotations();
 
@@ -5002,7 +5223,7 @@
     } else if (toolName === 'bezierpen') {
       showToast('Πένα Bezier (P): Κλικ = ευθεία · Κλικ+Σύρσιμο = καμπύλη · Κλικ στο 1ο σημείο = κλείσιμο · Enter = τέλος');
     } else if (toolName === 'brush') {
-      showToast('Πινέλο Vector (B): Ελεύθερη σχεδίαση με αυτόματη εξομάλυνση καμπύλης Bezier (πάχος & χρώμα από την παλέτα)');
+      showToast('Πινέλο Υπογραφής & Μελανιού (B): Ρύθμισε μύτη (0.3–16pt), ομαλότητα & χρώμα από την πάνω μπάρα');
     } else if (toolName === 'eyedrop') {
       state.eyedropPickForStyle = true;
       showToast('Πιπέτα (I): Κλικ = επιλογή Γεμίσματος (Fill) · Shift+Κλικ = Περίγραμμα (Stroke)');
@@ -5825,9 +6046,27 @@
       state.dragMode = 'draw';
       const strokeW = state.strokePt || 2.0;
 
-      if (state.tool === 'pen' || state.tool === 'brush') {
+      if (state.tool === 'brush') {
+        if (state.selectedIds.length || state.selectedNativeObj) clearSelection();
         const bCol = state.strokeColor || state.color || '#000000';
-        state.draftAnno = { id: uid(), type: 'pen', isBrush: state.tool === 'brush', color: bCol, strokeColor: bCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: state.tool === 'brush' ? Math.max(1.5, strokeW * 1.4) : strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
+        const wPt = clamp(Number(state.brushWidthPt) || 1.6, 0.3, 24);
+        const sm = clamp(Number(state.brushSmooth ?? 0.68), 0, 1);
+        const tap = state.brushTapered !== false;
+        const p0 = { x: pt.x, y: pt.y, t: e.timeStamp || performance.now(), p: (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : 0.5 };
+        const initBuilt = ST && ST.buildProInkStroke
+          ? ST.buildProInkStroke([p0], { widthPt: wPt, smoothness: sm, tapered: tap, pageBaseW: view.baseW, pageBaseH: view.baseH })
+          : null;
+        state.draftAnno = {
+          id: uid(), type: 'ink-draft', isBrush: true, color: bCol,
+          widthPt: wPt, smoothness: sm, tapered: tap,
+          shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal',
+          opacity: state.objOpacity, inkSpine: [p0],
+          _liveNodes: initBuilt ? initBuilt.nodes : null,
+          _liveFilled: initBuilt ? initBuilt.isFilledRibbon : tap
+        };
+      } else if (state.tool === 'pen') {
+        const bCol = state.strokeColor || state.color || '#000000';
+        state.draftAnno = { id: uid(), type: 'pen', isBrush: false, color: bCol, strokeColor: bCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
       } else if (state.tool === 'line') {
         const lCol = state.strokeColor || state.color || '#000000';
         state.draftAnno = { id: uid(), type: 'line', color: lCol, strokeColor: lCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
@@ -6028,6 +6267,32 @@
       }
 
       if (state.dragMode === 'draw' && state.draftAnno) {
+        if (state.draftAnno.type === 'ink-draft') {
+          const evs = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+          const evList = (evs && evs.length) ? evs : [e];
+          for (const ev of evList) {
+            const p2 = getNormPoint(view, ev);
+            state.draftAnno.inkSpine.push({
+              x: p2.x, y: p2.y, t: ev.timeStamp || performance.now(),
+              p: (ev.pointerType === 'pen' && ev.pressure > 0) ? ev.pressure : 0.5
+            });
+          }
+          if (ST && ST.buildProInkStroke) {
+            const built = ST.buildProInkStroke(state.draftAnno.inkSpine, {
+              widthPt: state.draftAnno.widthPt,
+              smoothness: state.draftAnno.smoothness,
+              tapered: state.draftAnno.tapered,
+              pageBaseW: view.baseW,
+              pageBaseH: view.baseH
+            });
+            if (built && built.nodes) {
+              state.draftAnno._liveNodes = built.nodes;
+              state.draftAnno._liveFilled = built.isFilledRibbon;
+            }
+          }
+          drawAnnotationsForPage(view.pageIdx);
+          return;
+        }
         if (state.draftAnno.type === 'pen') state.draftAnno.pts.push([pt.x, pt.y]);
         else if (state.draftAnno.type === 'arrow' || state.draftAnno.type === 'line') {
           let x2 = pt.x, y2 = pt.y;
@@ -6222,7 +6487,10 @@
         for (const sel of getSelectedAnnos(view.pageIdx)) {
           const orig = state.dragOrigSnapshots.get(sel.id);
           if (!orig) continue;
-          if (sel.type === 'path' && orig.nodes) sel.nodes = translateNodes(orig.nodes, sDx, sDy);
+          if (sel.type === 'path' && orig.nodes) {
+            sel.nodes = translateNodes(orig.nodes, sDx, sDy);
+            if (orig.inkSpine) sel.inkSpine = orig.inkSpine.map((p) => ({ ...p, x: p.x + sDx, y: p.y + sDy }));
+          }
           else if (sel.type === 'pen') sel.pts = orig.pts.map(([px, py]) => [px + sDx, py + sDy]);
           else if (sel.type === 'arrow' || sel.type === 'line') {
             sel.x1 = orig.x1 + sDx; sel.y1 = orig.y1 + sDy; sel.x2 = orig.x2 + sDx; sel.y2 = orig.y2 + sDy;
@@ -6265,6 +6533,13 @@
           if (h.includes('w')) { nw = Math.max(0.012, ob.w - dx); nx = ob.x + (ob.w - nw); }
           if (h.includes('n')) { nh = Math.max(0.01, ob.h - dy); ny = ob.y + (ob.h - nh); }
           sel.nodes = transformNodesBox(orig.nodes, ob, { x: nx, y: ny, w: nw, h: nh });
+          if (orig.inkSpine && ob.w > 1e-6 && ob.h > 1e-6) {
+            sel.inkSpine = orig.inkSpine.map((p) => ({
+              ...p,
+              x: nx + ((p.x - ob.x) / ob.w) * nw,
+              y: ny + ((p.y - ob.y) / ob.h) * nh
+            }));
+          }
         } else {
           let nx = orig.x, ny = orig.y, nw = orig.w, nh = orig.h;
           if (h.includes('e')) nw = Math.max(0.015, orig.w + dx);
@@ -6488,18 +6763,34 @@
         let d = state.draftAnno;
         state.draftAnno = null;
         let valid = true;
-        if (d.type === 'pen') {
-          valid = d.pts.length > 2;
-          // Smooth Vector Brush: fit silky cubic Bezier path so brush strokes stay crisp infinite-zoom vectors!
-          if (valid && d.isBrush && ST) {
-            const nodes = ST.freehandPointsToBezierNodes(d.pts, 0.0024);
-            if (nodes && nodes.length >= 2) {
+        let isBrushStroke = false;
+        if (d.type === 'ink-draft') {
+          isBrushStroke = true;
+          valid = Array.isArray(d.inkSpine) && d.inkSpine.length >= 1;
+          if (valid && ST && ST.buildProInkStroke) {
+            const built = ST.buildProInkStroke(d.inkSpine, {
+              widthPt: d.widthPt, smoothness: d.smoothness, tapered: d.tapered,
+              pageBaseW: view.baseW, pageBaseH: view.baseH
+            });
+            if (built && built.nodes && built.nodes.length >= 2) {
               d = {
-                id: d.id, type: 'path', nodes, color: d.color, fillColor: null, strokeColor: d.strokeColor || d.color,
-                filled: false, stroke: d.stroke, opacity: d.opacity, rot: 0
+                id: d.id, type: 'path', isBrush: true, isInkStroke: !!built.isFilledRibbon,
+                inkSpine: d.inkSpine, brushWidthPt: d.widthPt, brushSmooth: d.smoothness, brushTapered: d.tapered,
+                nodes: built.nodes, color: d.color,
+                fillColor: built.isFilledRibbon ? d.color : null,
+                strokeColor: built.isFilledRibbon ? null : d.color,
+                filled: !!built.isFilledRibbon, stroke: d.widthPt,
+                shadow: !!d.shadow, blendMode: d.blendMode || 'normal',
+                opacity: d.opacity, rot: 0
               };
+            } else {
+              valid = false;
             }
+          } else {
+            valid = false;
           }
+        } else if (d.type === 'pen') {
+          valid = d.pts.length > 2;
         } else if (d.type === 'arrow' || d.type === 'line') {
           valid = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.012;
         } else {
@@ -6523,8 +6814,11 @@
         if (valid) {
           pushUndo(view.pageIdx);
           getPageAnnos(view.pageIdx).push(d);
-          state.selectedPageIdx = view.pageIdx;
-          state.selectedIds = [d.id];
+          // Continuous signing: do NOT auto-select brush strokes (no orange box blocking next signature stroke!)
+          if (!isBrushStroke) {
+            state.selectedPageIdx = view.pageIdx;
+            state.selectedIds = [d.id];
+          }
         }
         drawAnnotationsForPage(view.pageIdx);
         updateDimensionsUI();
@@ -7026,8 +7320,19 @@
     const selAnnos = getSelectedAnnos();
     if (!selAnnos.length || state.selectedPageIdx < 0) return;
     pushUndo(state.selectedPageIdx);
+    const selView = state.pageViews[state.selectedPageIdx] || { baseW: state.pageBaseW, baseH: state.pageBaseH };
     for (const a of selAnnos) {
-      if (patch.fillColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) {
+      const inkHex = patch.inkColor || (a.isInkStroke ? (patch.color || patch.fillColor || patch.strokeColor) : null);
+      if (a.isInkStroke && inkHex) {
+        a.color = inkHex;
+        a.fillColor = inkHex;
+        a.filled = true;
+        a.strokeColor = null;
+      } else if ((a.isBrush || a.type === 'pen' || a.type === 'line' || a.type === 'arrow' || (a.type === 'path' && !a.filled && a.strokeColor)) && (patch.inkColor || patch.color) && patch.fillColor === undefined) {
+        const c = patch.inkColor || patch.color;
+        a.color = c;
+        a.strokeColor = c;
+      } else if (patch.fillColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) {
         a.fillColor = patch.fillColor;
         a.filled = !!patch.fillColor;
         if (patch.fillColor) a.color = patch.fillColor;
@@ -7035,12 +7340,37 @@
         a.color = patch.color;
         if ((a.type === 'rect' || a.type === 'ellipse' || a.type === 'path') && a.fillColor !== undefined && a.filled) a.fillColor = patch.color;
       }
-      if (patch.strokeColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path' || a.type === 'pen' || a.type === 'arrow' || a.type === 'line')) {
+      if (!a.isInkStroke && patch.strokeColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path' || a.type === 'pen' || a.type === 'arrow' || a.type === 'line')) {
         a.strokeColor = patch.strokeColor;
-        if ((a.type === 'pen' || a.type === 'arrow' || a.type === 'line') && patch.strokeColor) a.color = patch.strokeColor;
+        if ((a.type === 'pen' || a.type === 'arrow' || a.type === 'line' || a.isBrush) && patch.strokeColor) a.color = patch.strokeColor;
       }
       if (patch.opacity !== undefined) a.opacity = patch.opacity;
-      if (patch.stroke !== undefined && a.stroke !== undefined) a.stroke = patch.stroke;
+      const rebuildBrush = (a.isBrush || a.isInkStroke) && (patch.brushWidthPt !== undefined || patch.brushSmooth !== undefined || patch.brushTapered !== undefined || patch.stroke !== undefined);
+      if (rebuildBrush) {
+        const nextW = clamp(Number(patch.brushWidthPt ?? patch.stroke ?? a.brushWidthPt ?? a.stroke) || 1.6, 0.3, 24);
+        const nextSm = clamp(Number(patch.brushSmooth ?? a.brushSmooth ?? 0.68), 0, 1);
+        const nextTap = patch.brushTapered !== undefined ? !!patch.brushTapered : (a.brushTapered !== undefined ? !!a.brushTapered : !!a.isInkStroke);
+        a.brushWidthPt = nextW;
+        a.brushSmooth = nextSm;
+        a.brushTapered = nextTap;
+        a.stroke = nextW;
+        if (a.inkSpine && ST && ST.buildProInkStroke) {
+          const built = ST.buildProInkStroke(a.inkSpine, {
+            widthPt: nextW, smoothness: nextSm, tapered: nextTap,
+            pageBaseW: selView.baseW, pageBaseH: selView.baseH
+          });
+          if (built && built.nodes && built.nodes.length >= 2) {
+            const col = a.color || a.fillColor || a.strokeColor || '#000000';
+            a.nodes = built.nodes;
+            a.isInkStroke = !!built.isFilledRibbon;
+            a.fillColor = built.isFilledRibbon ? col : null;
+            a.strokeColor = built.isFilledRibbon ? null : col;
+            a.filled = !!built.isFilledRibbon;
+          }
+        }
+      } else if (patch.stroke !== undefined && a.stroke !== undefined) {
+        a.stroke = patch.stroke;
+      }
       if (patch.strokeDash !== undefined) a.strokeDash = patch.strokeDash;
       if (patch.cornerRadius !== undefined && a.type === 'rect') a.cornerRadius = clamp(Number(patch.cornerRadius) || 0, 0, 0.45);
       if (patch.objShadow !== undefined) a.shadow = !!patch.objShadow;
@@ -8415,8 +8745,53 @@
   // ==========================================================================
   // SIGNATURE PAD & MULTI-IMAGE -> PDF
   // ==========================================================================
-  function openSignModal() { openModal(el.modalSign); clearSignPad(); renderSavedSigns(); }
-  function clearSignPad() { el.signCanvas.getContext('2d').clearRect(0, 0, el.signCanvas.width, el.signCanvas.height); state.signHasInk = false; }
+  function openSignModal() {
+    openModal(el.modalSign);
+    clearSignPad();
+    renderSavedSigns();
+    if (el.rngSignWidth) el.rngSignWidth.value = String(state.signWidth || 2.4);
+    if (el.lblSignWidth) el.lblSignWidth.textContent = (state.signWidth || 2.4).toFixed(1);
+  }
+  function clearSignPad() {
+    el.signCanvas.getContext('2d').clearRect(0, 0, el.signCanvas.width, el.signCanvas.height);
+    state.signHasInk = false;
+    state.signStrokes = [];
+    state.signCurPts = null;
+  }
+  function redrawSignPad() {
+    const cv = el.signCanvas;
+    if (!cv) return;
+    const sCtx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    sCtx.clearRect(0, 0, W, H);
+    const drawOne = (pts, color, width) => {
+      if (!pts || !pts.length) return;
+      if (ST && ST.buildProInkStroke) {
+        const built = ST.buildProInkStroke(pts, {
+          widthPt: (width || 2.4) * 2.2,
+          smoothness: 0.74,
+          tapered: true,
+          pageBaseW: W,
+          pageBaseH: H
+        });
+        if (built && built.nodes && built.nodes.length >= 2) {
+          traceNodesOnCtx(sCtx, built.nodes, W, H);
+          sCtx.fillStyle = color || '#000000';
+          sCtx.fill('nonzero');
+          return;
+        }
+      }
+      sCtx.strokeStyle = color || '#000000';
+      sCtx.lineWidth = (width || 2.4) * 2;
+      sCtx.lineCap = 'round'; sCtx.lineJoin = 'round';
+      sCtx.beginPath();
+      sCtx.moveTo(pts[0].x * W, pts[0].y * H);
+      for (let i = 1; i < pts.length; i++) sCtx.lineTo(pts[i].x * W, pts[i].y * H);
+      sCtx.stroke();
+    };
+    for (const st of (state.signStrokes || [])) drawOne(st.pts, st.color, st.width);
+    if (state.signCurPts && state.signCurPts.length) drawOne(state.signCurPts, state.signInk, state.signWidth);
+  }
   function getSavedSigns() { try { return JSON.parse(localStorage.getItem(LS_SIGNS) || '[]'); } catch (_) { return []; } }
   function saveSignToStorage(url) { try { localStorage.setItem(LS_SIGNS, JSON.stringify([url, ...getSavedSigns().filter((s) => s !== url)].slice(0, 4))); } catch (_) {} }
   function renderSavedSigns() {
@@ -8799,9 +9174,11 @@
               }
               if (sHex) {
                 const [sr, sg, sb] = PE ? PE.hexToRgb01(sHex) : [0, 0, 0];
-                const lw = Math.max(0.5, a.stroke || 2);
+                const lw = Math.max(0.3, a.stroke || 1.6);
                 ops.push(PL.setStrokingRgbColor(sr, sg, sb));
                 ops.push(PL.setLineWidth(lw));
+                if (PL.setLineCap) ops.push(PL.setLineCap(1));
+                if (PL.setLineJoin) ops.push(PL.setLineJoin(1));
                 if (a.strokeDash && a.strokeDash !== 'solid' && ST && ST.strokeDashArray && PL.setDashPattern) {
                   ops.push(PL.setDashPattern(ST.strokeDashArray(a.strokeDash, lw), 0));
                 }
@@ -8931,7 +9308,7 @@
     const a = document.createElement('a'); a.href = url; a.download = safeName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    state.dirty = false;
+    clearDirty();
     return true;
   }
 
@@ -8943,7 +9320,7 @@
       await writable.write(bytes); await writable.close();
       state.fileName = ensurePdfExt(prePickedHandle.name || safeName);
       el.docFileName.textContent = state.fileName;
-      state.dirty = false;
+      clearDirty();
       return true;
     }
     const nameChanged = safeName.toLowerCase() !== ensurePdfExt(state.fileName || '').toLowerCase();
@@ -8954,7 +9331,7 @@
         if (resp.ok) {
           const savedName = resp.headers.get('X-Saved-Name');
           if (savedName) { state.fileName = decodeURIComponent(savedName); el.docFileName.textContent = state.fileName; }
-          state.dirty = false;
+          clearDirty();
           return true;
         }
       } catch (_) {}
@@ -9009,13 +9386,19 @@
       }
       const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name, saveFmt) : targetName;
       if (await deliverOutputBytes(outBytes, finalName, forceSaveAs || isVectorConvert, pickedHandle)) {
+        state._saveModalCancelClearsPending = false;
         closeModal(el.modalSave);
         const csTag = saveCs !== 'original' ? ` · ${saveCs.toUpperCase()}` : '';
         const msg = (state.saveMode === 'vector' || isVectorConvert)
           ? `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(outBytes.byteLength)})`
           : `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
         showToast(msg, 4500);
+        const pend = state.pendingCloseAfterSave;
+        state.pendingCloseAfterSave = null;
+        if (pend) await finishPendingCloseAfterSave(pend);
+        return true;
       }
+      return false;
     } catch (err) {
       console.error('Save error:', err);
       showToast('Σφάλμα κατά την αποθήκευση: ' + (err && err.message ? err.message : ''), 4500);
@@ -9381,7 +9764,8 @@
     }, 2200);
     const ping = () => fetch(`/api/heartbeat?t=${encodeURIComponent(SESSION_TOKEN)}`, { method: 'POST', keepalive: true }).catch(() => {});
     ping(); setInterval(ping, 2500);
-    window.addEventListener('beforeunload', () => { try { navigator.sendBeacon(`/api/bye?t=${encodeURIComponent(SESSION_TOKEN)}`); } catch (_) {} });
+    // Send /api/bye ONLY on actual unload (pagehide), NOT beforeunload — so canceling exit never kills the loopback server!
+    window.addEventListener('pagehide', () => { try { navigator.sendBeacon(`/api/bye?t=${encodeURIComponent(SESSION_TOKEN)}`); } catch (_) {} });
     try {
       const resp = await fetch(`/api/file?t=${encodeURIComponent(SESSION_TOKEN)}`);
       if (resp.status === 200) {
@@ -9578,12 +9962,16 @@
         e.stopPropagation();
         const act = btn.dataset.act;
         closeStudioMenus();
-        const needDoc = !['file-new', 'file-open', 'file-imgs-pdf', 'view-theme'].includes(act);
+        const needDoc = !['file-new', 'file-open', 'file-imgs-pdf', 'file-exit', 'view-theme'].includes(act);
         if (needDoc && !state.pdfDoc) { showToast('Άνοιξε πρώτα ένα αρχείο (Ctrl+O)'); return; }
         switch (act) {
           case 'file-new': await createBlankA4Pdf({ newTab: true }); break;
           case 'file-open': triggerOpenPdf(); break;
           case 'file-close-tab': await closeTab(); break;
+          case 'file-exit':
+            if (hasAnyUnsavedDocs()) openUnsavedCloseModal({ kind: 'window' });
+            else await forceCloseWindow();
+            break;
           case 'file-imgs-pdf': if (state.imgQueue.length) openModal(el.modalImgPdf); else triggerImgsPdf(); break;
           case 'file-save': el.btnSaveOpen.click(); break;
           case 'file-save-as': el.btnSaveOpen.click(); break;
@@ -9754,12 +10142,72 @@
       else setTool(st);
     }));
 
-    // Pro Color Popover & Typography Controls
+    // Pro Color Popover & Contextual Brush / Typography Controls
     const setColorAll = (hex) => {
+      const inkMode = isInkOrStrokeToolOrSel();
+      if (inkMode) {
+        state.color = hex;
+        state.strokeColor = hex;
+        state.fillColor = hex;
+        syncColorControlsUI(hex, true);
+        syncSwatchDockUI();
+        syncContextualPropBar();
+        applyStyleToSelection({ color: state.color, inkColor: state.color });
+        return;
+      }
       syncColorControlsUI(hex);
       if (state.inlineEditor) { state.inlineEditor.color = state.color; state.inlineEditor.el.style.color = state.color; }
       applyStyleToSelection({ color: state.color });
     };
+    const setBrushWidthPt = (nextW) => {
+      const w = clamp(Math.round((Number(nextW) || 1.6) * 10) / 10, 0.3, 24);
+      state.brushWidthPt = w;
+      state.strokePt = w;
+      syncContextualPropBar();
+      applyStyleToSelection({ brushWidthPt: w });
+    };
+    if (el.brushQuickInks) {
+      el.brushQuickInks.querySelectorAll('.ink-dot').forEach((dot) => dot.addEventListener('click', () => {
+        const hex = dot.dataset.bcolor || dot.dataset.color || '#000000';
+        state.color = hex;
+        state.strokeColor = hex;
+        state.fillColor = hex;
+        syncColorControlsUI(hex, true);
+        syncSwatchDockUI();
+        syncContextualPropBar();
+        applyStyleToSelection({ inkColor: hex });
+      }));
+    }
+    if (el.btnBrushDec) el.btnBrushDec.addEventListener('click', () => {
+      const cur = parseFloat(el.inpBrushPt?.value) || state.brushWidthPt;
+      setBrushWidthPt(cur - (cur > 4 ? 0.5 : (cur > 1.2 ? 0.2 : 0.1)));
+    });
+    if (el.btnBrushInc) el.btnBrushInc.addEventListener('click', () => {
+      const cur = parseFloat(el.inpBrushPt?.value) || state.brushWidthPt;
+      setBrushWidthPt(cur + (cur >= 4 ? 0.5 : (cur >= 1.2 ? 0.2 : 0.1)));
+    });
+    if (el.inpBrushPt) {
+      el.inpBrushPt.addEventListener('input', () => {
+        const v = parseFloat(el.inpBrushPt.value);
+        if (v >= 0.3 && v <= 24) { state.brushWidthPt = v; state.strokePt = v; if (el.rngBrushPt) el.rngBrushPt.value = String(clamp(v, 0.3, 16)); applyStyleToSelection({ brushWidthPt: v }); }
+      });
+      el.inpBrushPt.addEventListener('change', () => setBrushWidthPt(parseFloat(el.inpBrushPt.value) || 1.6));
+    }
+    if (el.rngBrushPt) el.rngBrushPt.addEventListener('input', () => setBrushWidthPt(parseFloat(el.rngBrushPt.value) || 1.6));
+    if (el.rngBrushSmooth) el.rngBrushSmooth.addEventListener('input', () => {
+      const pct = clamp(parseInt(el.rngBrushSmooth.value, 10) || 0, 0, 100);
+      state.brushSmooth = pct / 100;
+      if (el.lblBrushSmooth) el.lblBrushSmooth.textContent = pct + '%';
+      applyStyleToSelection({ brushSmooth: state.brushSmooth });
+    });
+    if (el.brushModeGroup) {
+      el.brushModeGroup.querySelectorAll('[data-bmode]').forEach((b) => b.addEventListener('click', () => {
+        state.brushTapered = b.dataset.bmode === 'taper';
+        syncContextualPropBar();
+        applyStyleToSelection({ brushTapered: state.brushTapered });
+      }));
+    }
+    if (el.btnQuickSignModal) el.btnQuickSignModal.addEventListener('click', () => openSignModal());
     el.inkPalette.querySelectorAll('.ink-dot').forEach((dot) => dot.addEventListener('click', () => setColorAll(dot.dataset.color)));
     el.inpCustomColor.addEventListener('input', () => setColorAll(el.inpCustomColor.value));
     el.inpHexColor.addEventListener('change', () => {
@@ -9775,9 +10223,12 @@
       applyStyleToSelection({ opacity: state.objOpacity });
     });
     el.rngObjStroke.addEventListener('input', () => {
-      state.strokePt = parseFloat(el.rngObjStroke.value) || 2.0;
-      el.lblObjStroke.textContent = state.strokePt.toFixed(1) + ' pt';
-      applyStyleToSelection({ stroke: state.strokePt });
+      const v = clamp(parseFloat(el.rngObjStroke.value) || 1.6, 0.3, 24);
+      state.strokePt = v;
+      if (isInkOrStrokeToolOrSel()) state.brushWidthPt = v;
+      el.lblObjStroke.textContent = v.toFixed(1) + ' pt';
+      syncContextualPropBar();
+      applyStyleToSelection({ stroke: v, brushWidthPt: isInkOrStrokeToolOrSel() ? v : undefined });
     });
     el.chkShapeFill.addEventListener('change', () => {
       state.shapeFill = !!el.chkShapeFill.checked;
@@ -10229,11 +10680,54 @@
       e.preventDefault(); dragC = 0; el.dropTarget.classList.remove('drop-active');
       const files = Array.from(e.dataTransfer?.files || []); if (!files.length) return;
       const docs = files.filter((f) => (VI && VI.isSupportedDesignFile(f.name)) || /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
-      const imgs = files.filter((f) => !docs.includes(f) && (/^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name)));
+      const imgs = files.filter((f) => !docs.includes(f) && (/^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name)));
       if (docs.length) {
         await openFilesInTabs(docs);
-      } else if (imgs.length) {
-        await enqueueImagesForPdf(imgs);
+      }
+      if (imgs.length) {
+        if (state.pdfDoc) {
+          // Direct Drag-and-Drop Image Placement right onto the open PDF page at exact drop coordinates!
+          let targetPageIdx = Math.max(0, state.currentPage - 1);
+          let dropNx = 0.5, dropNy = 0.45;
+          const underEls = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(e.clientX, e.clientY) : [];
+          const hitStage = underEls.find((node) => node && node.classList && node.classList.contains('page-stage'));
+          const hitView = hitStage
+            ? state.pageViews.find((v) => v.stageEl === hitStage)
+            : state.pageViews.find((v) => {
+                if (!v.stageEl) return false;
+                const r = v.stageEl.getBoundingClientRect();
+                return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+              });
+          if (hitView && hitView.annoCanvas) {
+            targetPageIdx = hitView.pageIdx;
+            const r = hitView.annoCanvas.getBoundingClientRect();
+            if (r.width > 10 && r.height > 10) {
+              dropNx = clamp((e.clientX - r.left) / r.width, 0.08, 0.92);
+              dropNy = clamp((e.clientY - r.top) / r.height, 0.08, 0.92);
+            }
+          }
+          const readAsDataUrl = (file) => new Promise((res, rej) => {
+            const fr = new FileReader();
+            fr.onload = () => res(fr.result);
+            fr.onerror = rej;
+            fr.readAsDataURL(file);
+          });
+          let placed = 0;
+          for (let i = 0; i < imgs.length; i++) {
+            try {
+              const dataUrl = await readAsDataUrl(imgs[i]);
+              await placeImageOverlay(dataUrl, 'image', clamp(dropNx + i * 0.03, 0.08, 0.92), clamp(dropNy + i * 0.03, 0.08, 0.92), 0.30, targetPageIdx);
+              placed++;
+            } catch (_) {}
+          }
+          if (placed > 0) {
+            showToast(placed > 1
+              ? `Τοποθετήθηκαν ${placed} εικόνες στη σελίδα — σύρε, κάνε resize ή περικοπή (C)`
+              : 'Τοποθετήθηκε η εικόνα στη σελίδα — σύρε, κάνε resize ή περικοπή (C)', 3200);
+          }
+        } else {
+          await enqueueImagesForPdf(imgs);
+        }
       }
     });
 
@@ -10344,20 +10838,46 @@
     el.btnConfirmSave.addEventListener('click', () => executeSave(false));
     el.btnSaveAsDesktop.addEventListener('click', () => executeSave(true));
 
-    // Signature pad
-    const sCtx = el.signCanvas.getContext('2d');
-    const getSignPt = (e) => { const r = el.signCanvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (el.signCanvas.width / r.width), y: (e.clientY - r.top) * (el.signCanvas.height / r.height) }; };
-    el.signCanvas.addEventListener('pointerdown', (e) => { state.signDrawing = true; state.signHasInk = true; state.signLastPt = getSignPt(e); el.signCanvas.setPointerCapture(e.pointerId); });
-    el.signCanvas.addEventListener('pointermove', (e) => {
-      if (!state.signDrawing || !state.signLastPt) return;
-      const pt = getSignPt(e);
-      sCtx.strokeStyle = state.signInk; sCtx.lineWidth = 3.2; sCtx.lineCap = 'round'; sCtx.lineJoin = 'round';
-      sCtx.beginPath(); sCtx.moveTo(state.signLastPt.x, state.signLastPt.y); sCtx.lineTo(pt.x, pt.y); sCtx.stroke();
-      state.signLastPt = pt;
+    // Signature pad (HiDPI smooth tapered fountain-pen ink with coalesced pointer sampling!)
+    const getSignPt = (e) => {
+      const r = el.signCanvas.getBoundingClientRect();
+      return {
+        x: clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 1),
+        y: clamp((e.clientY - r.top) / Math.max(1, r.height), 0, 1),
+        t: e.timeStamp || performance.now(),
+        p: (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : 0.5
+      };
+    };
+    el.signCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      state.signDrawing = true;
+      state.signHasInk = true;
+      state.signCurPts = [getSignPt(e)];
+      try { el.signCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      redrawSignPad();
     });
-    const endSign = () => { state.signDrawing = false; state.signLastPt = null; };
+    el.signCanvas.addEventListener('pointermove', (e) => {
+      if (!state.signDrawing || !state.signCurPts) return;
+      const evs = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : null;
+      const listEv = (evs && evs.length) ? evs : [e];
+      for (const ev of listEv) state.signCurPts.push(getSignPt(ev));
+      redrawSignPad();
+    });
+    const endSign = () => {
+      if (!state.signDrawing) return;
+      state.signDrawing = false;
+      if (state.signCurPts && state.signCurPts.length) {
+        state.signStrokes.push({ pts: state.signCurPts, color: state.signInk, width: state.signWidth || 2.4 });
+      }
+      state.signCurPts = null;
+      redrawSignPad();
+    };
     el.signCanvas.addEventListener('pointerup', endSign); el.signCanvas.addEventListener('pointercancel', endSign);
     el.signInks.querySelectorAll('.ink-dot').forEach((d) => d.addEventListener('click', () => { state.signInk = d.dataset.color; el.signInks.querySelectorAll('.ink-dot').forEach((x) => x.classList.toggle('active', x === d)); }));
+    if (el.rngSignWidth) el.rngSignWidth.addEventListener('input', () => {
+      state.signWidth = clamp(parseFloat(el.rngSignWidth.value) || 2.4, 1.0, 6.0);
+      if (el.lblSignWidth) el.lblSignWidth.textContent = state.signWidth.toFixed(1);
+    });
     el.btnClearSign.addEventListener('click', clearSignPad);
     el.btnUploadSign.addEventListener('click', () => { el.fileSignImg.value = ''; el.fileSignImg.click(); });
     el.fileSignImg.addEventListener('change', (e) => {
@@ -10420,11 +10940,79 @@
       state.dirty = true; closeModal(el.modalDocInfo); showToast('Ενημερώθηκαν τα μεταδεδομένα (θα γραφτούν στην Αποθήκευση)');
     });
 
+    // Modal 16: Unsaved Changes Close Prompt (Save / Save As / Discard / Cancel)
+    const cancelUnsavedModal = () => {
+      state.pendingClosePrompt = null;
+      state.pendingCloseAfterSave = null;
+      closeModal(el.modalUnsavedClose);
+    };
+    if (el.btnUnsavedCancel) el.btnUnsavedCancel.addEventListener('click', cancelUnsavedModal);
+    if (el.btnUnsavedCancelX) el.btnUnsavedCancelX.addEventListener('click', cancelUnsavedModal);
+    if (el.btnUnsavedDiscard) {
+      el.btnUnsavedDiscard.addEventListener('click', async () => {
+        const ctx = state.pendingClosePrompt || { kind: 'window' };
+        state.pendingClosePrompt = null;
+        closeModal(el.modalUnsavedClose);
+        if (ctx.kind === 'tab') await closeTab(ctx.tabId, true);
+        else await forceCloseWindow();
+      });
+    }
+    const prepareUnsavedSaveTarget = async (ctx) => {
+      if (ctx && ctx.kind === 'tab' && ctx.tabId && ctx.tabId !== state.activeTabId) {
+        await switchToTab(ctx.tabId);
+      } else if (ctx && ctx.kind === 'window' && !state.dirty) {
+        const unsaved = getUnsavedTabsList();
+        if (unsaved.length && unsaved[0].id && unsaved[0].id !== state.activeTabId) {
+          await switchToTab(unsaved[0].id);
+        }
+      }
+    };
+    if (el.btnUnsavedSave) {
+      el.btnUnsavedSave.addEventListener('click', async () => {
+        const ctx = state.pendingClosePrompt || { kind: 'window' };
+        state.pendingClosePrompt = null;
+        closeModal(el.modalUnsavedClose);
+        await prepareUnsavedSaveTarget(ctx);
+        state.pendingCloseAfterSave = ctx;
+        if (state.hasDiskPath && DESKTOP_MODE && !state.pdfIsEncrypted) {
+          el.inpSaveName.value = ensurePdfExt(state.fileName, 'pdf');
+          state.saveFormat = 'pdf';
+          const ok = await executeSave(false);
+          if (!ok) state.pendingCloseAfterSave = null;
+        } else {
+          state._saveModalCancelClearsPending = true;
+          el.btnSaveOpen.click();
+        }
+      });
+    }
+    if (el.btnUnsavedSaveAs) {
+      el.btnUnsavedSaveAs.addEventListener('click', async () => {
+        const ctx = state.pendingClosePrompt || { kind: 'window' };
+        state.pendingClosePrompt = null;
+        closeModal(el.modalUnsavedClose);
+        await prepareUnsavedSaveTarget(ctx);
+        state.pendingCloseAfterSave = ctx;
+        state._saveModalCancelClearsPending = true;
+        el.btnSaveOpen.click();
+      });
+    }
+
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal($(b.dataset.close))));
     document.querySelectorAll('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (e) => { if (e.target === bd) closeModal(bd); }));
 
     window.addEventListener('keyup', (e) => { if (e.code === 'Space' && state.spaceDown) { state.spaceDown = false; el.deskViewport.classList.remove('panning'); } });
-    window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', (e) => {
+      if (!state.bypassBeforeUnload && hasAnyUnsavedDocs()) {
+        e.preventDefault();
+        e.returnValue = 'Υπάρχουν μη αποθηκευμένες αλλαγές. Αποθηκεύστε πριν κλείσετε.';
+        // If user chooses Stay/Cancel on browser guard, immediately surface full Save / Save As / Discard dialog!
+        setTimeout(() => {
+          if (!state.bypassBeforeUnload && hasAnyUnsavedDocs() && el.modalUnsavedClose && el.modalUnsavedClose.hidden) {
+            openUnsavedCloseModal({ kind: 'window' });
+          }
+        }, 120);
+      }
+    });
 
     // Global Keyboard Shortcuts (Full CorelDRAW / Illustrator Ctrl · Shift · Alt Suite — Greek + English layout safe via e.code!)
     window.addEventListener('keydown', (e) => {
@@ -10791,6 +11379,11 @@
     flipSelected,
     switchToTab,
     closeTab,
+    openUnsavedCloseModal,
+    hasAnyUnsavedDocs,
+    setTool,
+    applyStyleToSelection,
+    syncContextualPropBar,
     openFilesInTabs,
     createBlankA4Pdf
   };

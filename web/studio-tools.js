@@ -948,12 +948,262 @@
     return nodes;
   }
 
+  // ==========================================================================
+  // 8. STUDIO v2.5.1: PRO VARIABLE-WIDTH INK & SIGNATURE BRUSH ENGINE
+  //    (Stabilized Chaikin + Velocity/Pressure Tapering — Zero Overshoot Loops!)
+  // ==========================================================================
+  function chaikinSmoothPts(pts, passes = 2) {
+    if (!pts || pts.length < 3) return pts || [];
+    let cur = pts;
+    for (let pass = 0; pass < passes; pass++) {
+      const next = [cur[0]];
+      for (let i = 0; i < cur.length - 1; i++) {
+        const a = cur[i], b = cur[i + 1];
+        next.push({
+          x: a.x * 0.75 + b.x * 0.25,
+          y: a.y * 0.75 + b.y * 0.25,
+          t: a.t * 0.75 + b.t * 0.25,
+          p: a.p * 0.75 + b.p * 0.25
+        });
+        next.push({
+          x: a.x * 0.25 + b.x * 0.75,
+          y: a.y * 0.25 + b.y * 0.75,
+          t: a.t * 0.25 + b.t * 0.75,
+          p: a.p * 0.25 + b.p * 0.75
+        });
+      }
+      next.push(cur[cur.length - 1]);
+      cur = next;
+    }
+    return cur;
+  }
+
+  function quadChainToCubicNodes(pts, invW, invH, closed) {
+    if (!pts || pts.length < 2) return null;
+    if (pts.length === 2) {
+      const out = [
+        { cmd: 'M', x: pts[0].x * invW, y: pts[0].y * invH },
+        { cmd: 'L', x: pts[1].x * invW, y: pts[1].y * invH }
+      ];
+      if (closed) out.push({ cmd: 'Z' });
+      return out;
+    }
+    // Smooth quadratic midpoint spline converted EXACTLY to Cubic Bezier (zero overshoot!)
+    const nodes = [];
+    if (closed) {
+      const n = pts.length;
+      const m0x = (pts[n - 1].x + pts[0].x) * 0.5;
+      const m0y = (pts[n - 1].y + pts[0].y) * 0.5;
+      nodes.push({ cmd: 'M', x: m0x * invW, y: m0y * invH });
+      let prevX = m0x, prevY = m0y;
+      for (let i = 0; i < n; i++) {
+        const cur = pts[i];
+        const nxt = pts[(i + 1) % n];
+        const mx = (cur.x + nxt.x) * 0.5;
+        const my = (cur.y + nxt.y) * 0.5;
+        const c1x = prevX + (2 / 3) * (cur.x - prevX);
+        const c1y = prevY + (2 / 3) * (cur.y - prevY);
+        const c2x = mx + (2 / 3) * (cur.x - mx);
+        const c2y = my + (2 / 3) * (cur.y - my);
+        nodes.push({ cmd: 'C', c1x: c1x * invW, c1y: c1y * invH, c2x: c2x * invW, c2y: c2y * invH, x: mx * invW, y: my * invH });
+        prevX = mx; prevY = my;
+      }
+      nodes.push({ cmd: 'Z' });
+      return nodes;
+    }
+    nodes.push({ cmd: 'M', x: pts[0].x * invW, y: pts[0].y * invH });
+    let prevX = pts[0].x, prevY = pts[0].y;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const cur = pts[i];
+      const nxt = pts[i + 1];
+      const mx = (cur.x + nxt.x) * 0.5;
+      const my = (cur.y + nxt.y) * 0.5;
+      const c1x = prevX + (2 / 3) * (cur.x - prevX);
+      const c1y = prevY + (2 / 3) * (cur.y - prevY);
+      const c2x = mx + (2 / 3) * (cur.x - mx);
+      const c2y = my + (2 / 3) * (cur.y - my);
+      nodes.push({ cmd: 'C', c1x: c1x * invW, c1y: c1y * invH, c2x: c2x * invW, c2y: c2y * invH, x: mx * invW, y: my * invH });
+      prevX = mx; prevY = my;
+    }
+    const last = pts[pts.length - 1];
+    nodes.push({ cmd: 'L', x: last.x * invW, y: last.y * invH });
+    return nodes;
+  }
+
+  function makeCircleDotNodes(cx, cy, rPt, invW, invH) {
+    const k = rPt * 0.55228475;
+    return [
+      { cmd: 'M', x: (cx + rPt) * invW, y: cy * invH },
+      { cmd: 'C', c1x: (cx + rPt) * invW, c1y: (cy + k) * invH, c2x: (cx + k) * invW, c2y: (cy + rPt) * invH, x: cx * invW, y: (cy + rPt) * invH },
+      { cmd: 'C', c1x: (cx - k) * invW, c1y: (cy + rPt) * invH, c2x: (cx - rPt) * invW, c2y: (cy + k) * invH, x: (cx - rPt) * invW, y: cy * invH },
+      { cmd: 'C', c1x: (cx - rPt) * invW, c1y: (cy - k) * invH, c2x: (cx - k) * invW, c2y: (cy - rPt) * invH, x: cx * invW, y: (cy - rPt) * invH },
+      { cmd: 'C', c1x: (cx + k) * invW, c1y: (cy - rPt) * invH, c2x: (cx + rPt) * invW, c2y: (cy - k) * invH, x: (cx + rPt) * invW, y: cy * invH },
+      { cmd: 'Z' }
+    ];
+  }
+
+  function buildProInkStroke(rawPts, opts = {}) {
+    if (!rawPts || !rawPts.length) return null;
+    const pW = opts.pageBaseW || 595.28;
+    const pH = opts.pageBaseH || 841.89;
+    const invW = 1 / pW, invH = 1 / pH;
+    const widthPt = clamp(Number(opts.widthPt) || 1.6, 0.25, 36);
+    const smooth = clamp(opts.smoothness !== undefined ? Number(opts.smoothness) : 0.68, 0, 1);
+    const tapered = opts.tapered !== false;
+
+    // 1. Convert normalized [0..1] spine to isotropic PDF points & drop micro-jitter (< 0.55 pt)
+    const minDist = Math.max(0.45, Math.min(1.6, widthPt * 0.28));
+    const filtered = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      const rp = rawPts[i];
+      const px = (Array.isArray(rp) ? rp[0] : rp.x) * pW;
+      const py = (Array.isArray(rp) ? rp[1] : rp.y) * pH;
+      const t = (Array.isArray(rp) ? (rp[2] || i * 12) : (rp.t || i * 12));
+      const p = (Array.isArray(rp) ? (rp[3] ?? 0.5) : (rp.p ?? 0.5));
+      if (!filtered.length) {
+        filtered.push({ x: px, y: py, t, p });
+      } else {
+        const last = filtered[filtered.length - 1];
+        const d = Math.hypot(px - last.x, py - last.y);
+        if (d >= minDist || i === rawPts.length - 1) {
+          filtered.push({ x: px, y: py, t, p });
+        }
+      }
+    }
+
+    // Single dot tap (period / dot on 'i' / signature dot!)
+    let rawLen = 0;
+    for (let i = 1; i < filtered.length; i++) rawLen += Math.hypot(filtered[i].x - filtered[i - 1].x, filtered[i].y - filtered[i - 1].y);
+    if (filtered.length < 2 || rawLen < Math.max(0.8, widthPt * 0.45)) {
+      const c = filtered[0];
+      return {
+        nodes: makeCircleDotNodes(c.x, c.y, Math.max(0.35, widthPt * 0.52), invW, invH),
+        isFilledRibbon: true
+      };
+    }
+
+    // 2. Real-time bidirectional exponential smoothing (pinned endpoints -> zero phase lag!)
+    let pts = filtered.map((q) => ({ ...q }));
+    if (smooth > 0.04 && pts.length >= 3) {
+      const alpha = clamp(1 - smooth * 0.68, 0.22, 0.96);
+      const fwd = [pts[0]];
+      for (let i = 1; i < pts.length - 1; i++) {
+        const pr = fwd[i - 1], cur = pts[i];
+        fwd.push({ x: pr.x + (cur.x - pr.x) * alpha, y: pr.y + (cur.y - pr.y) * alpha, t: cur.t, p: cur.p });
+      }
+      fwd.push(pts[pts.length - 1]);
+      const bwd = new Array(pts.length);
+      bwd[pts.length - 1] = fwd[pts.length - 1];
+      for (let i = pts.length - 2; i >= 1; i--) {
+        const nx = bwd[i + 1], cur = fwd[i];
+        bwd[i] = { x: nx.x + (cur.x - nx.x) * alpha, y: nx.y + (cur.y - nx.y) * alpha, t: cur.t, p: cur.p };
+      }
+      bwd[0] = fwd[0];
+      pts = bwd;
+    }
+
+    // 3. Gentle Chaikin corner-cutting (guaranteed silky smooth, ZERO overshoot loops!)
+    const chaikinPasses = smooth >= 0.55 ? 2 : (smooth >= 0.2 ? 1 : 0);
+    if (chaikinPasses > 0 && pts.length >= 3) {
+      pts = chaikinSmoothPts(pts, chaikinPasses);
+    }
+
+    // Thin dense points slightly so output vector PDF stays featherweight!
+    const compact = [pts[0]];
+    const decimateDist = Math.max(0.85, Math.min(2.4, widthPt * 0.42));
+    for (let i = 1; i < pts.length - 1; i++) {
+      const prev = compact[compact.length - 1];
+      if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) >= decimateDist) compact.push(pts[i]);
+    }
+    compact.push(pts[pts.length - 1]);
+    pts = compact;
+
+    // MODE B: Uniform Smooth Vector Stroke (constant-width clean Bezier)
+    if (!tapered) {
+      return {
+        nodes: quadChainToCubicNodes(pts, invW, invH, false),
+        isFilledRibbon: false
+      };
+    }
+
+    // MODE A: Calligraphic / Fountain-Pen Variable-Width Tapered Ink Ribbon!
+    const n = pts.length;
+    const arc = new Float64Array(n);
+    for (let i = 1; i < n; i++) {
+      arc[i] = arc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    }
+    const totalLen = Math.max(1e-3, arc[n - 1]);
+    const baseR = widthPt * 0.5;
+    const startTaperLen = Math.min(totalLen * 0.16, Math.max(widthPt * 4.5, 8));
+    const endTaperLen = Math.min(totalLen * 0.26, Math.max(widthPt * 8.0, 14));
+
+    const radii = new Float64Array(n);
+    let smoothScale = 0.85;
+    for (let i = 0; i < n; i++) {
+      let targetScale = 0.92;
+      if (i > 0) {
+        const ds = arc[i] - arc[i - 1];
+        const dt = Math.max(1, Math.abs(pts[i].t - pts[i - 1].t));
+        const vel = ds / dt; // pt per ms (~0.1 slow, ~1.5 fast)
+        const velScale = clamp(1.14 - vel * 0.40, 0.44, 1.08);
+        const hasRealPressure = Math.abs((pts[i].p ?? 0.5) - 0.5) > 0.04 && pts[i].p > 0.01;
+        targetScale = hasRealPressure ? clamp(0.32 + pts[i].p * 0.92, 0.30, 1.25) : velScale;
+      }
+      smoothScale = smoothScale * 0.78 + targetScale * 0.22;
+      let r = baseR * smoothScale;
+
+      // Crisp natural fountain-pen entry & tapered exit tail!
+      if (startTaperLen > 0.1 && arc[i] < startTaperLen) {
+        const u = arc[i] / startTaperLen;
+        r *= 0.28 + 0.72 * Math.sin(u * Math.PI * 0.5);
+      }
+      const rem = totalLen - arc[i];
+      if (endTaperLen > 0.1 && rem < endTaperLen) {
+        const u = rem / endTaperLen;
+        r *= 0.12 + 0.88 * Math.sin(u * Math.PI * 0.5);
+      }
+      radii[i] = Math.max(0.10, r);
+    }
+
+    const leftPts = [];
+    const rightPts = [];
+    let lastTx = 1, lastTy = 0;
+    for (let i = 0; i < n; i++) {
+      const pPrev = pts[Math.max(0, i - 1)];
+      const pNext = pts[Math.min(n - 1, i + 1)];
+      let tx = pNext.x - pPrev.x, ty = pNext.y - pPrev.y;
+      const len = Math.hypot(tx, ty);
+      if (len > 1e-4) { tx /= len; ty /= len; lastTx = tx; lastTy = ty; }
+      else { tx = lastTx; ty = lastTy; }
+      const nx = -ty, ny = tx;
+      const r = radii[i];
+      leftPts.push({ x: pts[i].x + nx * r, y: pts[i].y + ny * r });
+      rightPts.push({ x: pts[i].x - nx * r, y: pts[i].y - ny * r });
+    }
+
+    // Round start cap + sharp tapered finish tip
+    const t0x = pts[1].x - pts[0].x, t0y = pts[1].y - pts[0].y;
+    const t0l = Math.hypot(t0x, t0y) || 1;
+    const startTip = { x: pts[0].x - (t0x / t0l) * radii[0] * 0.85, y: pts[0].y - (t0y / t0l) * radii[0] * 0.85 };
+
+    const tEx = pts[n - 1].x - pts[n - 2].x, tEy = pts[n - 1].y - pts[n - 2].y;
+    const tEl = Math.hypot(tEx, tEy) || 1;
+    const endTip = { x: pts[n - 1].x + (tEx / tEl) * Math.max(0.25, radii[n - 1] * 1.4), y: pts[n - 1].y + (tEy / tEl) * Math.max(0.25, radii[n - 1] * 1.4) };
+
+    const contour = [startTip, ...leftPts, endTip, ...rightPts.reverse()];
+    return {
+      nodes: quadChainToCubicNodes(contour, invW, invH, true),
+      isFilledRibbon: true
+    };
+  }
+
   global.NillyStudioTools = {
     PRINT_SWATCHES,
     PAGE_PRESETS,
     cmykPctToHex,
     hexToCmykPct,
     freehandPointsToBezierNodes,
+    buildProInkStroke,
     makePolygonNodes,
     makeRoundedRectNodes,
     penAnchorsToNodes,
