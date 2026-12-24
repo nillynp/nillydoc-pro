@@ -104,6 +104,8 @@
     // Multi-Document Tabs & Password-Protected PDF support (CorelDRAW / Illustrator / Acrobat!)
     tabs: [],
     activeTabId: null,
+    _tabSwitchSeq: 0,
+    _thumbGenSeq: 0,
     pdfPassword: null,
     pdfIsEncrypted: false,
 
@@ -197,8 +199,13 @@
     // Modal selections
     pageRotations: [],
     saveMode: 'vector',
-    saveFormat: 'pdf',        // 'pdf' | 'ai' | 'eps' | 'svg'
+    saveFormat: 'pdf',        // 'pdf' | 'ai' | 'eps' | 'svg' | 'jpeg' | 'webp' | 'png' | 'tiff'
     saveColorSpace: 'original', // 'original' | 'cmyk' | 'rgb' | 'gray'
+    saveRasterDpi: 300,
+    saveRasterQual: 92,
+    saveRasterScope: 'current',
+    saveTransparent: false,
+    expTransparent: false,
     sourceFormat: 'PDF',
 
     // Studio v2.2.0: Fill/Stroke Palette, Canvas Rulers, Guides & Bezier Pen
@@ -498,8 +505,28 @@
     inpSaveName: $('inpSaveName'),
     pdfSaveFormatRow: $('pdfSaveFormatRow'),
     pdfSaveColorRow: $('pdfSaveColorRow'),
+    savePdfOpts: $('savePdfOpts'),
     pdfSaveSizeGrid: $('pdfSaveSizeGrid'),
     chkEmbedNotes: $('chkEmbedNotes'),
+    saveRasterOpts: $('saveRasterOpts'),
+    lblSaveRasterRes: $('lblSaveRasterRes'),
+    saveRasterDpiRow: $('saveRasterDpiRow'),
+    saveRasterQualRow: $('saveRasterQualRow'),
+    rngSaveRasterQual: $('rngSaveRasterQual'),
+    lblSaveRasterQual: $('lblSaveRasterQual'),
+    saveRasterScopeRow: $('saveRasterScopeRow'),
+    saveTransWrap: $('saveTransWrap'),
+    chkSaveTransparent: $('chkSaveTransparent'),
+    saveProtectBox: $('saveProtectBox'),
+    chkSavePassword: $('chkSavePassword'),
+    savePasswordFields: $('savePasswordFields'),
+    inpSavePassword: $('inpSavePassword'),
+    btnToggleSavePassVis: $('btnToggleSavePassVis'),
+    savePdfPermsRow: $('savePdfPermsRow'),
+    chkPermPrint: $('chkPermPrint'),
+    chkPermCopy: $('chkPermCopy'),
+    chkPermModify: $('chkPermModify'),
+    lblSavePassHint: $('lblSavePassHint'),
     btnSaveAsDesktop: $('btnSaveAsDesktop'),
     btnConfirmSave: $('btnConfirmSave'),
 
@@ -546,9 +573,17 @@
     modalExportImgs: $('modalExportImgs'),
     lblExportImgsMeta: $('lblExportImgsMeta'),
     expRasterOpts: $('expRasterOpts'),
+    lblExpResMeta: $('lblExpResMeta'),
     expQualityRow: $('expQualityRow'),
     rngExpQuality: $('rngExpQuality'),
     lblExpQuality: $('lblExpQuality'),
+    expTransWrap: $('expTransWrap'),
+    chkExpTransparent: $('chkExpTransparent'),
+    expProtectBox: $('expProtectBox'),
+    chkExpPassword: $('chkExpPassword'),
+    expPasswordFields: $('expPasswordFields'),
+    inpExpPassword: $('inpExpPassword'),
+    btnToggleExpPassVis: $('btnToggleExpPassVis'),
     expScopeRow: $('expScopeRow'),
     expScopeWrap: $('expScopeWrap'),
     expVectorOpts: $('expVectorOpts'),
@@ -679,9 +714,11 @@
 
   function ensurePdfExt(name, fmt) {
     const clean = (name || 'document.pdf').trim().replace(/[<>:"/\\|?*]+/g, '_');
-    const targetFmt = fmt || (/\.(ai|eps|svg)$/i.exec(clean)?.[1]?.toLowerCase()) || 'pdf';
-    const base = clean.replace(/\.(pdf|ai|ait|eps|epsf|svg|svgz|cdr|cdt|cmx|des)$/i, '');
-    return `${base}.${targetFmt}`;
+    const extAlias = { jpeg: 'jpg', tiff: 'tif' };
+    const rawFmt = fmt || (/\.(ai|eps|svg|jpe?g|webp|png|tiff?|zip)$/i.exec(clean)?.[1]?.toLowerCase()) || 'pdf';
+    const targetExt = extAlias[rawFmt] || rawFmt;
+    const base = clean.replace(/\.(pdf|ai|ait|eps|epsf|svg|svgz|cdr|cdt|cmx|des|jpe?g|webp|png|tiff?|bmp|zip)$/i, '');
+    return `${base}.${targetExt}`;
   }
 
   // Unified importer for PDF, Adobe Illustrator (.ai/.ait/.eps), CorelDRAW (.cdr/.cdt/.cmx/.des) & SVG/SVGZ!
@@ -2723,6 +2760,8 @@
     if (!state.activeTabId || !state.pdfDoc) return;
     const tab = state.tabs.find((t) => t.id === state.activeTabId);
     if (!tab) return;
+    const safeBytes = state.pdfBytes && state.pdfBytes.byteLength > 0 ? state.pdfBytes : tab.pdfBytes;
+    const safeOrig = state.originalPdfBytes && state.originalPdfBytes.byteLength > 0 ? state.originalPdfBytes : (tab.originalPdfBytes || safeBytes);
     Object.assign(tab, {
       fileName: state.fileName,
       sourceFormat: state.sourceFormat || 'PDF',
@@ -2730,8 +2769,8 @@
       hasDiskPath: !!state.hasDiskPath,
       pdfPassword: state.pdfPassword || null,
       pdfIsEncrypted: !!state.pdfIsEncrypted,
-      originalPdfBytes: state.originalPdfBytes,
-      pdfBytes: state.pdfBytes,
+      originalPdfBytes: safeOrig,
+      pdfBytes: safeBytes,
       pageCount: state.pageCount,
       currentPage: state.currentPage,
       zoom: state.zoom,
@@ -2768,35 +2807,38 @@
     if (!el.docTabsBar || !el.docTabsList) return;
     const hasTabs = state.tabs.length > 0;
     el.docTabsBar.hidden = !hasTabs;
-    if (!hasTabs) return;
-    el.docTabsList.innerHTML = '';
-    for (const tab of state.tabs) {
+    if (!hasTabs) { el.docTabsList.innerHTML = ''; return; }
+
+    // Update existing tab nodes in-place when tab order/IDs match — NEVER destroy clicked nodes between mousedown & click!
+    const existingNodes = Array.from(el.docTabsList.children);
+    const sameOrder = existingNodes.length === state.tabs.length
+      && existingNodes.every((n, i) => n.dataset && n.dataset.tabId === state.tabs[i].id);
+
+    for (let i = 0; i < state.tabs.length; i++) {
+      const tab = state.tabs[i];
       const isAct = tab.id === state.activeTabId;
-      if (isAct) {
-        tab.fileName = state.fileName;
-        tab.dirty = !!state.dirty;
-        tab.sourceFormat = state.sourceFormat || tab.sourceFormat || 'PDF';
+      const fmt = String(tab.sourceFormat || 'PDF').replace(/[^A-Z0-9]/gi, '').slice(0, 4).toUpperCase() || 'PDF';
+      if (sameOrder) {
+        const node = existingNodes[i];
+        node.classList.toggle('active', isAct);
+        node.setAttribute('aria-selected', String(isAct));
+        const fmtEl = node.querySelector('.doc-tab-fmt');
+        if (fmtEl && fmtEl.textContent !== fmt) fmtEl.textContent = fmt;
+        const nameEl = node.querySelector('.doc-tab-name');
+        if (nameEl && nameEl.textContent !== tab.fileName) { nameEl.textContent = tab.fileName; nameEl.title = tab.fileName; }
+        const lockEl = node.querySelector('.doc-tab-lock');
+        if (lockEl) lockEl.hidden = !tab.pdfIsEncrypted;
+        const dirtyEl = node.querySelector('.doc-tab-dirty');
+        if (dirtyEl) dirtyEl.hidden = !tab.dirty;
+        continue;
       }
+      if (i === 0) el.docTabsList.innerHTML = '';
       const btn = document.createElement('div');
       btn.className = 'doc-tab' + (isAct ? ' active' : '');
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', String(isAct));
       btn.dataset.tabId = tab.id;
-      const fmt = String(tab.sourceFormat || 'PDF').replace(/[^A-Z0-9]/gi, '').slice(0, 4).toUpperCase() || 'PDF';
-      const lockHtml = tab.pdfIsEncrypted ? '<span title="Προστατευμένο PDF" style="font-size:10px;">🔒</span>' : '';
-      const dirtyHtml = tab.dirty ? '<span class="doc-tab-dirty" title="Μη αποθηκευμένες αλλαγές"></span>' : '';
-      btn.innerHTML = `<span class="doc-tab-fmt">${fmt}</span>${lockHtml}<span class="doc-tab-name" title="${tab.fileName}">${tab.fileName}</span>${dirtyHtml}<button type="button" class="doc-tab-close" title="Κλείσιμο καρτέλας (Ctrl+W)" aria-label="Κλείσιμο">✕</button>`;
-      btn.addEventListener('click', (e) => {
-        if (e.target && e.target.closest && e.target.closest('.doc-tab-close')) {
-          e.stopPropagation();
-          closeTab(tab.id);
-          return;
-        }
-        switchToTab(tab.id);
-      });
-      btn.addEventListener('auxclick', (e) => {
-        if (e.button === 1) { e.preventDefault(); closeTab(tab.id); }
-      });
+      btn.innerHTML = `<span class="doc-tab-fmt">${fmt}</span><span class="doc-tab-lock" title="Προστατευμένο PDF" style="font-size:10px;"${tab.pdfIsEncrypted ? '' : ' hidden'}>🔒</span><span class="doc-tab-name" title="${tab.fileName}">${tab.fileName}</span><span class="doc-tab-dirty" title="Μη αποθηκευμένες αλλαγές"${tab.dirty ? '' : ' hidden'}></span><button type="button" class="doc-tab-close" title="Κλείσιμο καρτέλας (Ctrl+W)" aria-label="Κλείσιμο">✕</button>`;
       el.docTabsList.appendChild(btn);
     }
   }
@@ -2805,35 +2847,65 @@
     if (!tabId || tabId === state.activeTabId) return false;
     const target = state.tabs.find((t) => t.id === tabId);
     if (!target) return false;
-    commitInlineEditor(true);
-    if (state.cropState) cancelImageCrop();
-    if (state.tool === 'bezierpen') commitBezierPen(false);
-    captureActiveTabSnapshot();
-    state.activeTabId = target.id;
-    await loadPdfBytes(target.pdfBytes, target.fileName, {
-      _restoreTab: target,
-      hasDiskPath: target.hasDiskPath,
-      keepPage: target.currentPage,
-      keepEditMode: target.editMode,
-      markDirty: target.dirty
-    });
-    if (target.editMode && !state.editMode) setEditMode(true);
-    else if (state.editMode) {
-      el.btnEditMode.classList.add('active');
-      el.btnEditMode.setAttribute('aria-pressed', 'true');
-      el.toolStrip.hidden = false;
-      el.editDimBar.hidden = false;
-      if (el.leftToolDock) el.leftToolDock.hidden = false;
-      if (el.swatchDock) el.swatchDock.hidden = false;
-      syncRulersUI();
-      syncSwatchDockUI();
-      updateDimensionsUI();
-      if (!state.pdfIsEncrypted) {
-        ensurePageObjectsScanned(state.currentPage - 1).then(() => { refreshDocumentSwatches(); if (el.layersRail && !el.layersRail.hidden) renderLayersPanel(); });
-      }
+    if (!target.pdfBytes || target.pdfBytes.byteLength === 0) {
+      showToast('Αδυναμία ανάκτησης δεδομένων καρτέλας.', 2500);
+      return false;
     }
-    renderDocTabs();
-    return true;
+    const prevTabId = state.activeTabId;
+    const swSeq = ++state._tabSwitchSeq;
+    state._thumbGenSeq++; // Immediately cancel any running background thumbnail renders on old 15+ page tab!
+    try {
+      commitInlineEditor(true);
+      if (state.cropState) cancelImageCrop();
+      if (state.tool === 'bezierpen') commitBezierPen(false);
+      captureActiveTabSnapshot();
+      state.activeTabId = target.id;
+      if (el.docTabsList) {
+        el.docTabsList.querySelectorAll('.doc-tab').forEach((n) => {
+          const act = n.dataset.tabId === target.id;
+          n.classList.toggle('active', act);
+          n.setAttribute('aria-selected', String(act));
+        });
+      }
+
+      const ok = await loadPdfBytes(target.pdfBytes, target.fileName, {
+        _restoreTab: target,
+        hasDiskPath: target.hasDiskPath,
+        keepPage: target.currentPage,
+        keepEditMode: target.editMode,
+        markDirty: target.dirty
+      });
+      if (swSeq !== state._tabSwitchSeq) return false;
+      if (!ok) {
+        state.activeTabId = prevTabId;
+        renderDocTabs();
+        return false;
+      }
+      if (target.editMode && !state.editMode) setEditMode(true);
+      else if (state.editMode) {
+        el.btnEditMode.classList.add('active');
+        el.btnEditMode.setAttribute('aria-pressed', 'true');
+        el.toolStrip.hidden = false;
+        el.editDimBar.hidden = false;
+        if (el.leftToolDock) el.leftToolDock.hidden = false;
+        if (el.swatchDock) el.swatchDock.hidden = false;
+        syncRulersUI();
+        syncSwatchDockUI();
+        syncContextualPropBar();
+        updateDimensionsUI();
+        if (!state.pdfIsEncrypted) {
+          ensurePageObjectsScanned(state.currentPage - 1).then(() => { refreshDocumentSwatches(); if (el.layersRail && !el.layersRail.hidden) renderLayersPanel(); });
+        }
+      }
+      renderDocTabs();
+      return true;
+    } catch (err) {
+      console.error('switchToTab error:', err);
+      state.activeTabId = prevTabId;
+      renderDocTabs();
+      showToast('Σφάλμα εναλλαγής καρτέλας.', 2500);
+      return false;
+    }
   }
 
   function openUnsavedCloseModal(ctx) {
@@ -3487,9 +3559,11 @@
   }
 
   async function buildThumbnails() {
+    const genSeq = ++state._thumbGenSeq;
     el.thumbList.innerHTML = '';
     if (!state.pdfDoc) return;
     for (let p = 1; p <= state.pageCount; p++) {
+      if (genSeq !== state._thumbGenSeq || !state.pdfDoc) return;
       const item = document.createElement('div');
       item.className = 'thumb-item' + (p === state.currentPage ? ' active' : '');
       item.dataset.page = String(p);
@@ -3522,13 +3596,14 @@
         if (window.innerWidth <= 820) el.thumbRail.hidden = true;
       });
       el.thumbList.appendChild(item);
-      renderThumbCanvas(p, cv);
+      renderThumbCanvas(p, cv, genSeq);
     }
   }
 
-  async function renderThumbCanvas(pageNum, canvas) {
+  async function renderThumbCanvas(pageNum, canvas, genSeq) {
     try {
-      if (!state.pdfDoc || !canvas) return;
+      const myGen = genSeq !== undefined ? genSeq : state._thumbGenSeq;
+      if (!state.pdfDoc || !canvas || myGen !== state._thumbGenSeq) return;
       const seq = (canvas._thumbSeq = (canvas._thumbSeq || 0) + 1);
       if (canvas._thumbTask) {
         const old = canvas._thumbTask;
@@ -3536,9 +3611,9 @@
         try { old.cancel(); } catch (_) {}
         try { await old.promise; } catch (_) {}
       }
-      if (seq !== canvas._thumbSeq || !state.pdfDoc) return;
+      if (seq !== canvas._thumbSeq || myGen !== state._thumbGenSeq || !state.pdfDoc) return;
       const page = await state.pdfDoc.getPage(pageNum);
-      if (seq !== canvas._thumbSeq || !state.pdfDoc) return;
+      if (seq !== canvas._thumbSeq || myGen !== state._thumbGenSeq || !state.pdfDoc) return;
       const vp0 = getEffectiveViewport(page, pageNum, 1);
       const vp = getEffectiveViewport(page, pageNum, 150 / Math.max(vp0.width, 1));
       canvas.width = Math.round(vp.width);
@@ -9301,30 +9376,39 @@
     return outBytes;
   }
 
-  function browserDownloadBytes(bytes, safeName) {
+  function browserDownloadBytes(bytes, safeName, keepDirty) {
     const low = String(safeName || '').toLowerCase();
-    const mime = low.endsWith('.svg') ? 'image/svg+xml' : (low.endsWith('.eps') || low.endsWith('.ai') ? 'application/postscript' : 'application/pdf');
+    const mime = low.endsWith('.svg') ? 'image/svg+xml'
+      : (low.endsWith('.eps') || low.endsWith('.ai') ? 'application/postscript'
+      : (low.endsWith('.jpg') || low.endsWith('.jpeg') ? 'image/jpeg'
+      : (low.endsWith('.webp') ? 'image/webp'
+      : (low.endsWith('.png') ? 'image/png'
+      : (low.endsWith('.tif') || low.endsWith('.tiff') ? 'image/tiff'
+      : (low.endsWith('.zip') ? 'application/zip' : 'application/pdf'))))));
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     const a = document.createElement('a'); a.href = url; a.download = safeName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    clearDirty();
+    if (!keepDirty) clearDirty();
     return true;
   }
 
-  async function deliverOutputBytes(bytes, fileName, forceSaveAs = false, prePickedHandle = null) {
+  async function deliverOutputBytes(bytes, fileName, forceSaveAs = false, prePickedHandle = null, opts = {}) {
     const safeName = ensurePdfExt(fileName);
+    const keepDocName = !!opts.isExportCopy;
     if (prePickedHandle) {
       el.btnConfirmSave.textContent = 'Εγγραφή αρχείου…';
       const writable = await prePickedHandle.createWritable();
       await writable.write(bytes); await writable.close();
-      state.fileName = ensurePdfExt(prePickedHandle.name || safeName);
-      el.docFileName.textContent = state.fileName;
+      if (!keepDocName && /\.(pdf|ai)$/i.test(prePickedHandle.name || safeName)) {
+        state.fileName = ensurePdfExt(prePickedHandle.name || safeName);
+        el.docFileName.textContent = state.fileName;
+      }
       clearDirty();
       return true;
     }
     const nameChanged = safeName.toLowerCase() !== ensurePdfExt(state.fileName || '').toLowerCase();
-    if (DESKTOP_MODE && SESSION_TOKEN && !forceSaveAs && state.hasDiskPath && !nameChanged) {
+    if (DESKTOP_MODE && SESSION_TOKEN && !forceSaveAs && !keepDocName && state.hasDiskPath && !nameChanged) {
       el.btnConfirmSave.textContent = 'Αποθήκευση…';
       try {
         const resp = await fetch(`/api/save?t=${encodeURIComponent(SESSION_TOKEN)}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: bytes });
@@ -9337,61 +9421,178 @@
       } catch (_) {}
     }
     el.btnConfirmSave.textContent = 'Λήψη αρχείου…';
-    return browserDownloadBytes(bytes, safeName);
+    return browserDownloadBytes(bytes, safeName, false);
+  }
+
+  async function renderPageToImageBytes(pageNum, fmt = 'jpeg', dpi = 300, qual01 = 0.92, transparent = false, grayscale = false) {
+    const page = await state.pdfDoc.getPage(pageNum);
+    const vp1 = getEffectiveViewport(page, pageNum, 1);
+    const scale = clamp(dpi / 72, 1.0, 8.34);
+    const safeScale = Math.min(scale, 8192 / Math.max(vp1.width, vp1.height, 1));
+    const vp = getEffectiveViewport(page, pageNum, safeScale);
+    const allowAlpha = transparent && (fmt === 'png' || fmt === 'webp');
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(vp.width));
+    cv.height = Math.max(1, Math.round(vp.height));
+    const ctx = cv.getContext('2d', { alpha: allowAlpha });
+    if (!allowAlpha) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+    }
+    await page.render({ canvasContext: ctx, viewport: vp, background: allowAlpha ? 'rgba(0,0,0,0)' : '#FFFFFF' }).promise;
+    const list = state.annotations[pageNum - 1] || [];
+    if (list.length || (state.watermark && state.watermark.text) || state.pageNumbers) {
+      renderAnnoListToContext(ctx, cv.width, cv.height, list, {
+        preloadedImages: await preloadAnnoImages(list),
+        pageNum, pageCount: state.pageCount, pageBaseW: vp1.width
+      });
+    }
+    if (grayscale) {
+      const imgData = ctx.getImageData(0, 0, cv.width, cv.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+        d[i] = g; d[i + 1] = g; d[i + 2] = g;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    let blob;
+    let ext = 'png';
+    let mime = 'image/png';
+    if (fmt === 'tiff') {
+      blob = encodeCanvasToTiffBlob(cv, dpi); ext = 'tif'; mime = 'image/tiff';
+    } else if (fmt === 'bmp') {
+      blob = encodeCanvasToBmpBlob(cv, dpi); ext = 'bmp'; mime = 'image/bmp';
+    } else {
+      mime = fmt === 'jpeg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
+      ext = fmt === 'jpeg' ? 'jpg' : (fmt === 'webp' ? 'webp' : 'png');
+      blob = await new Promise((r) => cv.toBlob(r, mime, clamp(qual01, 0.4, 1.0)));
+    }
+    const width = cv.width, height = cv.height;
+    cv.width = 0; cv.height = 0;
+    try { if (typeof page.cleanup === 'function') page.cleanup(); } catch (_) {}
+    if (!blob) throw new Error('Αποτυχία δημιουργίας εικόνας ' + ext.toUpperCase());
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime, ext, width, height };
   }
 
   async function executeSave(forceSaveAs = false) {
-    if (!state.pdfBytes) return;
+    if (!state.pdfBytes) return false;
     const origSize = state.pdfBytes.byteLength;
     const saveFmt = state.saveFormat || 'pdf';
     const saveCs = state.saveColorSpace || 'original';
-    const targetName = ensurePdfExt(el.inpSaveName.value || state.fileName, saveFmt);
-    const embedNotes = !!el.chkEmbedNotes.checked;
-    const nameChanged = targetName.toLowerCase() !== ensurePdfExt(state.fileName || '', saveFmt).toLowerCase();
+    const isRasterFmt = ['jpeg', 'webp', 'png', 'tiff'].includes(saveFmt);
     const isVectorConvert = saveFmt === 'eps' || saveFmt === 'svg';
-    const needsPicker = forceSaveAs || isVectorConvert || !DESKTOP_MODE || !state.hasDiskPath || nameChanged;
+    const usePass = !!(el.chkSavePassword && el.chkSavePassword.checked);
+    const userPass = usePass ? String(el.inpSavePassword?.value || '') : '';
+    if (usePass && !userPass.length) {
+      showToast('Πληκτρολόγησε πρώτα τον κωδικό προστασίας.', 2600);
+      if (el.inpSavePassword) el.inpSavePassword.focus();
+      return false;
+    }
+
+    const wrapZip = usePass && saveFmt !== 'pdf';
+    const targetName = wrapZip
+      ? ensurePdfExt(el.inpSaveName.value || state.fileName, 'zip')
+      : ensurePdfExt(el.inpSaveName.value || state.fileName, saveFmt);
+    const embedNotes = !!(el.chkEmbedNotes && el.chkEmbedNotes.checked);
+    const nameChanged = targetName.toLowerCase() !== ensurePdfExt(state.fileName || '', saveFmt).toLowerCase();
+    const isMultiRaster = isRasterFmt && state.saveRasterScope === 'all' && state.pageCount > 1;
+    const needsPicker = forceSaveAs || isVectorConvert || isRasterFmt || usePass || !DESKTOP_MODE || !state.hasDiskPath || nameChanged;
 
     let pickedHandle = null;
-    if (needsPicker && typeof window.showSaveFilePicker === 'function') {
+    if (needsPicker && !isMultiRaster && typeof window.showSaveFilePicker === 'function') {
       try {
         const typesMap = {
-          pdf: [{ description: 'Ανοιχτό PDF (.pdf)', accept: { 'application/pdf': ['.pdf'] } }],
-          ai:  [{ description: 'Adobe Illustrator Vector (.ai)', accept: { 'application/postscript': ['.ai'], 'application/pdf': ['.pdf'] } }],
-          eps: [{ description: 'CorelDRAW / Print Vector EPS (.eps)', accept: { 'application/postscript': ['.eps'] } }],
-          svg: [{ description: 'Pure Vector SVG (.svg)', accept: { 'image/svg+xml': ['.svg'] } }]
+          pdf:  [{ description: 'Ανοιχτό PDF (.pdf)', accept: { 'application/pdf': ['.pdf'] } }],
+          ai:   [{ description: 'Adobe Illustrator Vector (.ai)', accept: { 'application/postscript': ['.ai'], 'application/pdf': ['.pdf'] } }],
+          eps:  [{ description: 'CorelDRAW / Print Vector EPS (.eps)', accept: { 'application/postscript': ['.eps'] } }],
+          svg:  [{ description: 'Pure Vector SVG (.svg)', accept: { 'image/svg+xml': ['.svg'] } }],
+          jpeg: [{ description: 'JPEG Image (.jpg)', accept: { 'image/jpeg': ['.jpg', '.jpeg'] } }],
+          webp: [{ description: 'WebP Image (.webp)', accept: { 'image/webp': ['.webp'] } }],
+          png:  [{ description: 'PNG Image (.png)', accept: { 'image/png': ['.png'] } }],
+          tiff: [{ description: 'TIFF Print Image (.tif)', accept: { 'image/tiff': ['.tif', '.tiff'] } }],
+          zip:  [{ description: 'Κλειδωμένο Αρχείο ZIP (.zip)', accept: { 'application/zip': ['.zip'] } }]
         };
-        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types: typesMap[saveFmt] || typesMap.pdf });
+        pickedHandle = await window.showSaveFilePicker({ suggestedName: targetName, types: typesMap[wrapZip ? 'zip' : saveFmt] || typesMap.pdf });
       } catch (pickErr) {
-        if (pickErr && pickErr.name === 'AbortError') return;
+        if (pickErr && pickErr.name === 'AbortError') return false;
         pickedHandle = null;
       }
     }
 
     const origLabel = el.btnConfirmSave.textContent;
     el.btnConfirmSave.disabled = true; el.btnSaveAsDesktop.disabled = true;
-    el.btnConfirmSave.textContent = isVectorConvert ? `Μετατροπή σε .${saveFmt.toUpperCase()}…` : (saveCs !== 'original' ? `Μετατροπή ${saveCs.toUpperCase()}…` : 'Προετοιμασία…');
+    el.btnConfirmSave.textContent = usePass
+      ? 'Κρυπτογράφηση…'
+      : (isRasterFmt ? `Εξαγωγή ${saveFmt.toUpperCase()}…` : (isVectorConvert ? `Μετατροπή σε .${saveFmt.toUpperCase()}…` : (saveCs !== 'original' ? `Μετατροπή ${saveCs.toUpperCase()}…` : 'Προετοιμασία…')));
     try {
-      let outBytes;
-      if (saveFmt === 'eps' && VI) {
+      let outBytes = null;
+      const baseClean = (el.inpSaveName.value || state.fileName || 'document').replace(/\.(pdf|ai|eps|svg|jpe?g|webp|png|tiff?|zip)$/i, '');
+
+      if (isRasterFmt) {
+        const dpi = state.saveRasterDpi || 300;
+        const qual = clamp((state.saveRasterQual || 92) / 100, 0.4, 1.0);
+        const trans = !!state.saveTransparent;
+        const gray = saveCs === 'gray';
+        const pages = state.saveRasterScope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+
+        if (wrapZip && PE && PE.createEncryptedZipBytes) {
+          const entries = [];
+          for (const p of pages) {
+            const img = await renderPageToImageBytes(p, saveFmt, dpi, qual, trans, gray);
+            entries.push({ name: pages.length > 1 ? `${baseClean}_p${p}.${img.ext}` : `${baseClean}.${img.ext}`, bytes: img.bytes });
+          }
+          outBytes = PE.createEncryptedZipBytes(entries, userPass);
+        } else if (pages.length === 1) {
+          const img = await renderPageToImageBytes(pages[0], saveFmt, dpi, qual, trans, gray);
+          outBytes = img.bytes;
+        } else {
+          for (const p of pages) {
+            const img = await renderPageToImageBytes(p, saveFmt, dpi, qual, trans, gray);
+            browserDownloadBytes(img.bytes, `${baseClean}_p${p}.${img.ext}`, true);
+            await new Promise((r) => setTimeout(r, 160));
+          }
+          state._saveModalCancelClearsPending = false;
+          closeModal(el.modalSave);
+          showToast(`Αποθηκεύτηκαν ${pages.length} σελίδες (${saveFmt.toUpperCase()} · ${dpi} DPI)`, 4200);
+          return true;
+        }
+      } else if (saveFmt === 'eps' && VI) {
         const vecPdf = await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs });
         outBytes = await VI.exportPdfPageToVectorEps(vecPdf, state.currentPage - 1, saveCs);
+        if (wrapZip && PE && PE.createEncryptedZipBytes) outBytes = PE.createEncryptedZipBytes([{ name: `${baseClean}.eps`, bytes: outBytes }], userPass);
       } else if (saveFmt === 'svg' && VI) {
         const vecPdf = await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs === 'gray' ? 'gray' : 'original' });
         const svgStr = await VI.exportPdfPageToPureVectorSvg(vecPdf, state.currentPage - 1);
         outBytes = new TextEncoder().encode(svgStr);
+        if (wrapZip && PE && PE.createEncryptedZipBytes) outBytes = PE.createEncryptedZipBytes([{ name: `${baseClean}.svg`, bytes: outBytes }], userPass);
       } else {
         outBytes = state.saveMode === 'vector'
           ? await buildVectorPdfBytes({ embedNotes, colorSpace: saveCs })
           : await buildCompressedPdfBytes(state.saveMode, embedNotes, saveCs);
+        if (saveFmt === 'pdf' && usePass && PE && typeof PE.encryptPdfBytes === 'function') {
+          outBytes = PE.encryptPdfBytes(outBytes, {
+            userPassword: userPass,
+            ownerPassword: userPass,
+            allowPrint: !el.chkPermPrint || !!el.chkPermPrint.checked,
+            allowCopy: !el.chkPermCopy || !!el.chkPermCopy.checked,
+            allowModify: !el.chkPermModify || !!el.chkPermModify.checked
+          });
+        } else if (wrapZip && PE && PE.createEncryptedZipBytes) {
+          outBytes = PE.createEncryptedZipBytes([{ name: `${baseClean}.${saveFmt}`, bytes: outBytes }], userPass);
+        }
       }
-      const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name, saveFmt) : targetName;
-      if (await deliverOutputBytes(outBytes, finalName, forceSaveAs || isVectorConvert, pickedHandle)) {
+
+      const finalName = pickedHandle && pickedHandle.name ? ensurePdfExt(pickedHandle.name, wrapZip ? 'zip' : saveFmt) : targetName;
+      if (await deliverOutputBytes(outBytes, finalName, forceSaveAs || isVectorConvert || isRasterFmt || usePass, pickedHandle, { isExportCopy: isRasterFmt || wrapZip })) {
         state._saveModalCancelClearsPending = false;
         closeModal(el.modalSave);
         const csTag = saveCs !== 'original' ? ` · ${saveCs.toUpperCase()}` : '';
-        const msg = (state.saveMode === 'vector' || isVectorConvert)
-          ? `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(outBytes.byteLength)})`
-          : `Αποθηκεύτηκε: ${finalName}${csTag} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
+        const lockTag = usePass ? ' · 🔒 Κλειδωμένο' : '';
+        const msg = (state.saveMode === 'vector' || isVectorConvert || isRasterFmt)
+          ? `Αποθηκεύτηκε: ${finalName}${csTag}${lockTag} (${formatBytes(outBytes.byteLength)})`
+          : `Αποθηκεύτηκε: ${finalName}${csTag}${lockTag} (${formatBytes(origSize)} → ${formatBytes(outBytes.byteLength)})`;
         showToast(msg, 4500);
         const pend = state.pendingCloseAfterSave;
         state.pendingCloseAfterSave = null;
@@ -9402,6 +9603,7 @@
     } catch (err) {
       console.error('Save error:', err);
       showToast('Σφάλμα κατά την αποθήκευση: ' + (err && err.message ? err.message : ''), 4500);
+      return false;
     } finally {
       el.btnConfirmSave.disabled = false; el.btnSaveAsDesktop.disabled = false; el.btnConfirmSave.textContent = origLabel;
     }
@@ -9552,114 +9754,129 @@
       `</head><body><main><h1>NillyDoc Pro — Prepress Preflight Report</h1><pre>${esc(txt)}</pre></main></body></html>`;
   }
 
-  async function exportPagesToImages(scope = 'current', fmt = 'png', dpi = 300, colorSpace) {
+  async function exportPagesToImages(scope = 'current', fmt = 'png', dpi = 300, colorSpace, opts = {}) {
     commitInlineEditor(true);
     if (!state.pdfDoc) return;
     const base = state.fileName.replace(/\.(pdf|ai|eps|svg|cdr)$/i, '');
     const cs = colorSpace || state.expColorSpace || 'original';
+    const pass = String(opts.password || '');
+    const usePass = pass.length > 0;
+    const transparent = opts.transparent !== undefined ? !!opts.transparent : !!state.expTransparent;
+    const qual01 = clamp(((opts.quality ?? state.expQuality) || 92) / 100, 0.4, 1.0);
 
     try {
       // 1. PURE VECTOR EXPORTS (PDF, Adobe Illustrator .ai, CorelDRAW/Print .eps, Pure Vector .svg in mm!)
       if (fmt === 'pdf' || fmt === 'ai') {
-        const bytes = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs });
+        let bytes = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs });
         const ext = fmt === 'ai' ? 'ai' : 'pdf';
-        const mime = fmt === 'ai' ? 'application/postscript' : 'application/pdf';
-        triggerBlobDownload(new Blob([bytes], { type: mime }), `${base}.${ext}`);
-        showToast(`Εξήχθη Vector ${ext.toUpperCase()}${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''} (${formatBytes(bytes.byteLength)})`, 3600);
+        if (usePass && fmt === 'pdf' && PE && PE.encryptPdfBytes) {
+          bytes = PE.encryptPdfBytes(bytes, { userPassword: pass, ownerPassword: pass });
+          triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), `${base}.pdf`);
+        } else if (usePass && PE && PE.createEncryptedZipBytes) {
+          const zBytes = PE.createEncryptedZipBytes([{ name: `${base}.${ext}`, bytes }], pass);
+          triggerBlobDownload(new Blob([zBytes], { type: 'application/zip' }), `${base}_${ext}_protected.zip`);
+        } else {
+          const mime = fmt === 'ai' ? 'application/postscript' : 'application/pdf';
+          triggerBlobDownload(new Blob([bytes], { type: mime }), `${base}.${ext}`);
+        }
+        showToast(`Εξήχθη Vector ${ext.toUpperCase()}${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''}${usePass ? ' · 🔒 Κλειδωμένο' : ''} (${formatBytes(bytes.byteLength)})`, 3600);
         return;
       }
       if (fmt === 'eps' && VI) {
         const vecPdf = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs });
         const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+        const zipEntries = [];
         for (const p of pages) {
           const epsBytes = await VI.exportPdfPageToVectorEps(vecPdf, p - 1, cs);
           const outName = pages.length > 1 ? `${base}_p${p}.eps` : `${base}.eps`;
-          triggerBlobDownload(new Blob([epsBytes], { type: 'application/postscript' }), outName);
-          if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+          if (usePass) zipEntries.push({ name: outName, bytes: epsBytes });
+          else {
+            triggerBlobDownload(new Blob([epsBytes], { type: 'application/postscript' }), outName);
+            if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+          }
         }
-        showToast(`Εξήχθη Corel / Print Vector EPS${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''}`, 3400);
+        if (usePass && PE && PE.createEncryptedZipBytes) {
+          triggerBlobDownload(new Blob([PE.createEncryptedZipBytes(zipEntries, pass)], { type: 'application/zip' }), `${base}_eps_protected.zip`);
+        }
+        showToast(`Εξήχθη Corel / Print Vector EPS${cs !== 'original' ? ' · ' + cs.toUpperCase() : ''}${usePass ? ' · 🔒 ZIP' : ''}`, 3400);
         return;
       }
       if (fmt === 'svg' && VI) {
         const vecPdf = await buildVectorPdfBytes({ embedNotes: false, colorSpace: cs === 'gray' ? 'gray' : 'original' });
         const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
+        const zipEntries = [];
         for (const p of pages) {
           const svgStr = await VI.exportPdfPageToPureVectorSvg(vecPdf, p - 1);
           const outName = pages.length > 1 ? `${base}_p${p}.svg` : `${base}.svg`;
-          triggerBlobDownload(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }), outName);
-          if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+          if (usePass) zipEntries.push({ name: outName, bytes: new TextEncoder().encode(svgStr) });
+          else {
+            triggerBlobDownload(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }), outName);
+            if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
+          }
         }
-        showToast(`Εξήχθη 100% Pure Vector SVG (mm)`, 3400);
+        if (usePass && PE && PE.createEncryptedZipBytes) {
+          triggerBlobDownload(new Blob([PE.createEncryptedZipBytes(zipEntries, pass)], { type: 'application/zip' }), `${base}_svg_protected.zip`);
+        }
+        showToast(`Εξήχθη 100% Pure Vector SVG (mm)${usePass ? ' · 🔒 ZIP' : ''}`, 3400);
         return;
       }
 
       // 2. Document / Text / Report exports
       if (fmt === 'txt') {
         const pgTexts = await extractDocumentTextPages();
-        const body = pgTexts.map((t, i) => `--- Σελίδα ${i + 1} ---\r\n${t}`).join('\r\n\r\n');
-        triggerBlobDownload(new Blob(['\uFEFF' + body], { type: 'text/plain;charset=utf-8' }), `${base}.txt`);
-        showToast(`Εξήχθη κείμενο (${base}.txt)`);
+        const body = '\uFEFF' + pgTexts.map((t, i) => `--- Σελίδα ${i + 1} ---\r\n${t}`).join('\r\n\r\n');
+        if (usePass && PE && PE.createEncryptedZipBytes) {
+          triggerBlobDownload(new Blob([PE.createEncryptedZipBytes([{ name: `${base}.txt`, bytes: new TextEncoder().encode(body) }], pass)], { type: 'application/zip' }), `${base}_txt_protected.zip`);
+        } else {
+          triggerBlobDownload(new Blob([body], { type: 'text/plain;charset=utf-8' }), `${base}.txt`);
+        }
+        showToast(`Εξήχθη κείμενο (${base}.txt)${usePass ? ' · 🔒 ZIP' : ''}`);
         return;
       }
       if (fmt === 'rtf') {
         const pgTexts = await extractDocumentTextPages();
         const rtfBody = pgTexts.map((t, i) => (i > 0 ? '\\page\r\n' : '') + encodeRtfUnicode(t)).join('\r\n');
         const rtf = `{\\rtf1\\ansi\\ansicpg1253\\deff0{\\fonttbl{\\f0\\fnil\\fcharset161 Segoe UI;}}\\uc1\\f0\\fs22 ${rtfBody}}`;
-        triggerBlobDownload(new Blob([rtf], { type: 'application/rtf' }), `${base}.rtf`);
-        showToast(`Εξήχθη αρχείο Word (${base}.rtf)`);
+        if (usePass && PE && PE.createEncryptedZipBytes) {
+          triggerBlobDownload(new Blob([PE.createEncryptedZipBytes([{ name: `${base}.rtf`, bytes: new TextEncoder().encode(rtf) }], pass)], { type: 'application/zip' }), `${base}_rtf_protected.zip`);
+        } else {
+          triggerBlobDownload(new Blob([rtf], { type: 'application/rtf' }), `${base}.rtf`);
+        }
+        showToast(`Εξήχθη αρχείο Word (${base}.rtf)${usePass ? ' · 🔒 ZIP' : ''}`);
         return;
       }
       if (fmt === 'report') {
-        triggerBlobDownload(new Blob([buildPrepressHtmlReport()], { type: 'text/html;charset=utf-8' }), `${base}_prepress_report.html`);
-        showToast(`Εξήχθη Prepress Report (${base}_prepress_report.html)`);
+        const html = buildPrepressHtmlReport();
+        if (usePass && PE && PE.createEncryptedZipBytes) {
+          triggerBlobDownload(new Blob([PE.createEncryptedZipBytes([{ name: `${base}_prepress_report.html`, bytes: new TextEncoder().encode(html) }], pass)], { type: 'application/zip' }), `${base}_report_protected.zip`);
+        } else {
+          triggerBlobDownload(new Blob([html], { type: 'text/html;charset=utf-8' }), `${base}_prepress_report.html`);
+        }
+        showToast(`Εξήχθη Prepress Report${usePass ? ' · 🔒 ZIP' : ''}`);
         return;
       }
 
-      // Image & SVG exports (PNG, JPG, WebP, TIFF, BMP, SVG)
+      // 3. Pro High-Res Raster Image Exports (PNG, JPEG, WebP, TIFF, BMP — with Transparent BG, Grayscale & Password ZIP!)
       const pages = scope === 'all' ? Array.from({ length: state.pageCount }, (_, i) => i + 1) : [state.currentPage];
-      const scale = clamp(dpi / 72, 1.0, 8.34);
-      const qual = clamp((state.expQuality || 92) / 100, 0.5, 1.0);
-      const extMap = { png: 'png', jpeg: 'jpg', webp: 'webp', tiff: 'tif', bmp: 'bmp', svg: 'svg' };
-      const ext = extMap[fmt] || 'png';
-
+      const zipEntries = [];
+      let lastExt = 'png';
       for (const p of pages) {
-        const page = await state.pdfDoc.getPage(p);
-        const vp1 = getEffectiveViewport(page, p, 1);
-        // Cap max dimension at 8192px so huge posters/banners never spike RAM at 600 DPI
-        const safeScale = Math.min(scale, 8192 / Math.max(vp1.width, vp1.height, 1));
-        const vp = getEffectiveViewport(page, p, safeScale);
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(vp.width);
-        cv.height = Math.round(vp.height);
-        const ctx = cv.getContext('2d', { alpha: false });
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, cv.width, cv.height);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        const list = state.annotations[p - 1] || [];
-        if (list.length || (state.watermark && state.watermark.text) || state.pageNumbers) {
-          renderAnnoListToContext(ctx, cv.width, cv.height, list, { preloadedImages: await preloadAnnoImages(list), pageNum: p, pageCount: state.pageCount });
-        }
-
-        const outName = pages.length > 1 ? `${base}_p${p}.${ext}` : `${base}.${ext}`;
-        if (fmt === 'tiff') {
-          triggerBlobDownload(encodeCanvasToTiffBlob(cv, dpi), outName);
-        } else if (fmt === 'bmp') {
-          triggerBlobDownload(encodeCanvasToBmpBlob(cv, dpi), outName);
-        } else if (fmt === 'svg') {
-          const wMm = (vp1.width * PP.PT_TO_MM).toFixed(2);
-          const hMm = (vp1.height * PP.PT_TO_MM).toFixed(2);
-          const pngData = cv.toDataURL('image/png');
-          const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wMm}mm" height="${hMm}mm" viewBox="0 0 ${cv.width} ${cv.height}">\n  <image width="${cv.width}" height="${cv.height}" href="${pngData}" />\n</svg>`;
-          triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), outName);
+        const img = await renderPageToImageBytes(p, fmt, dpi, qual01, transparent, cs === 'gray');
+        lastExt = img.ext;
+        const outName = pages.length > 1 ? `${base}_p${p}.${img.ext}` : `${base}.${img.ext}`;
+        if (usePass) {
+          zipEntries.push({ name: outName, bytes: img.bytes });
         } else {
-          const mime = fmt === 'jpeg' ? 'image/jpeg' : (fmt === 'webp' ? 'image/webp' : 'image/png');
-          const blob = await new Promise((r) => cv.toBlob(r, mime, qual));
-          if (blob) triggerBlobDownload(blob, outName);
+          triggerBlobDownload(new Blob([img.bytes], { type: img.mime }), outName);
+          if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
         }
-        cv.width = 0; cv.height = 0;
-        if (pages.length > 1) await new Promise((r) => setTimeout(r, 180));
       }
-      showToast(pages.length > 1 ? `Εξήχθησαν ${pages.length} σελίδες (${ext.toUpperCase()} ${dpi} DPI)` : `Εξήχθη: ${base}.${ext} (${dpi} DPI)`);
+      if (usePass && PE && PE.createEncryptedZipBytes) {
+        triggerBlobDownload(new Blob([PE.createEncryptedZipBytes(zipEntries, pass)], { type: 'application/zip' }), `${base}_${lastExt}_protected.zip`);
+      }
+      showToast(pages.length > 1
+        ? `Εξήχθησαν ${pages.length} σελίδες (${lastExt.toUpperCase()} · ${dpi} DPI${usePass ? ' · 🔒 ZIP' : ''})`
+        : `Εξήχθη: ${base}.${lastExt} (${dpi} DPI${usePass ? ' · 🔒 ZIP' : ''})`);
     } catch (err) {
       console.error('Export error:', err);
       showToast('Σφάλμα εξαγωγής αρχείου.');
@@ -9838,6 +10055,14 @@
     if (el.btnViewSingle) el.btnViewSingle.addEventListener('click', () => { closeAllPopovers(); setViewMode('single'); });
     if (el.btnViewSpread) el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode(state.viewMode === 'spread' ? 'single' : 'spread'); });
     if (el.btnSpreadCover) el.btnSpreadCover.addEventListener('click', () => { closeAllPopovers(); setViewMode('spread', !state.spreadCover); });
+    const formatResBadge = (dpi) => {
+      const view = state.pageViews[state.currentPage - 1] || { baseW: state.pageBaseW, baseH: state.pageBaseH };
+      const scale = Math.min(clamp(dpi / 72, 1.0, 8.34), 8192 / Math.max(view.baseW, view.baseH, 1));
+      const pw = Math.round(view.baseW * scale), ph = Math.round(view.baseH * scale);
+      const wMm = (view.baseW * (PP ? PP.PT_TO_MM : 0.352778)).toFixed(1);
+      const hMm = (view.baseH * (PP ? PP.PT_TO_MM : 0.352778)).toFixed(1);
+      return `${pw} × ${ph} px · ${dpi} DPI (${wMm} × ${hMm} mm)`;
+    };
     const syncExportOptsUI = () => {
       const isVec = ['pdf', 'ai', 'eps', 'svg'].includes(state.expFmt);
       const isDoc = ['txt', 'rtf', 'report'].includes(state.expFmt);
@@ -9846,6 +10071,8 @@
       if (el.expRasterOpts) el.expRasterOpts.hidden = !isRaster;
       if (el.expScopeWrap) el.expScopeWrap.hidden = isDoc || state.expFmt === 'pdf' || state.expFmt === 'ai';
       if (el.expQualityRow) el.expQualityRow.hidden = !(state.expFmt === 'jpeg' || state.expFmt === 'webp');
+      if (el.expTransWrap) el.expTransWrap.hidden = !(state.expFmt === 'png' || state.expFmt === 'webp');
+      if (el.lblExpResMeta) el.lblExpResMeta.textContent = formatResBadge(state.expDpi || 300);
       if (el.expColorRow) {
         el.expColorRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.expcs === state.expColorSpace));
       }
@@ -9856,6 +10083,9 @@
       state.expFmt = fmtStr;
       el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.fmt === fmtStr));
       if (typeof presetCs === 'string' && presetCs) state.expColorSpace = presetCs;
+      if (el.chkExpPassword) el.chkExpPassword.checked = false;
+      if (el.inpExpPassword) { el.inpExpPassword.value = ''; el.inpExpPassword.type = 'password'; }
+      if (el.expPasswordFields) el.expPasswordFields.hidden = true;
       syncExportOptsUI();
       el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — Vector (PDF, AI, EPS, SVG), Εικόνες (PNG, JPG, WebP, TIFF, BMP), Word, TXT & Prepress Report`;
       openModal(el.modalExportImgs);
@@ -10615,7 +10845,28 @@
     }));
     el.btnApplyPageBoxes.addEventListener('click', applyPageBoxes);
 
-    // File Inputs & Drag/Drop (Supports opening 1, 2, 3+ files together in separate Tabs!)
+    // File Inputs, Bulletproof Delegated Tab Switching & Drag/Drop (2, 3+ files in Tabs!)
+    if (el.docTabsList) {
+      el.docTabsList.addEventListener('click', (e) => {
+        const closeBtn = e.target && e.target.closest ? e.target.closest('.doc-tab-close') : null;
+        const tabEl = e.target && e.target.closest ? e.target.closest('.doc-tab[data-tab-id]') : null;
+        if (!tabEl) return;
+        const tid = tabEl.dataset.tabId;
+        if (closeBtn) {
+          e.stopPropagation();
+          closeTab(tid);
+          return;
+        }
+        switchToTab(tid);
+      });
+      el.docTabsList.addEventListener('auxclick', (e) => {
+        if (e.button !== 1) return;
+        const tabEl = e.target && e.target.closest ? e.target.closest('.doc-tab[data-tab-id]') : null;
+        if (!tabEl) return;
+        e.preventDefault();
+        closeTab(tabEl.dataset.tabId);
+      });
+    }
     if (el.btnTabOpenFile) el.btnTabOpenFile.addEventListener('click', triggerOpenPdf);
     if (el.btnTabNewBlank) el.btnTabNewBlank.addEventListener('click', () => createBlankA4Pdf({ newTab: true }));
     el.fileOpenPdf.addEventListener('change', async (e) => {
@@ -10805,7 +11056,31 @@
     el.imgLayoutRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.imgLayout = b.dataset.layout; el.imgLayoutRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
     el.btnBuildImgPdf.addEventListener('click', buildPdfFromImageQueue);
 
-    const saveBtnLabels = { pdf: 'Αποθήκευση PDF', ai: 'Αποθήκευση .AI', eps: 'Αποθήκευση .EPS', svg: 'Αποθήκευση .SVG' };
+    const saveBtnLabels = {
+      pdf: 'Αποθήκευση PDF', ai: 'Αποθήκευση .AI', eps: 'Αποθήκευση .EPS', svg: 'Αποθήκευση .SVG',
+      jpeg: 'Αποθήκευση JPEG', webp: 'Αποθήκευση WebP', png: 'Αποθήκευση PNG', tiff: 'Αποθήκευση TIFF'
+    };
+    const syncSaveModalUI = () => {
+      const fmt = state.saveFormat || 'pdf';
+      const isRaster = ['jpeg', 'webp', 'png', 'tiff'].includes(fmt);
+      const isPdf = fmt === 'pdf';
+      const usePass = !!(el.chkSavePassword && el.chkSavePassword.checked);
+      if (el.savePdfOpts) el.savePdfOpts.hidden = isRaster;
+      if (el.saveRasterOpts) el.saveRasterOpts.hidden = !isRaster;
+      if (el.saveRasterQualRow) el.saveRasterQualRow.hidden = !(fmt === 'jpeg' || fmt === 'webp');
+      if (el.saveTransWrap) el.saveTransWrap.hidden = !(fmt === 'png' || fmt === 'webp');
+      if (el.lblSaveRasterRes) el.lblSaveRasterRes.textContent = formatResBadge(state.saveRasterDpi || 300);
+      if (el.savePasswordFields) el.savePasswordFields.hidden = !usePass;
+      if (el.savePdfPermsRow) el.savePdfPermsRow.hidden = !isPdf;
+      if (el.lblSavePassHint) {
+        el.lblSavePassHint.textContent = isPdf
+          ? 'Το PDF κρυπτογραφείται εγγενώς (ISO 32000-1 128-bit) και ζητά κωδικό σε Adobe Acrobat, Edge, Chrome & NillyDoc.'
+          : 'Το εξαγόμενο αρχείο συσκευάζεται αυτόματα σε κλειδωμένο .ZIP με κωδικό (ανοίγει σε Windows, WinRAR, 7-Zip & NillyZip).';
+      }
+      el.btnConfirmSave.textContent = usePass
+        ? (isPdf ? '🔒 Κλειδωμένο PDF' : '🔒 Κλειδωμένο ZIP')
+        : (saveBtnLabels[fmt] || 'Αποθήκευση PDF');
+    };
     el.btnSaveOpen.addEventListener('click', () => {
       commitInlineEditor(true); if (!state.pdfBytes) return;
       el.inpSaveName.value = ensurePdfExt(state.fileName, state.saveFormat);
@@ -10816,7 +11091,9 @@
       if (el.pdfSaveColorRow) {
         el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.savecs === state.saveColorSpace));
       }
-      el.btnConfirmSave.textContent = saveBtnLabels[state.saveFormat] || 'Αποθήκευση PDF';
+      if (el.chkSavePassword) el.chkSavePassword.checked = false;
+      if (el.inpSavePassword) { el.inpSavePassword.value = ''; el.inpSavePassword.type = 'password'; }
+      syncSaveModalUI();
       el.btnSaveAsDesktop.hidden = !DESKTOP_MODE;
       openModal(el.modalSave);
     });
@@ -10825,7 +11102,7 @@
         state.saveFormat = b.dataset.savefmt || 'pdf';
         el.pdfSaveFormatRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
         el.inpSaveName.value = ensurePdfExt(el.inpSaveName.value || state.fileName, state.saveFormat);
-        el.btnConfirmSave.textContent = saveBtnLabels[state.saveFormat] || 'Αποθήκευση PDF';
+        syncSaveModalUI();
       }));
     }
     if (el.pdfSaveColorRow) {
@@ -10833,6 +11110,36 @@
         state.saveColorSpace = b.dataset.savecs || 'original';
         el.pdfSaveColorRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
       }));
+    }
+    if (el.saveRasterDpiRow) {
+      el.saveRasterDpiRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.saveRasterDpi = parseInt(b.dataset.sdpi, 10) || 300;
+        el.saveRasterDpiRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+        syncSaveModalUI();
+      }));
+    }
+    if (el.rngSaveRasterQual) {
+      el.rngSaveRasterQual.addEventListener('input', () => {
+        state.saveRasterQual = parseInt(el.rngSaveRasterQual.value, 10) || 92;
+        if (el.lblSaveRasterQual) el.lblSaveRasterQual.textContent = state.saveRasterQual + '%';
+      });
+    }
+    if (el.saveRasterScopeRow) {
+      el.saveRasterScopeRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.saveRasterScope = b.dataset.sscope || 'current';
+        el.saveRasterScopeRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      }));
+    }
+    if (el.chkSaveTransparent) el.chkSaveTransparent.addEventListener('change', () => { state.saveTransparent = !!el.chkSaveTransparent.checked; });
+    if (el.chkSavePassword) el.chkSavePassword.addEventListener('change', () => {
+      syncSaveModalUI();
+      if (el.chkSavePassword.checked && el.inpSavePassword) setTimeout(() => el.inpSavePassword.focus(), 20);
+    });
+    if (el.btnToggleSavePassVis && el.inpSavePassword) {
+      el.btnToggleSavePassVis.addEventListener('click', () => {
+        el.inpSavePassword.type = el.inpSavePassword.type === 'password' ? 'text' : 'password';
+        el.inpSavePassword.focus();
+      });
     }
     el.pdfSaveSizeGrid.querySelectorAll('.size-card').forEach((c) => c.addEventListener('click', () => { state.saveMode = c.dataset.mode; el.pdfSaveSizeGrid.querySelectorAll('.size-card').forEach((x) => x.classList.toggle('active', x === c)); }));
     el.btnConfirmSave.addEventListener('click', () => executeSave(false));
@@ -10924,16 +11231,43 @@
         el.expColorRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
       }));
     }
-    el.expDpiRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => { state.expDpi = parseInt(b.dataset.dpi, 10) || 300; el.expDpiRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b)); }));
+    el.expDpiRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+      state.expDpi = parseInt(b.dataset.dpi, 10) || 300;
+      el.expDpiRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      syncExportOptsUI();
+    }));
     if (el.rngExpQuality) el.rngExpQuality.addEventListener('input', () => {
       state.expQuality = parseInt(el.rngExpQuality.value, 10) || 92;
       if (el.lblExpQuality) el.lblExpQuality.textContent = state.expQuality + '%';
     });
+    if (el.chkExpTransparent) el.chkExpTransparent.addEventListener('change', () => { state.expTransparent = !!el.chkExpTransparent.checked; });
+    if (el.chkExpPassword) el.chkExpPassword.addEventListener('change', () => {
+      if (el.expPasswordFields) el.expPasswordFields.hidden = !el.chkExpPassword.checked;
+      if (el.chkExpPassword.checked && el.inpExpPassword) setTimeout(() => el.inpExpPassword.focus(), 20);
+    });
+    if (el.btnToggleExpPassVis && el.inpExpPassword) {
+      el.btnToggleExpPassVis.addEventListener('click', () => {
+        el.inpExpPassword.type = el.inpExpPassword.type === 'password' ? 'text' : 'password';
+        el.inpExpPassword.focus();
+      });
+    }
     if (el.btnSaveToExport) el.btnSaveToExport.addEventListener('click', () => {
       closeModal(el.modalSave);
       openExportModal();
     });
-    el.btnConfirmExportImgs.addEventListener('click', async () => { closeModal(el.modalExportImgs); await exportPagesToImages(state.expScope, state.expFmt, state.expDpi, state.expColorSpace); });
+    el.btnConfirmExportImgs.addEventListener('click', async () => {
+      const usePass = !!(el.chkExpPassword && el.chkExpPassword.checked);
+      const pass = usePass ? String(el.inpExpPassword?.value || '') : '';
+      if (usePass && !pass.length) {
+        showToast('Πληκτρολόγησε πρώτα τον κωδικό προστασίας.', 2500);
+        if (el.inpExpPassword) el.inpExpPassword.focus();
+        return;
+      }
+      closeModal(el.modalExportImgs);
+      await exportPagesToImages(state.expScope, state.expFmt, state.expDpi, state.expColorSpace, {
+        password: pass, transparent: state.expTransparent, quality: state.expQuality
+      });
+    });
 
     el.btnSaveDocMeta.addEventListener('click', () => {
       state.docMeta = { title: el.inpMetaTitle.value.trim(), author: el.inpMetaAuthor.value.trim() || BRAND_AUTHOR };
@@ -11345,6 +11679,7 @@
     getState: () => state,
     buildVectorPdfBytes,
     buildCompressedPdfBytes,
+    renderPageToImageBytes,
     openDesignOrPdfBytes,
     ensurePageObjectsScanned,
     commitBezierPen,

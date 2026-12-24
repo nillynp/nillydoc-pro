@@ -15,7 +15,7 @@
   <link rel="shortcut icon" href="./favicon.ico?v=160" />
   <link rel="apple-touch-icon" href="./icon-128.png?v=160" />
   <link rel="manifest" href="./manifest.json?v=160" />
-  <link rel="stylesheet" href="./style.css?v=251" />
+  <link rel="stylesheet" href="./style.css?v=260" />
   <link rel="stylesheet" href="./suite-controls.css?v=251" />
 </head>
 <body>
@@ -884,13 +884,13 @@
     </div>
   </div>
 
-  <!-- MODAL 2: SMART SAVE & COMPRESS PDF SHEET -->
+  <!-- MODAL 2: PRO SAVE AS STUDIO (PDF · AI · EPS · SVG · JPEG · WebP · PNG · TIFF + PASSWORD ENCRYPTION!) -->
   <div id="modalSave" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlSave" hidden>
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2 id="ttlSave">Αποθήκευση &amp; Μέγεθος PDF</h2>
-          <p id="lblSaveMeta" class="modal-sub">Επίλεξε αν θες αρχική ποιότητα ή συμπίεση</p>
+          <h2 id="ttlSave">Αποθήκευση &amp; Save As Studio</h2>
+          <p id="lblSaveMeta" class="modal-sub">Επίλεξε μορφή (PDF, AI, EPS, SVG, JPEG, WebP, PNG, TIFF), ποιότητα &amp; κωδικό προστασίας</p>
         </div>
         <button class="icon-btn sm" data-close="modalSave" aria-label="Κλείσιμο">✕</button>
       </div>
@@ -899,62 +899,115 @@
         <label class="field-label" for="inpSaveName">Όνομα αρχείου</label>
         <input id="inpSaveName" type="text" class="text-input" value="document.pdf" />
 
-        <label class="field-label">Μορφή &amp; Μετατροπή (PDF · Illustrator · Corel EPS · SVG)</label>
-        <div class="seg-row" id="pdfSaveFormatRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:6px;">
-          <button class="seg-btn active" data-savefmt="pdf" title="Ανοιχτό επεξεργάσιμο PDF (CMYK/RGB)">PDF (.pdf)</button>
-          <button class="seg-btn" data-savefmt="ai" title="Adobe Illustrator Vector (.ai — ανοίγει απευθείας στο Illustrator)">Illustrator (.ai)</button>
-          <button class="seg-btn" data-savefmt="eps" title="CorelDRAW &amp; Print PostScript Vector (.eps — ανοίγει επεξεργάσιμο σε CorelDRAW &amp; Illustrator)">Corel / Print (.eps)</button>
-          <button class="seg-btn" data-savefmt="svg" title="Καθαρό Vector SVG σε mm (ανοίγει σε CorelDRAW, Illustrator &amp; Web)">Vector (.svg)</button>
-        </div>
-        <div class="seg-row" id="pdfSaveColorRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:4px;">
-          <button class="seg-btn active" data-savecs="original" title="Διατηρεί τα αρχικά χρωματικά προφίλ του αρχείου">Αρχικό</button>
-          <button class="seg-btn" data-savecs="cmyk" title="Μετατροπή όλων σε CMYK FOGRA39 (100% K μαύρο, TAC ≤ 300%) για εκτύπωση">CMYK (Εκτύπ.)</button>
-          <button class="seg-btn" data-savecs="rgb" title="Μετατροπή όλων σε DeviceRGB για οθόνη &amp; Web">RGB (Οθόνη)</button>
-          <button class="seg-btn" data-savecs="gray" title="Μετατροπή όλων σε καθαρό Grayscale (100% K)">Grayscale</button>
+        <label class="field-label">Μορφή Αποθήκευσης (Vector &amp; Εικόνες — Illustrator / Corel Style)</label>
+        <div class="seg-row" id="pdfSaveFormatRow" style="grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:6px;">
+          <button type="button" class="seg-btn active" data-savefmt="pdf" title="Ανοιχτό επεξεργάσιμο PDF (CMYK/RGB + Κωδικός 128-bit)">PDF (.pdf)</button>
+          <button type="button" class="seg-btn" data-savefmt="ai" title="Adobe Illustrator Vector (.ai)">Illustrator (.ai)</button>
+          <button type="button" class="seg-btn" data-savefmt="eps" title="CorelDRAW / Print Vector EPS (.eps)">Corel (.eps)</button>
+          <button type="button" class="seg-btn" data-savefmt="svg" title="Καθαρό Vector SVG σε mm (.svg)">Vector (.svg)</button>
+          <button type="button" class="seg-btn" data-savefmt="jpeg" title="Επαγγελματικό JPEG με επιλογή DPI &amp; ποιότητας (40–100%)">JPEG (.jpg)</button>
+          <button type="button" class="seg-btn" data-savefmt="webp" title="Σύγχρονο WebP (μικρό μέγεθος, προαιρετικά διαφανές φόντο)">WebP (.webp)</button>
+          <button type="button" class="seg-btn" data-savefmt="png" title="Lossless PNG υψηλής ανάλυσης (προαιρετικά διαφανές φόντο)">PNG (.png)</button>
+          <button type="button" class="seg-btn" data-savefmt="tiff" title="Εκτυπωτικό TIFF 300/600 DPI με πραγματικά DPI tags">TIFF (.tif)</button>
         </div>
 
-        <label class="field-label">Μέγεθος εξαγωγής</label>
-        <div class="size-grid" id="pdfSaveSizeGrid">
-          <button class="size-card active" data-mode="vector">
-            <strong>Original Vector (Prepress Safe)</strong>
-            <span>Διατηρεί CMYK / Spot / Trim &amp; Bleed + επεξεργασίες</span>
-            <em class="est-tag">Άμεσο</em>
-          </button>
-          <button class="size-card" data-mode="micro">
-            <strong>Micro (WhatsApp / Viber)</strong>
-            <span>Μέγιστη συμπίεση · ~72 DPI</span>
-            <em class="est-tag">Ελάχιστο</em>
-          </button>
-          <button class="size-card" data-mode="ultrasmall">
-            <strong>Ultra Small (Web)</strong>
-            <span>Πολύ μικρό · ~90 DPI</span>
-            <em class="est-tag">Πολύ ελαφρύ</em>
-          </button>
-          <button class="size-card" data-mode="small">
-            <strong>Small</strong>
-            <span>Email / Κινητό · ~115 DPI</span>
-            <em class="est-tag">Ελαφρύ</em>
-          </button>
-          <button class="size-card" data-mode="medium">
-            <strong>Medium</strong>
-            <span>Ισορροπημένο · ~150 DPI</span>
-            <em class="est-tag">Καθημερινό</em>
-          </button>
-          <button class="size-card" data-mode="large">
-            <strong>Large</strong>
-            <span>Εκτύπωση · ~240 DPI</span>
-            <em class="est-tag">Υψηλό</em>
-          </button>
+        <div class="seg-row" id="pdfSaveColorRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:6px;">
+          <button type="button" class="seg-btn active" data-savecs="original" title="Διατηρεί τα αρχικά χρωματικά προφίλ">Αρχικό</button>
+          <button type="button" class="seg-btn" data-savecs="cmyk" title="Μετατροπή σε CMYK FOGRA39 (100% K, TAC ≤ 300%) για εκτύπωση">CMYK (Εκτύπ.)</button>
+          <button type="button" class="seg-btn" data-savecs="rgb" title="Μετατροπή σε sRGB για οθόνη &amp; Web">RGB (Οθόνη)</button>
+          <button type="button" class="seg-btn" data-savecs="gray" title="Μετατροπή σε καθαρό Grayscale (100% K)">Grayscale</button>
         </div>
 
-        <label class="check-row">
-          <input id="chkEmbedNotes" type="checkbox" />
-          <span>Αποτύπωση και των Sticky Note σχολίων πάνω στη σελίδα</span>
-        </label>
+        <!-- PDF / Vector Quality & Compression -->
+        <div id="savePdfOpts">
+          <label class="field-label">Μέγεθος &amp; Ποιότητα PDF</label>
+          <div class="size-grid" id="pdfSaveSizeGrid">
+            <button type="button" class="size-card active" data-mode="vector">
+              <strong>Original Vector (Prepress Safe)</strong>
+              <span>Διατηρεί CMYK / Spot / Trim &amp; Bleed + επεξεργασίες</span>
+              <em class="est-tag">Άμεσο</em>
+            </button>
+            <button type="button" class="size-card" data-mode="micro">
+              <strong>Micro (WhatsApp / Viber)</strong>
+              <span>Μέγιστη συμπίεση · ~72 DPI</span>
+              <em class="est-tag">Ελάχιστο</em>
+            </button>
+            <button type="button" class="size-card" data-mode="ultrasmall">
+              <strong>Ultra Small (Web)</strong>
+              <span>Πολύ μικρό · ~90 DPI</span>
+              <em class="est-tag">Πολύ ελαφρύ</em>
+            </button>
+            <button type="button" class="size-card" data-mode="small">
+              <strong>Small</strong>
+              <span>Email / Κινητό · ~115 DPI</span>
+              <em class="est-tag">Ελαφρύ</em>
+            </button>
+            <button type="button" class="size-card" data-mode="medium">
+              <strong>Medium</strong>
+              <span>Ισορροπημένο · ~150 DPI</span>
+              <em class="est-tag">Καθημερινό</em>
+            </button>
+            <button type="button" class="size-card" data-mode="large">
+              <strong>Large</strong>
+              <span>Εκτύπωση · ~240 DPI</span>
+              <em class="est-tag">Υψηλό</em>
+            </button>
+          </div>
+          <label class="check-row">
+            <input id="chkEmbedNotes" type="checkbox" />
+            <span>Αποτύπωση και των Sticky Note σχολίων πάνω στη σελίδα</span>
+          </label>
+        </div>
+
+        <!-- Pro Illustrator/Corel Raster Panel (JPEG / WebP / PNG / TIFF!) -->
+        <div id="saveRasterOpts" hidden>
+          <div class="raster-res-badge" id="lblSaveRasterRes">2480 × 3508 px · 300 DPI</div>
+          <label class="field-label">Ανάλυση Εξαγωγής (DPI)</label>
+          <div class="seg-row" id="saveRasterDpiRow" style="grid-template-columns:repeat(4,1fr);margin-bottom:6px;">
+            <button type="button" class="seg-btn" data-sdpi="72">72 DPI (Web)</button>
+            <button type="button" class="seg-btn" data-sdpi="150">150 DPI</button>
+            <button type="button" class="seg-btn active" data-sdpi="300">300 DPI (Print)</button>
+            <button type="button" class="seg-btn" data-sdpi="600">600 DPI</button>
+          </div>
+          <div class="sheet-toolbar" id="saveRasterQualRow" style="margin:6px 0;">
+            <label class="range-inline" style="width:100%;justify-content:space-between;">
+              <span>Ποιότητα JPEG / WebP: <strong id="lblSaveRasterQual">92%</strong></span>
+              <input id="rngSaveRasterQual" type="range" min="40" max="100" value="92" style="width:185px;" />
+            </label>
+          </div>
+          <div class="seg-row two" id="saveRasterScopeRow" style="margin-bottom:6px;">
+            <button type="button" class="seg-btn active" data-sscope="current">Τρέχουσα σελίδα</button>
+            <button type="button" class="seg-btn" data-sscope="all">Όλες οι σελίδες</button>
+          </div>
+          <label class="check-row" id="saveTransWrap" hidden>
+            <input id="chkSaveTransparent" type="checkbox" />
+            <span>Διαφανές φόντο (Transparent PNG / WebP)</span>
+          </label>
+        </div>
+
+        <!-- PASSWORD PROTECTION (Native ISO 32000-1 PDF 128-bit Encryption + Password ZIP for other formats!) -->
+        <div class="pass-protect-box" id="saveProtectBox">
+          <label class="check-row" style="margin:0;">
+            <input id="chkSavePassword" type="checkbox" />
+            <span><strong>🔒 Κλείδωμα αρχείου με κωδικό πρόσβασης</strong></span>
+          </label>
+          <div id="savePasswordFields" hidden>
+            <div style="display:flex;gap:6px;align-items:center;margin-top:8px;">
+              <input id="inpSavePassword" type="password" class="text-input" placeholder="Πληκτρολόγησε κωδικό προστασίας…" autocomplete="new-password" style="flex:1;" />
+              <button id="btnToggleSavePassVis" type="button" class="secondary-btn sm" title="Εμφάνιση / Απόκρυψη κωδικού">👁</button>
+            </div>
+            <div id="savePdfPermsRow" class="pass-perms-row">
+              <label class="check-row compact-check"><input id="chkPermPrint" type="checkbox" checked /><span>Εκτύπωση</span></label>
+              <label class="check-row compact-check"><input id="chkPermCopy" type="checkbox" checked /><span>Αντιγραφή</span></label>
+              <label class="check-row compact-check"><input id="chkPermModify" type="checkbox" checked /><span>Επεξεργασία</span></label>
+            </div>
+            <p id="lblSavePassHint" class="modal-sub" style="margin:5px 0 0;font-size:11px;">Το PDF κρυπτογραφείται εγγενώς (ISO 32000-1 128-bit) και ζητά κωδικό σε Adobe Acrobat, Edge, Chrome &amp; NillyDoc.</p>
+          </div>
+        </div>
       </div>
 
       <div class="modal-foot">
-        <button id="btnSaveToExport" class="text-btn" style="margin-right:auto;color:var(--accent);" title="Εξαγωγή σε PNG, JPG, WebP, TIFF, BMP, SVG, Word, TXT">Εξαγωγή σε άλλη μορφή →</button>
+        <button id="btnSaveToExport" class="text-btn" style="margin-right:auto;color:var(--accent);" title="Εξαγωγή σε Word, TXT, BMP, Prepress Report κ.ά.">Export Studio →</button>
         <button class="secondary-btn" data-close="modalSave">Ακύρωση</button>
         <button id="btnSaveAsDesktop" class="secondary-btn" hidden>Αποθήκευση Ως…</button>
         <button id="btnConfirmSave" class="primary-btn">Αποθήκευση PDF</button>
@@ -1194,17 +1247,34 @@
         </div>
 
         <div id="expRasterOpts">
+          <div class="raster-res-badge" id="lblExpResMeta">2480 × 3508 px · 300 DPI</div>
           <label class="field-label">Ανάλυση (DPI)</label>
-          <div class="seg-row" id="expDpiRow">
-            <button type="button" class="seg-btn" data-dpi="150">150 DPI (Web)</button>
-            <button type="button" class="seg-btn active" data-dpi="300">300 DPI (Εκτύπωση)</button>
-            <button type="button" class="seg-btn" data-dpi="600">600 DPI (Ultra)</button>
+          <div class="seg-row" id="expDpiRow" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="seg-btn" data-dpi="72">72 DPI (Web)</button>
+            <button type="button" class="seg-btn" data-dpi="150">150 DPI</button>
+            <button type="button" class="seg-btn active" data-dpi="300">300 DPI (Print)</button>
+            <button type="button" class="seg-btn" data-dpi="600">600 DPI</button>
           </div>
           <div class="sheet-toolbar" id="expQualityRow" style="margin-top:8px;" hidden>
             <label class="range-inline" style="width:100%;justify-content:space-between;">
               <span>Ποιότητα JPG / WebP: <strong id="lblExpQuality">92%</strong></span>
-              <input id="rngExpQuality" type="range" min="60" max="100" value="92" style="width:180px;" />
+              <input id="rngExpQuality" type="range" min="40" max="100" value="92" style="width:185px;" />
             </label>
+          </div>
+          <label class="check-row" id="expTransWrap" style="margin-top:6px;" hidden>
+            <input id="chkExpTransparent" type="checkbox" />
+            <span>Διαφανές φόντο (Transparent PNG / WebP)</span>
+          </label>
+        </div>
+
+        <div class="pass-protect-box" id="expProtectBox" style="margin-top:8px;">
+          <label class="check-row" style="margin:0;">
+            <input id="chkExpPassword" type="checkbox" />
+            <span><strong>🔒 Κλείδωμα εξαγωγής με κωδικό πρόσβασης</strong></span>
+          </label>
+          <div id="expPasswordFields" hidden style="display:flex;gap:6px;align-items:center;margin-top:7px;">
+            <input id="inpExpPassword" type="password" class="text-input" placeholder="Κωδικός προστασίας αρχείου…" autocomplete="new-password" style="flex:1;" />
+            <button id="btnToggleExpPassVis" type="button" class="secondary-btn sm" title="Εμφάνιση / Απόκρυψη">👁</button>
           </div>
         </div>
       </div>
@@ -1524,11 +1594,11 @@
   <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=251"></script>
-  <script src="./pdf-editor-engine.js?v=251"></script>
-  <script src="./vector-importers.js?v=251"></script>
-  <script src="./studio-tools.js?v=251"></script>
-  <script src="./app.js?v=251"></script>
-  <script src="./suite-controls.js?v=251"></script>
+  <script src="./prepress.js?v=260"></script>
+  <script src="./pdf-editor-engine.js?v=260"></script>
+  <script src="./vector-importers.js?v=260"></script>
+  <script src="./studio-tools.js?v=260"></script>
+  <script src="./app.js?v=260"></script>
+  <script src="./suite-controls.js?v=260"></script>
 </body>
 </html>

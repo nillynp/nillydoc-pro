@@ -1698,6 +1698,462 @@
   }
 
   // ==========================================================================
+  // ISO 32000-1 RC4-128 PDF PASSWORD ENCRYPTION & PKWARE ZIPCRYPTO (100% OFFLINE)
+  // ==========================================================================
+  function md5Bytes(input) {
+    const msg = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const len = msg.length;
+    const bitLen = len * 8;
+    const padLen = ((len + 8) >>> 6) * 64 + 64;
+    const buf = new Uint8Array(padLen);
+    buf.set(msg, 0);
+    buf[len] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(padLen - 8, bitLen >>> 0, true);
+    dv.setUint32(padLen - 4, Math.floor(bitLen / 0x100000000) >>> 0, true);
+
+    const S = [
+      7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+      5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+      4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+      6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+    ];
+    const K = new Uint32Array(64);
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+
+    let a0 = 0x67452301 >>> 0, b0 = 0xefcdab89 >>> 0, c0 = 0x98badcfe >>> 0, d0 = 0x10325476 >>> 0;
+    const M = new Uint32Array(16);
+    for (let off = 0; off < padLen; off += 64) {
+      for (let i = 0; i < 16; i++) M[i] = dv.getUint32(off + i * 4, true);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | ((~B) & D); g = i; }
+        else if (i < 32) { F = (D & B) | ((~D) & C); g = (5 * i + 1) & 15; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+        else { F = C ^ (B | (~D)); g = (7 * i) & 15; }
+        F = (F + A + K[i] + M[g]) >>> 0;
+        A = D; D = C; C = B;
+        const s = S[i];
+        B = (B + (((F << s) | (F >>> (32 - s))) >>> 0)) >>> 0;
+      }
+      a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+    }
+    const out = new Uint8Array(16);
+    const odv = new DataView(out.buffer);
+    odv.setUint32(0, a0, true); odv.setUint32(4, b0, true); odv.setUint32(8, c0, true); odv.setUint32(12, d0, true);
+    return out;
+  }
+
+  function rc4Bytes(key, data) {
+    const S = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) S[i] = i;
+    let j = 0;
+    const kLen = key.length;
+    for (let i = 0; i < 256; i++) {
+      j = (j + S[i] + key[i % kLen]) & 255;
+      const t = S[i]; S[i] = S[j]; S[j] = t;
+    }
+    const out = new Uint8Array(data.length);
+    let i = 0; j = 0;
+    for (let n = 0; n < data.length; n++) {
+      i = (i + 1) & 255;
+      j = (j + S[i]) & 255;
+      const t = S[i]; S[i] = S[j]; S[j] = t;
+      out[n] = data[n] ^ S[(S[i] + S[j]) & 255];
+    }
+    return out;
+  }
+
+  function bytesToHexUpper(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i++) s += u8[i].toString(16).padStart(2, '0').toUpperCase();
+    return s;
+  }
+
+  function hexToBytes(hexStr) {
+    const clean = hexStr.replace(/\s+/g, '');
+    const padded = clean.length % 2 === 1 ? clean + '0' : clean;
+    const out = new Uint8Array(padded.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(padded.slice(i * 2, i * 2 + 2), 16) || 0;
+    return out;
+  }
+
+  function concatU8(parts) {
+    let total = 0;
+    for (const p of parts) total += p.length;
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) { out.set(p, off); off += p.length; }
+    return out;
+  }
+
+  function asciiBytes(str) {
+    const out = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xFF;
+    return out;
+  }
+
+  function encryptPdfObjectBody(bodyU8, objKey) {
+    const chunks = [];
+    let segStart = 0;
+    const len = bodyU8.length;
+    const isWs = (b) => b === 32 || b === 9 || b === 10 || b === 13 || b === 12 || b === 0;
+    const isDelim = (b) => b === 40 || b === 41 || b === 60 || b === 62 || b === 91 || b === 93 || b === 123 || b === 125 || b === 47 || b === 37;
+
+    let i = 0;
+    while (i < len) {
+      const b = bodyU8[i];
+
+      // Comment % ... \n
+      if (b === 37) {
+        while (i < len && bodyU8[i] !== 10 && bodyU8[i] !== 13) i++;
+        continue;
+      }
+
+      // Literal PDF string (...)
+      if (b === 40) {
+        if (i > segStart) chunks.push(bodyU8.subarray(segStart, i));
+        let depth = 1;
+        i++;
+        const raw = [];
+        while (i < len && depth > 0) {
+          const c = bodyU8[i++];
+          if (c === 92 && i < len) { // backslash escape
+            const n = bodyU8[i++];
+            if (n === 110) raw.push(10);
+            else if (n === 114) raw.push(13);
+            else if (n === 116) raw.push(9);
+            else if (n === 98) raw.push(8);
+            else if (n === 102) raw.push(12);
+            else if (n === 13) { if (i < len && bodyU8[i] === 10) i++; }
+            else if (n === 10) { /* line continuation */ }
+            else if (n >= 48 && n <= 55) {
+              let oct = String.fromCharCode(n);
+              if (i < len && bodyU8[i] >= 48 && bodyU8[i] <= 55) oct += String.fromCharCode(bodyU8[i++]);
+              if (i < len && bodyU8[i] >= 48 && bodyU8[i] <= 55) oct += String.fromCharCode(bodyU8[i++]);
+              raw.push(parseInt(oct, 8) & 0xFF);
+            } else {
+              raw.push(n);
+            }
+          } else if (c === 40) {
+            depth++;
+            raw.push(c);
+          } else if (c === 41) {
+            depth--;
+            if (depth > 0) raw.push(c);
+          } else {
+            raw.push(c);
+          }
+        }
+        const enc = rc4Bytes(objKey, new Uint8Array(raw));
+        chunks.push(asciiBytes('<' + bytesToHexUpper(enc) + '>'));
+        segStart = i;
+        continue;
+      }
+
+      // Dictionary << / >> vs Hex string <...>
+      if (b === 60) {
+        if (i + 1 < len && bodyU8[i + 1] === 60) { i += 2; continue; }
+        if (i > segStart) chunks.push(bodyU8.subarray(segStart, i));
+        i++;
+        let hex = '';
+        while (i < len && bodyU8[i] !== 62) {
+          hex += String.fromCharCode(bodyU8[i++]);
+        }
+        if (i < len && bodyU8[i] === 62) i++;
+        const enc = rc4Bytes(objKey, hexToBytes(hex));
+        chunks.push(asciiBytes('<' + bytesToHexUpper(enc) + '>'));
+        segStart = i;
+        continue;
+      }
+      if (b === 62 && i + 1 < len && bodyU8[i + 1] === 62) { i += 2; continue; }
+
+      // Check for `stream` keyword right after dict
+      if (b === 115 && i + 6 <= len
+        && bodyU8[i + 1] === 116 && bodyU8[i + 2] === 114 && bodyU8[i + 3] === 101 && bodyU8[i + 4] === 97 && bodyU8[i + 5] === 109
+        && (i === 0 || isWs(bodyU8[i - 1]) || isDelim(bodyU8[i - 1]))
+        && (i + 6 < len && (bodyU8[i + 6] === 10 || bodyU8[i + 6] === 13))) {
+        let dataStart = i + 6;
+        if (bodyU8[dataStart] === 13 && dataStart + 1 < len && bodyU8[dataStart + 1] === 10) dataStart += 2;
+        else dataStart += 1;
+
+        // Locate matching `endstream` scanning backwards from end of object body
+        let endIdx = -1;
+        for (let k = len - 9; k >= dataStart; k--) {
+          if (bodyU8[k] === 101 && bodyU8[k + 1] === 110 && bodyU8[k + 2] === 100 && bodyU8[k + 3] === 115
+            && bodyU8[k + 4] === 116 && bodyU8[k + 5] === 114 && bodyU8[k + 6] === 101 && bodyU8[k + 7] === 97 && bodyU8[k + 8] === 109) {
+            endIdx = k;
+            break;
+          }
+        }
+        if (endIdx >= dataStart) {
+          let dataEnd = endIdx;
+          if (dataEnd >= dataStart + 2 && bodyU8[dataEnd - 2] === 13 && bodyU8[dataEnd - 1] === 10) dataEnd -= 2;
+          else if (dataEnd >= dataStart + 1 && (bodyU8[dataEnd - 1] === 10 || bodyU8[dataEnd - 1] === 13)) dataEnd -= 1;
+
+          chunks.push(bodyU8.subarray(segStart, dataStart));
+          const encStream = rc4Bytes(objKey, bodyU8.subarray(dataStart, dataEnd));
+          chunks.push(encStream);
+          chunks.push(bodyU8.subarray(dataEnd, len));
+          return concatU8(chunks);
+        }
+      }
+      i++;
+    }
+    if (segStart < len) chunks.push(bodyU8.subarray(segStart, len));
+    return concatU8(chunks);
+  }
+
+  function encryptPdfBytes(pdfBytes, opts = {}) {
+    const src = pdfBytes instanceof Uint8Array ? pdfBytes : new Uint8Array(pdfBytes);
+    const userPass = String(opts.userPassword || '');
+    const ownerPass = String(opts.ownerPassword || userPass || 'NillyOwner2026');
+    const allowPrint = opts.allowPrint !== false;
+    const allowCopy = opts.allowCopy !== false;
+    const allowModify = opts.allowModify !== false;
+    if (!userPass && !opts.ownerPassword) return src;
+
+    const PAD = new Uint8Array([
+      0x28,0xBF,0x4E,0x5E,0x4E,0x75,0x8A,0x41,0x64,0x00,0x4E,0x56,0xFF,0xFA,0x01,0x08,
+      0x2E,0x2E,0x00,0xB6,0xD0,0x68,0x3E,0x80,0x2F,0x0C,0xA9,0xFE,0x64,0x53,0x69,0x7A
+    ]);
+    const padPwd = (str) => {
+      const raw = new TextEncoder().encode(str);
+      const out = new Uint8Array(32);
+      const n = Math.min(32, raw.length);
+      out.set(raw.subarray(0, n), 0);
+      if (n < 32) out.set(PAD.subarray(0, 32 - n), n);
+      return out;
+    };
+
+    const fileId = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(fileId);
+    else for (let i = 0; i < 16; i++) fileId[i] = (Math.random() * 256) | 0;
+
+    // Permission flags (ISO 32000-1 Table 22, Revision 3)
+    let pBits = 0xFFFFF0C0 >>> 0;
+    if (allowPrint) pBits = (pBits | 0x0004 | 0x0800) >>> 0;
+    if (allowModify) pBits = (pBits | 0x0008 | 0x0020 | 0x0100 | 0x0400) >>> 0;
+    if (allowCopy) pBits = (pBits | 0x0010 | 0x0200) >>> 0;
+    const P = (pBits | 0);
+    const pBytes = new Uint8Array(4);
+    new DataView(pBytes.buffer).setInt32(0, P, true);
+
+    const up = padPwd(userPass);
+    const op = padPwd(ownerPass);
+
+    // Algorithm 3: O value
+    let h = md5Bytes(op);
+    for (let r = 0; r < 50; r++) h = md5Bytes(h);
+    const oKey = h.subarray(0, 16);
+    let OVal = up;
+    for (let i = 0; i < 20; i++) {
+      const xk = new Uint8Array(16);
+      for (let j = 0; j < 16; j++) xk[j] = oKey[j] ^ i;
+      OVal = rc4Bytes(xk, OVal);
+    }
+
+    // Algorithm 2: Encryption key (128-bit)
+    h = md5Bytes(concatU8([up, OVal, pBytes, fileId]));
+    for (let r = 0; r < 50; r++) h = md5Bytes(h.subarray(0, 16));
+    const encKey = h.subarray(0, 16);
+
+    // Algorithm 5: U value
+    let uEnc = md5Bytes(concatU8([PAD, fileId]));
+    for (let i = 0; i < 20; i++) {
+      const xk = new Uint8Array(16);
+      for (let j = 0; j < 16; j++) xk[j] = encKey[j] ^ i;
+      uEnc = rc4Bytes(xk, uEnc);
+    }
+    const UVal = concatU8([uEnc, new Uint8Array(16)]);
+
+    // Parse all top-level indirect objects & trailer from uncompressed pdf-lib output
+    let latin = '';
+    for (let off = 0; off < src.length; off += 32768) {
+      latin += String.fromCharCode.apply(null, src.subarray(off, Math.min(src.length, off + 32768)));
+    }
+    const trailerIdx = latin.lastIndexOf('trailer');
+    if (trailerIdx < 0) throw new Error('Invalid PDF trailer for encryption');
+    const trailerTail = latin.slice(trailerIdx);
+    const rootMatch = trailerTail.match(/\/Root\s+(\d+\s+\d+\s+R)/);
+    const infoMatch = trailerTail.match(/\/Info\s+(\d+\s+\d+\s+R)/);
+    if (!rootMatch) throw new Error('Missing PDF /Root in trailer');
+
+    const objects = new Map();
+    let maxObjNum = 0;
+    const objHeaderRe = /(?:^|[\r\n])(\d+)\s+(\d+)\s+obj(?=[\r\n\s<\[\/\(])/g;
+    let m;
+    while ((m = objHeaderRe.exec(latin)) !== null) {
+      if (m.index >= trailerIdx) break;
+      const objNum = parseInt(m[1], 10);
+      const genNum = parseInt(m[2], 10);
+      const bodyStart = m.index + m[0].length;
+      // Locate matching endobj (skipping inside stream if any)
+      let searchFrom = bodyStart;
+      const sliceAfter = latin.slice(bodyStart, Math.min(trailerIdx, bodyStart + 4096));
+      const streamRel = sliceAfter.search(/[\r\n\s>\]\)]stream(?:\r\n|\n)/);
+      const endObjDirect = latin.indexOf('endobj', bodyStart);
+      if (streamRel >= 0 && (endObjDirect < 0 || bodyStart + streamRel < endObjDirect)) {
+        const esIdx = latin.indexOf('endstream', bodyStart + streamRel + 7);
+        if (esIdx >= 0) searchFrom = esIdx + 9;
+      }
+      const endObjIdx = latin.indexOf('endobj', searchFrom);
+      if (endObjIdx < 0 || endObjIdx > trailerIdx) continue;
+      if (objNum > maxObjNum) maxObjNum = objNum;
+      objects.set(objNum, { objNum, genNum, body: src.subarray(bodyStart, endObjIdx) });
+      objHeaderRe.lastIndex = endObjIdx + 6;
+    }
+
+    const encryptObjNum = maxObjNum + 1;
+    const totalSize = encryptObjNum + 1;
+    const outParts = [new Uint8Array([0x25,0x50,0x44,0x46,0x2D,0x31,0x2E,0x34,0x0A,0x25,0xE2,0xE3,0xCF,0xD3,0x0A])];
+    let curOff = outParts[0].length;
+    const offsets = new Array(totalSize).fill(-1);
+
+    for (let num = 1; num <= maxObjNum; num++) {
+      const obj = objects.get(num);
+      if (!obj) continue;
+      const keyInput = new Uint8Array(21);
+      keyInput.set(encKey, 0);
+      keyInput[16] = obj.objNum & 0xFF;
+      keyInput[17] = (obj.objNum >>> 8) & 0xFF;
+      keyInput[18] = (obj.objNum >>> 16) & 0xFF;
+      keyInput[19] = obj.genNum & 0xFF;
+      keyInput[20] = (obj.genNum >>> 8) & 0xFF;
+      const objKey = md5Bytes(keyInput).subarray(0, 16);
+
+      const encBody = encryptPdfObjectBody(obj.body, objKey);
+      const hdr = asciiBytes(`${obj.objNum} ${obj.genNum} obj`);
+      const ftr = asciiBytes('endobj\n');
+      offsets[num] = curOff;
+      outParts.push(hdr, encBody, ftr);
+      curOff += hdr.length + encBody.length + ftr.length;
+    }
+
+    const encDictStr = `${encryptObjNum} 0 obj\n<< /Filter /Standard /V 2 /R 3 /Length 128 /P ${P} /O <${bytesToHexUpper(OVal)}> /U <${bytesToHexUpper(UVal)}> >>\nendobj\n`;
+    const encDictBytes = asciiBytes(encDictStr);
+    offsets[encryptObjNum] = curOff;
+    outParts.push(encDictBytes);
+    curOff += encDictBytes.length;
+
+    const xrefOff = curOff;
+    let xref = `xref\n0 ${totalSize}\n0000000000 65535 f \n`;
+    for (let num = 1; num < totalSize; num++) {
+      if (offsets[num] >= 0) xref += String(offsets[num]).padStart(10, '0') + ' 00000 n \n';
+      else xref += '0000000000 65535 f \n';
+    }
+    const idHex = bytesToHexUpper(fileId);
+    const infoPart = infoMatch ? ` /Info ${infoMatch[1]}` : '';
+    xref += `trailer\n<< /Size ${totalSize} /Root ${rootMatch[1]}${infoPart} /ID [<${idHex}> <${idHex}>] /Encrypt ${encryptObjNum} 0 R >>\nstartxref\n${xrefOff}\n%%EOF\n`;
+    outParts.push(asciiBytes(xref));
+    return concatU8(outParts);
+  }
+
+  // Standard PKWARE ZipCrypto password-protected ZIP (Windows Explorer / WinRAR / 7-Zip / NillyZip compatible!)
+  const CRC32_TBL = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32Bytes(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = CRC32_TBL[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function createEncryptedZipBytes(files, password) {
+    const pwdBytes = new TextEncoder().encode(String(password || ''));
+    const useEnc = pwdBytes.length > 0;
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const file of (files || [])) {
+      const nameU8 = new TextEncoder().encode(String(file.name || 'export.bin'));
+      const raw = file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
+      const crc = crc32Bytes(raw);
+      let payload = raw;
+
+      if (useEnc) {
+        let k0 = 0x12345678, k1 = 0x23456789, k2 = 0x34567890;
+        const upd = (b) => {
+          k0 = (CRC32_TBL[(k0 ^ b) & 0xFF] ^ (k0 >>> 8)) >>> 0;
+          k1 = (Math.imul((k1 + (k0 & 0xFF)) >>> 0, 134775813) + 1) >>> 0;
+          k2 = (CRC32_TBL[(k2 ^ (k1 >>> 24)) & 0xFF] ^ (k2 >>> 8)) >>> 0;
+        };
+        const decByte = () => {
+          const t = (k2 | 2) & 0xFFFF;
+          return ((t * (t ^ 1)) >>> 8) & 0xFF;
+        };
+        for (let i = 0; i < pwdBytes.length; i++) upd(pwdBytes[i]);
+
+        const hdr12 = new Uint8Array(12);
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(hdr12);
+        else for (let i = 0; i < 11; i++) hdr12[i] = (Math.random() * 256) | 0;
+        hdr12[11] = (crc >>> 24) & 0xFF; // Standard PKWARE check byte!
+
+        payload = new Uint8Array(12 + raw.length);
+        for (let i = 0; i < 12; i++) {
+          const p = hdr12[i];
+          payload[i] = p ^ decByte();
+          upd(p);
+        }
+        for (let i = 0; i < raw.length; i++) {
+          const p = raw[i];
+          payload[12 + i] = p ^ decByte();
+          upd(p);
+        }
+      }
+
+      const flags = 0x0800 | (useEnc ? 0x0001 : 0);
+      const lh = new Uint8Array(30);
+      const ldv = new DataView(lh.buffer);
+      ldv.setUint32(0, 0x04034B50, true);
+      ldv.setUint16(4, 20, true);
+      ldv.setUint16(6, flags, true);
+      ldv.setUint16(8, 0, true); // STORE
+      ldv.setUint32(14, crc, true);
+      ldv.setUint32(18, payload.length, true);
+      ldv.setUint32(22, raw.length, true);
+      ldv.setUint16(26, nameU8.length, true);
+
+      localParts.push(lh, nameU8, payload);
+
+      const ch = new Uint8Array(46);
+      const cdv = new DataView(ch.buffer);
+      cdv.setUint32(0, 0x02014B50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, flags, true);
+      cdv.setUint16(10, 0, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, payload.length, true);
+      cdv.setUint32(24, raw.length, true);
+      cdv.setUint16(28, nameU8.length, true);
+      cdv.setUint32(42, offset, true);
+
+      centralParts.push(ch, nameU8);
+      offset += lh.length + nameU8.length + payload.length;
+    }
+
+    const centralBytes = concatU8(centralParts);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054B50, true);
+    edv.setUint16(8, files.length, true);
+    edv.setUint16(10, files.length, true);
+    edv.setUint32(12, centralBytes.length, true);
+    edv.setUint32(16, offset, true);
+    return concatU8([...localParts, centralBytes, eocd]);
+  }
+
+  // ==========================================================================
   // PURE VECTOR ANNOTATION WRITER FOR FINAL SAVE (pdf-lib native operators!)
   // ==========================================================================
   function isWinAnsiSafe(str) {
@@ -1714,6 +2170,8 @@
     applyMutationsToPdfBytes,
     hasAnyMutations,
     convertPdfColorSpace,
+    encryptPdfBytes,
+    createEncryptedZipBytes,
     rgb01ToCmyk01,
     cmyk01ToRgb01,
     rgb01ToGray01,
