@@ -1868,23 +1868,383 @@ body.has-doc .brand-name { display: none; }
 
 /* Keep Edit Dimensions + Align bar zero-overflow at 1366px */
 .dim-bar {
-  gap: 5px !important;
-  padding: 3px 8px !important;
+  gap: 4px !important;
+  padding: 3px 7px !important;
 }
 .dim-bar-group {
-  gap: 4px !important;
+  gap: 3px !important;
+}
+.dim-num {
+  padding: 0 3px 0 5px !important;
 }
 .dim-num input {
-  width: 48px !important;
-  padding: 2px 4px !important;
-}
-.dim-num.deg input {
-  width: 30px !important;
-}
-.align-micro .icon-btn.xs {
-  width: 20px !important;
-  height: 20px !important;
+  width: 40px !important;
+  padding: 1px 2px !important;
   font-size: 11px !important;
 }
+.dim-num.deg input {
+  width: 26px !important;
+}
+.align-micro .icon-btn.xs {
+  width: 19px !important;
+  height: 19px !important;
+  font-size: 10.5px !important;
+}
+.dim-bar .toggle-chip.xs {
+  padding: 0 5px !important;
+  font-size: 10.5px !important;
+}
+.dim-bar .unit-btn {
+  padding: 0 5px !important;
+}
+
+/* ============================================================================
+ * STUDIO v2.5.0: CROP FLOATING BAR, OBJECTS/LAYERS RAIL, RESIZE & STEP/REPEAT
+ * ============================================================================ */
+.crop-floating-bar {
+  position: absolute;
+  top: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 48;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--chrome-elev);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+  max-width: calc(100% - 24px);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.crop-floating-bar::-webkit-scrollbar { display: none; }
+.crop-bar-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+.crop-seg-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.primary-btn.sm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.dash-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  justify-content: flex-end;
+}
+.dash-seg .toggle-chip.xs {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 0 5px !important;
+}
+.pop-check-pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Objects / Layers Manager Drawer (CorelDRAW Object Manager / Illustrator Layers) */
+.layers-rail {
+  width: 276px;
+  min-width: 276px;
+}
+.layers-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.layer-sec-hdr {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding: 6px 6px 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: var(--chrome-elev);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+.layer-row:hover { background: var(--surface-hover); }
+.layer-row.selected { border-color: var(--accent); background: var(--accent-soft); }
+.layer-row.is-hidden { opacity: 0.48; }
+.layer-row.is-locked .layer-name { color: var(--text-muted); }
+.layer-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layer-tag {
+  font-size: 9.5px;
+  font-family: var(--font-mono);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-dim);
+}
+.layer-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+.layer-empty {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 20px 10px;
+  line-height: 1.5;
+}
+
+/* Precision Resize, Step & Repeat, Page Artboard Modals */
+.resize-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.resize-grid-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: end;
+}
+.resize-grid-row.two-col {
+  grid-template-columns: 1fr 1fr;
+}
+.resize-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.resize-field span {
+  font-size: 11.2px;
+  color: var(--text-muted);
+}
+.resize-field em {
+  font-style: normal;
+  color: var(--accent);
+}
+.anchor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: var(--desk);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.anchor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 14px);
+  gap: 4px;
+}
+.anchor-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  transition: background 90ms ease, border-color 90ms ease;
+}
+.anchor-dot:hover { border-color: var(--accent); }
+.anchor-dot.active { background: var(--accent); border-color: var(--accent); }
+
+.preset-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.preset-chip {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: left;
+  font-size: 11px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+.preset-chip span { font-size: 10px; color: var(--text-dim); font-family: var(--font-mono); }
+.preset-chip:hover { border-color: var(--accent); background: var(--surface-hover); }
+.preset-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ============================================================================
+ * STUDIO v2.5.0: MULTI-DOCUMENT TABS BAR (CorelDRAW / Illustrator / Acrobat)
+ * ============================================================================ */
+.doc-tabs-bar {
+  height: 30px;
+  min-height: 30px;
+  background: var(--desk);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  z-index: 28;
+  user-select: none;
+}
+.doc-tabs-list {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-top: 3px;
+}
+.doc-tabs-list::-webkit-scrollbar { display: none; }
+.doc-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 220px;
+  min-width: 96px;
+  padding: 0 6px 0 8px;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 520;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+.doc-tab:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.doc-tab.active {
+  background: var(--chrome-elev);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.doc-tab-fmt {
+  font-family: var(--font-mono);
+  font-size: 9.2px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+.doc-tab.active .doc-tab-fmt {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.doc-tab-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-tab-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.doc-tab-close {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+  transition: background 90ms ease, color 90ms ease;
+}
+.doc-tab-close:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.doc-tabs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tab-add-btn {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+.tab-add-btn.blank {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+}
+.tab-add-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+
 
 

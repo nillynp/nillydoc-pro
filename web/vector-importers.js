@@ -1513,12 +1513,13 @@
         const out = ['newpath'];
         for (let i = 0; i < p.nodes.length; i++) {
           const n = p.nodes[i];
+          if (n.cmd === 'Z') { out.push('closepath'); continue; }
           const x = n.x * pw, y = (1 - n.y) * ph;
           if (n.cmd === 'M' || i === 0) out.push(`${fmt(x)} ${fmt(y)} moveto`);
           else if (n.cmd === 'L') out.push(`${fmt(x)} ${fmt(y)} lineto`);
           else if (n.cmd === 'C') {
-            const c1x = n.cp1x * pw, c1y = (1 - n.cp1y) * ph;
-            const c2x = n.cp2x * pw, c2y = (1 - n.cp2y) * ph;
+            const c1x = (n.c1x ?? n.cp1x ?? n.x) * pw, c1y = (1 - (n.c1y ?? n.cp1y ?? n.y)) * ph;
+            const c2x = (n.c2x ?? n.cp2x ?? n.x) * pw, c2y = (1 - (n.c2y ?? n.cp2y ?? n.y)) * ph;
             out.push(`${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(x)} ${fmt(y)} curveto`);
           }
           if (n.close) out.push('closepath');
@@ -1572,13 +1573,14 @@
       const d = [];
       for (let i = 0; i < p.nodes.length; i++) {
         const n = p.nodes[i];
+        if (n.cmd === 'Z') { d.push('Z'); continue; }
         const x = (n.x * pw / PT_PER_MM).toFixed(3);
         const y = (n.y * ph / PT_PER_MM).toFixed(3);
         if (n.cmd === 'M' || i === 0) d.push(`M${x},${y}`);
         else if (n.cmd === 'L') d.push(`L${x},${y}`);
         else if (n.cmd === 'C') {
-          const c1x = (n.cp1x * pw / PT_PER_MM).toFixed(3), c1y = (n.cp1y * ph / PT_PER_MM).toFixed(3);
-          const c2x = (n.cp2x * pw / PT_PER_MM).toFixed(3), c2y = (n.cp2y * ph / PT_PER_MM).toFixed(3);
+          const c1x = ((n.c1x ?? n.cp1x ?? n.x) * pw / PT_PER_MM).toFixed(3), c1y = ((n.c1y ?? n.cp1y ?? n.y) * ph / PT_PER_MM).toFixed(3);
+          const c2x = ((n.c2x ?? n.cp2x ?? n.x) * pw / PT_PER_MM).toFixed(3), c2y = ((n.c2y ?? n.cp2y ?? n.y) * ph / PT_PER_MM).toFixed(3);
           d.push(`C${c1x},${c1y} ${c2x},${c2y} ${x},${y}`);
         }
         if (n.close) d.push('Z');

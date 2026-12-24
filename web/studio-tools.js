@@ -653,8 +653,304 @@
     return true;
   }
 
+  // ==========================================================================
+  // 7. STUDIO v2.5.0: IMAGE CROP & RESIZE, VECTOR PATH OPERATIONS (COMBINE,
+  //    BREAK APART, SIMPLIFY), STROKE DASH, CROP MARKS & PAGE/ARTBOARD PRESETS
+  // ==========================================================================
+  const PAGE_PRESETS = [
+    { id: 'a4p', label: 'A4 Κάθετο', wMm: 210, hMm: 297 },
+    { id: 'a4l', label: 'A4 Οριζόντιο', wMm: 297, hMm: 210 },
+    { id: 'a3p', label: 'A3', wMm: 297, hMm: 420 },
+    { id: 'a5p', label: 'A5', wMm: 148, hMm: 210 },
+    { id: 'a6p', label: 'A6', wMm: 105, hMm: 148 },
+    { id: 'sra3', label: 'SRA3 (Εκτύπωση)', wMm: 320, hMm: 450 },
+    { id: 'card_eu', label: 'Κάρτα EU (85×55)', wMm: 85, hMm: 55 },
+    { id: 'card_gr', label: 'Κάρτα GR (90×50)', wMm: 90, hMm: 50 },
+    { id: 'dl', label: 'Flyer DL (99×210)', wMm: 99, hMm: 210 },
+    { id: 'sq200', label: 'Τετράγωνο 200×200', wMm: 200, hMm: 200 },
+    { id: 'ig_sq', label: 'Social 1:1 (1080px)', wMm: 381, hMm: 381 },
+    { id: 'ig_story', label: 'Story 9:16 (1080×1920)', wMm: 381, hMm: 677.3 }
+  ];
+
+  function strokeDashArray(dashKey, lw) {
+    const w = Math.max(1, lw || 1.5);
+    if (dashKey === 'dashed') return [w * 4.2, w * 2.6];
+    if (dashKey === 'dotted') return [Math.max(1, w * 0.9), w * 2.3];
+    if (dashKey === 'dashdot') return [w * 5.0, w * 2.2, Math.max(1, w * 1.1), w * 2.2];
+    return [];
+  }
+
+  function applyRoundedRectClipPath(ctx, x, y, w, h, radius) {
+    const r = Math.min(Math.abs(w), Math.abs(h)) * clamp(radius || 0.14, 0.01, 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function cropImageDataUrl(img, cropNorm, clipShape, targetPxW, targetPxH) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    const cn = cropNorm || { x: 0, y: 0, w: 1, h: 1 };
+    const sx = Math.round(clamp(cn.x, 0, 0.99) * img.naturalWidth);
+    const sy = Math.round(clamp(cn.y, 0, 0.99) * img.naturalHeight);
+    const sw = Math.max(2, Math.round(clamp(cn.w, 0.01, 1 - clamp(cn.x, 0, 0.99)) * img.naturalWidth));
+    const sh = Math.max(2, Math.round(clamp(cn.h, 0.01, 1 - clamp(cn.y, 0, 0.99)) * img.naturalHeight));
+    const outW = clamp(Math.round(targetPxW || sw), 4, 6000);
+    const outH = clamp(Math.round(targetPxH || sh), 4, 6000);
+    const cv = document.createElement('canvas');
+    cv.width = outW;
+    cv.height = outH;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (clipShape === 'ellipse') {
+      ctx.beginPath();
+      ctx.ellipse(outW / 2, outH / 2, outW / 2, outH / 2, 0, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+    } else if (clipShape === 'roundrect') {
+      applyRoundedRectClipPath(ctx, 0, 0, outW, outH, 0.14);
+      ctx.clip();
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+    const url = cv.toDataURL('image/png');
+    cv.width = 0;
+    cv.height = 0;
+    return { dataUrl: url, pxW: outW, pxH: outH };
+  }
+
+  function constrainCropRect(box, bounds, ratioKey, handle, pageBaseW, pageBaseH) {
+    const b = {
+      x: clamp(box.x, bounds.x, bounds.x + bounds.w - 0.008),
+      y: clamp(box.y, bounds.y, bounds.y + bounds.h - 0.008),
+      w: Math.max(0.008, box.w),
+      h: Math.max(0.008, box.h)
+    };
+    if (b.x + b.w > bounds.x + bounds.w) b.w = Math.max(0.008, bounds.x + bounds.w - b.x);
+    if (b.y + b.h > bounds.y + bounds.h) b.h = Math.max(0.008, bounds.y + bounds.h - b.y);
+    const ratios = { '1:1': 1, '4:3': 4 / 3, '16:9': 16 / 9, '3:2': 3 / 2, 'a4': 210 / 297 };
+    const r = ratios[ratioKey];
+    if (!r) return b;
+    const pW = pageBaseW || 595.28, pH = pageBaseH || 841.89;
+    let wPt = b.w * pW;
+    let hPt = b.h * pH;
+    const hCode = handle || 'se';
+    if (hCode === 'n' || hCode === 's') {
+      wPt = hPt * r;
+    } else {
+      hPt = wPt / r;
+    }
+    let nw = wPt / pW, nh = hPt / pH;
+    const maxW = bounds.w, maxH = bounds.h;
+    if (nw > maxW) { nw = maxW; nh = (nw * pW / r) / pH; }
+    if (nh > maxH) { nh = maxH; nw = (nh * pH * r) / pW; }
+    let nx = hCode.includes('w') ? (b.x + b.w - nw) : b.x;
+    let ny = hCode.includes('n') ? (b.y + b.h - nh) : b.y;
+    nx = clamp(nx, bounds.x, bounds.x + bounds.w - nw);
+    ny = clamp(ny, bounds.y, bounds.y + bounds.h - nh);
+    return { x: nx, y: ny, w: nw, h: nh };
+  }
+
+  function hitTestCropHandles(px, py, cBox, sf) {
+    const pad = 12 * sf;
+    const x1 = cBox.x, y1 = cBox.y, x2 = cBox.x + cBox.w, y2 = cBox.y + cBox.h;
+    const xm = (x1 + x2) / 2, ym = (y1 + y2) / 2;
+    const handles = [
+      { id: 'nw', x: x1, y: y1 }, { id: 'ne', x: x2, y: y1 },
+      { id: 'se', x: x2, y: y2 }, { id: 'sw', x: x1, y: y2 },
+      { id: 'n', x: xm, y: y1 }, { id: 'e', x: x2, y: ym },
+      { id: 's', x: xm, y: y2 }, { id: 'w', x: x1, y: ym }
+    ];
+    for (const h of handles) {
+      if (Math.hypot(px - h.x, py - h.y) <= pad) return h.id;
+    }
+    if (px >= x1 && px <= x2 && py >= y1 && py <= y2) return 'move';
+    return null;
+  }
+
+  function drawCropOverlayOnCtx(ctx, cropState, W, H, sf, pageBaseW, pageBaseH, unit, fmtDimFn) {
+    if (!cropState || !cropState.imgBox || !cropState.cropBox) return;
+    const ib = cropState.imgBox;
+    const cb = cropState.cropBox;
+    const ix = ib.x * W, iy = ib.y * H, iw = ib.w * W, ih = ib.h * H;
+    const cx = cb.x * W, cy = cb.y * H, cw = cb.w * W, ch = cb.h * H;
+    ctx.save();
+    // Dark translucent scrim outside crop region (even-odd mask inside image bounds!)
+    ctx.fillStyle = 'rgba(12, 14, 18, 0.62)';
+    ctx.beginPath();
+    ctx.rect(ix, iy, iw, ih);
+    if (cropState.clipShape === 'ellipse') {
+      ctx.ellipse(cx + cw / 2, cy + ch / 2, Math.max(1, cw / 2), Math.max(1, ch / 2), 0, 0, Math.PI * 2, true);
+    } else {
+      ctx.rect(cx + cw, cy, -cw, ch);
+    }
+    ctx.fill('evenodd');
+
+    // Dashed original image bounds reference
+    ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+    ctx.lineWidth = Math.max(1, sf);
+    ctx.setLineDash([4 * sf, 3 * sf]);
+    ctx.strokeRect(ix, iy, iw, ih);
+    ctx.setLineDash([]);
+
+    // Rule of Thirds Grid inside crop box
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = Math.max(0.8, 0.9 * sf);
+    ctx.beginPath();
+    ctx.moveTo(cx + cw / 3, cy); ctx.lineTo(cx + cw / 3, cy + ch);
+    ctx.moveTo(cx + (cw * 2) / 3, cy); ctx.lineTo(cx + (cw * 2) / 3, cy + ch);
+    ctx.moveTo(cx, cy + ch / 3); ctx.lineTo(cx + cw, cy + ch / 3);
+    ctx.moveTo(cx, cy + (ch * 2) / 3); ctx.lineTo(cx + cw, cy + (ch * 2) / 3);
+    ctx.stroke();
+
+    // Crop Shape Preview Outline
+    ctx.strokeStyle = '#FC961F';
+    ctx.lineWidth = Math.max(1.8, 2 * sf);
+    if (cropState.clipShape === 'ellipse') {
+      ctx.beginPath();
+      ctx.ellipse(cx + cw / 2, cy + ch / 2, Math.max(1, cw / 2), Math.max(1, ch / 2), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(252,150,31,0.45)';
+      ctx.lineWidth = Math.max(1, sf);
+      ctx.strokeRect(cx, cy, cw, ch);
+    } else if (cropState.clipShape === 'roundrect') {
+      applyRoundedRectClipPath(ctx, cx, cy, cw, ch, 0.14);
+      ctx.stroke();
+    } else {
+      ctx.strokeRect(cx, cy, cw, ch);
+    }
+
+    // Thick Corner L-Brackets + Edge Bars (Photoshop / Corel / Illustrator Crop handles!)
+    const arm = Math.min(14 * sf, Math.min(cw, ch) * 0.28);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2.6, 3.2 * sf);
+    ctx.lineCap = 'square';
+    const corners = [
+      [cx, cy, 1, 1], [cx + cw, cy, -1, 1], [cx + cw, cy + ch, -1, -1], [cx, cy + ch, 1, -1]
+    ];
+    for (const [x, y, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(x + sx * arm, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * arm);
+      ctx.stroke();
+    }
+    const bar = Math.min(12 * sf, Math.min(cw, ch) * 0.24);
+    ctx.beginPath();
+    ctx.moveTo(cx + cw / 2 - bar / 2, cy); ctx.lineTo(cx + cw / 2 + bar / 2, cy);
+    ctx.moveTo(cx + cw / 2 - bar / 2, cy + ch); ctx.lineTo(cx + cw / 2 + bar / 2, cy + ch);
+    ctx.moveTo(cx, cy + ch / 2 - bar / 2); ctx.lineTo(cx, cy + ch / 2 + bar / 2);
+    ctx.moveTo(cx + cw, cy + ch / 2 - bar / 2); ctx.lineTo(cx + cw, cy + ch / 2 + bar / 2);
+    ctx.stroke();
+
+    // Live Crop Dimension Pill
+    if (fmtDimFn) {
+      const wPt = cb.w * (pageBaseW || 595.28), hPt = cb.h * (pageBaseH || 841.89);
+      const pxStr = cropState.natPxW && cropState.natPxH
+        ? ` · ${Math.round((cb.w / Math.max(0.001, ib.w)) * cropState.natPxW)}×${Math.round((cb.h / Math.max(0.001, ib.h)) * cropState.natPxH)} px`
+        : '';
+      const lbl = `Περικοπή: ${fmtDimFn(wPt)} × ${fmtDimFn(hPt)} ${unit}${pxStr}`;
+      ctx.font = `600 ${Math.max(10.5, 11 * sf)}px ui-monospace, Consolas, monospace`;
+      const tw = ctx.measureText(lbl).width + 14 * sf;
+      const th = 22 * sf;
+      const rx = clamp(cx, 6 * sf, W - tw - 6 * sf);
+      const ry = cy - th - 8 * sf >= 4 ? cy - th - 8 * sf : cy + ch + 8 * sf;
+      ctx.fillStyle = 'rgba(20,21,25,0.94)';
+      ctx.strokeStyle = '#FC961F';
+      ctx.lineWidth = Math.max(1, 1.3 * sf);
+      ctx.fillRect(rx, ry, tw, th);
+      ctx.strokeRect(rx, ry, tw, th);
+      ctx.fillStyle = '#FC961F';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, rx + 7 * sf, ry + th / 2);
+    }
+    ctx.restore();
+  }
+
+  function splitPathSubpaths(nodes) {
+    if (!nodes || !nodes.length) return [];
+    const groups = [];
+    let cur = null;
+    for (const nd of nodes) {
+      if (nd.cmd === 'M') {
+        if (cur && cur.length >= 2) groups.push(cur);
+        cur = [{ cmd: 'M', x: nd.x, y: nd.y }];
+      } else if (cur) {
+        cur.push({ ...nd });
+      }
+    }
+    if (cur && cur.length >= 2) groups.push(cur);
+    return groups;
+  }
+
+  function combinePathNodesList(nodesList) {
+    const out = [];
+    for (const nodes of (nodesList || [])) {
+      if (!nodes || nodes.length < 2) continue;
+      for (const nd of nodes) out.push({ ...nd });
+    }
+    return out;
+  }
+
+  function simplifyPathNodes(nodes, eps = 0.0032) {
+    const subs = splitPathSubpaths(nodes);
+    if (!subs.length) return nodes;
+    const out = [];
+    for (const sub of subs) {
+      const closed = sub.some((n) => n.cmd === 'Z');
+      const pts = [];
+      let prev = null;
+      for (const nd of sub) {
+        if (nd.cmd === 'Z') continue;
+        if (nd.cmd === 'C' && prev) {
+          for (let s = 1; s <= 4; s++) {
+            const t = s / 4, mt = 1 - t;
+            pts.push([
+              mt * mt * mt * prev.x + 3 * mt * mt * t * nd.c1x + 3 * mt * t * t * nd.c2x + t * t * t * nd.x,
+              mt * mt * mt * prev.y + 3 * mt * mt * t * nd.c1y + 3 * mt * t * t * nd.c2y + t * t * t * nd.y
+            ]);
+          }
+        } else {
+          pts.push([nd.x, nd.y]);
+        }
+        prev = nd;
+      }
+      const simp = freehandPointsToBezierNodes(pts, eps);
+      if (simp && simp.length >= 2) {
+        for (const n of simp) out.push(n);
+        if (closed) out.push({ cmd: 'Z' });
+      }
+    }
+    return out.length >= 2 ? out : nodes;
+  }
+
+  function makeCropMarksNodesForBox(box, pageBaseW, pageBaseH, markLenMm = 4.5, offsetMm = 2.0) {
+    const lx = (markLenMm * MM_TO_PT) / (pageBaseW || 595.28);
+    const ly = (markLenMm * MM_TO_PT) / (pageBaseH || 841.89);
+    const ox = (offsetMm * MM_TO_PT) / (pageBaseW || 595.28);
+    const oy = (offsetMm * MM_TO_PT) / (pageBaseH || 841.89);
+    const x1 = box.x, y1 = box.y, x2 = box.x + box.w, y2 = box.y + box.h;
+    const segs = [
+      [x1 - ox - lx, y1, x1 - ox, y1], [x1, y1 - oy - ly, x1, y1 - oy],
+      [x2 + ox, y1, x2 + ox + lx, y1], [x2, y1 - oy - ly, x2, y1 - oy],
+      [x1 - ox - lx, y2, x1 - ox, y2], [x1, y2 + oy, x1, y2 + oy + ly],
+      [x2 + ox, y2, x2 + ox + lx, y2], [x2, y2 + oy, x2, y2 + oy + ly]
+    ];
+    const nodes = [];
+    for (const [ax, ay, bx, by] of segs) {
+      nodes.push({ cmd: 'M', x: ax, y: ay }, { cmd: 'L', x: bx, y: by });
+    }
+    return nodes;
+  }
+
   global.NillyStudioTools = {
     PRINT_SWATCHES,
+    PAGE_PRESETS,
     cmykPctToHex,
     hexToCmykPct,
     freehandPointsToBezierNodes,
@@ -670,6 +966,16 @@
     fontSpecForText,
     measureStyledTextBlock,
     drawStyledTextOnCtx,
-    isPlainWinAnsiStyledText
+    isPlainWinAnsiStyledText,
+    strokeDashArray,
+    applyRoundedRectClipPath,
+    cropImageDataUrl,
+    constrainCropRect,
+    hitTestCropHandles,
+    drawCropOverlayOnCtx,
+    splitPathSubpaths,
+    combinePathNodesList,
+    simplifyPathNodes,
+    makeCropMarksNodesForBox
   };
 })(window);

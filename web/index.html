@@ -15,8 +15,8 @@
   <link rel="shortcut icon" href="./favicon.ico?v=160" />
   <link rel="apple-touch-icon" href="./icon-128.png?v=160" />
   <link rel="manifest" href="./manifest.json?v=160" />
-  <link rel="stylesheet" href="./style.css?v=240" />
-  <link rel="stylesheet" href="./suite-controls.css?v=240" />
+  <link rel="stylesheet" href="./style.css?v=250" />
+  <link rel="stylesheet" href="./suite-controls.css?v=250" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -25,8 +25,9 @@
       <div class="mb-item" data-menu="file">
         <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Αρχείο</button>
         <div class="popover-menu mb-drop" role="menu" hidden>
-          <button class="menu-item" role="menuitem" data-act="file-new"><span>Νέο έγγραφο A4</span><em>Ctrl+N</em></button>
-          <button class="menu-item" role="menuitem" data-act="file-open"><span>Άνοιγμα (PDF, CDR, AI, EPS, SVG)…</span><em>Ctrl+O</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-new"><span>Νέο έγγραφο A4 (Νέα καρτέλα)</span><em>Ctrl+N</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-open"><span>Άνοιγμα σε καρτέλες (PDF, CDR, AI, EPS, SVG)…</span><em>Ctrl+O</em></button>
+          <button class="menu-item" role="menuitem" data-act="file-close-tab"><span>Κλείσιμο καρτέλας</span><em>Ctrl+W</em></button>
           <button class="menu-item" role="menuitem" data-act="file-imgs-pdf"><span>Εικόνες → PDF…</span><em>Img</em></button>
           <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="file-save"><span>Αποθήκευση…</span><em>Ctrl+S</em></button>
@@ -55,6 +56,8 @@
           <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="edit-select-all"><span>Επιλογή όλων (σελίδα)</span><em>Ctrl+A</em></button>
           <button class="menu-item" role="menuitem" data-act="edit-deselect"><span>Αποεπιλογή</span><em>Esc</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-lock"><span>Κλείδωμα επιλογής</span><em>Ctrl+L</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-unlock-all"><span>Ξεκλείδωμα όλων</span><em>Ctrl+Alt+L</em></button>
           <button class="menu-item danger" role="menuitem" data-act="edit-delete"><span>Διαγραφή επιλογής</span><em>Del</em></button>
           <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="edit-search"><span>Αναζήτηση κειμένου…</span><em>Ctrl+F</em></button>
@@ -72,10 +75,11 @@
           <button class="menu-item" role="menuitem" data-act="view-single"><span>Μονή σελίδα</span><em>1</em></button>
           <button class="menu-item" role="menuitem" data-act="view-spread"><span>Διπλή σελίδα (Spread)</span><em>2</em></button>
           <button class="menu-item" role="menuitem" data-act="view-thumbs"><span>Πάνελ σελίδων (Thumbnails)</span><em>Pages</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-layers"><span>Αντικείμενα / Layers (Object Manager)</span><em>F7</em></button>
           <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="view-rulers"><span>Χάρακες &amp; Οδηγοί (Rulers)</span><em>Ctrl+R</em></button>
           <button class="menu-item" role="menuitem" data-act="view-clear-guides"><span>Καθαρισμός όλων των οδηγών</span><em>Guides</em></button>
-          <button class="menu-item" role="menuitem" data-act="view-trim"><span>Οδηγοί Trim / Bleed / Safe 3mm</span><em>Ctrl+Shift+G</em></button>
+          <button class="menu-item" role="menuitem" data-act="view-trim"><span>Οδηγοί Trim / Bleed / Safe 3mm</span><em>Ctrl+Alt+G</em></button>
           <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="view-theme"><span>Αλλαγή θέματος (Dark / Light)</span><em>Theme</em></button>
         </div>
@@ -84,7 +88,20 @@
       <div class="mb-item" data-menu="object">
         <button type="button" class="mb-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">Αντικείμενο</button>
         <div class="popover-menu mb-drop" role="menu" hidden>
+          <button class="menu-item" role="menuitem" data-act="obj-crop"><span>Περικοπή Εικόνας (Crop &amp; Mask)</span><em>C</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-resize"><span>Μέγεθος &amp; Κλίμακα (Resize / Scale %)…</span><em>Ctrl+Alt+S</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-points"><span>Επεξεργασία Σημείων / Κόμβων</span><em>D</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="obj-group"><span>Ομαδοποίηση (Group)</span><em>Ctrl+G</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-ungroup"><span>Αποομαδοποίηση (Ungroup)</span><em>Ctrl+Shift+G</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-lock"><span>Κλείδωμα επιλογής (Lock)</span><em>Ctrl+L</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-unlock-all"><span>Ξεκλείδωμα όλων (Unlock All)</span><em>Ctrl+Alt+L</em></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="obj-to-curves"><span>Μετατροπή σε Καμπύλες (Convert to Curves)</span><em>Ctrl+Q</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-combine"><span>Συνένωση Διαδρομών (Combine)</span><em>Ctrl+K</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-break-apart"><span>Διαχωρισμός Υπο-διαδρομών (Break Apart)</span><em>Ctrl+Alt+K</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-simplify"><span>Εξομάλυνση Καμπύλης (Simplify Path)</span><em>Smooth</em></button>
+          <div class="menu-sep"></div>
           <button class="menu-item" role="menuitem" data-act="obj-flip-h"><span>Οριζόντια αναστροφή (Flip H)</span><em>⇄</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-flip-v"><span>Κάθετη αναστροφή (Flip V)</span><em>⇅</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-rot-cw"><span>Περιστροφή αντικειμένου +90°</span><em>↻ 90°</em></button>
@@ -96,11 +113,20 @@
           <button class="menu-item" role="menuitem" data-act="obj-align-right"><span>Στοίχιση Δεξιά</span><em>⫸</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-align-top"><span>Στοίχιση Πάνω</span><em>⫪</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-align-bottom"><span>Στοίχιση Κάτω</span><em>⫯</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-dist-h"><span>Κατανομή Οριζόντια (Distribute H)</span><em>⬌</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-dist-v"><span>Κατανομή Κάθετα (Distribute V)</span><em>⬍</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-match-w"><span>Ίδιο Πλάτος (Match Width)</span><em>=W</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-match-h"><span>Ίδιο Ύψος (Match Height)</span><em>=H</em></button>
           <div class="menu-sep"></div>
-          <button class="menu-item" role="menuitem" data-act="obj-front"><span>Φέρε μπροστά (Bring Forward)</span><em>Ctrl+Shift+]</em></button>
-          <button class="menu-item" role="menuitem" data-act="obj-back"><span>Στείλε πίσω (Send Backward)</span><em>Ctrl+Shift+[</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-step-repeat"><span>Επανάληψη Πλέγματος (Step &amp; Repeat)…</span><em>Ctrl+Shift+D</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-to-front"><span>Τέρμα μπροστά (Bring to Front)</span><em>Front</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-front"><span>Ένα επίπεδο μπροστά</span><em>Ctrl+Shift+]</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-back"><span>Ένα επίπεδο πίσω</span><em>Ctrl+Shift+[</em></button>
+          <button class="menu-item" role="menuitem" data-act="obj-to-back"><span>Τέρμα πίσω (Send to Back)</span><em>Back</em></button>
           <button class="menu-item" role="menuitem" data-act="obj-swap-fs"><span>Εναλλαγή Fill ↔ Stroke</span><em>Shift+X</em></button>
           <div class="menu-sep"></div>
+          <button class="menu-item" role="menuitem" data-act="page-resize"><span>Μέγεθος Σελίδας / Artboard &amp; Crop…</span><em>Artboard</em></button>
+          <button class="menu-item" role="menuitem" data-act="page-crop-marks"><span>Προσθήκη Σημαδιών Κοπής (Crop Marks)</span><em>Marks</em></button>
           <button class="menu-item" role="menuitem" data-act="page-boxes"><span>TrimBox &amp; BleedBox σελίδας…</span><em>Boxes</em></button>
           <button class="menu-item" role="menuitem" data-act="page-add"><span>Προσθήκη κενής σελίδας</span><em>+ Page</em></button>
           <button class="menu-item" role="menuitem" data-act="page-rot-cw"><span>Περιστροφή σελίδας +90°</span><em>↻ Page</em></button>
@@ -255,6 +281,15 @@
       </div>
     </header>
 
+    <!-- MULTI-DOCUMENT TABS BAR (Open 2, 3+ PDF / CorelDRAW / Illustrator / SVG files simultaneously!) -->
+    <div id="docTabsBar" class="doc-tabs-bar" hidden role="tablist" aria-label="Ανοιχτά έγγραφα (Καρτέλες)">
+      <div id="docTabsList" class="doc-tabs-list"></div>
+      <div class="doc-tabs-actions">
+        <button id="btnTabOpenFile" type="button" class="tab-add-btn" title="Άνοιγμα 1 ή περισσότερων αρχείων σε νέες καρτέλες (Ctrl+O)">+</button>
+        <button id="btnTabNewBlank" type="button" class="tab-add-btn blank" title="Νέο κενό A4 σε νέα καρτέλα (Ctrl+N)">+ A4</button>
+      </div>
+    </div>
+
     <!-- SEARCH BAR (on demand Ctrl+F) -->
     <div id="searchBar" class="search-bar" hidden>
       <input id="inpSearch" type="text" placeholder="Αναζήτηση κειμένου στο PDF..." autocomplete="off" />
@@ -308,10 +343,34 @@
               <input id="rngObjStroke" type="range" min="0.5" max="32" step="0.5" value="2" />
               <strong id="lblObjStroke">2.0 pt</strong>
             </div>
+            <div class="color-slider-row">
+              <span>Στυλ</span>
+              <div class="dash-seg" id="strokeDashRow">
+                <button type="button" class="toggle-chip xs active" data-dash="solid" title="Συμπαγής γραμμή">───</button>
+                <button type="button" class="toggle-chip xs" data-dash="dashed" title="Διακεκομμένη γραμμή">- - -</button>
+                <button type="button" class="toggle-chip xs" data-dash="dotted" title="Στικτή γραμμή">· · ·</button>
+                <button type="button" class="toggle-chip xs" data-dash="dashdot" title="Παύλα-Τελεία">-·-·</button>
+              </div>
+            </div>
+            <div class="color-slider-row">
+              <span>Γωνίες</span>
+              <input id="rngCornerRadius" type="range" min="0" max="45" step="1" value="0" />
+              <strong id="lblCornerRadius">0%</strong>
+            </div>
             <label class="check-row compact-check">
               <input id="chkShapeFill" type="checkbox" />
               <span>Γέμισμα σχήματος (Fill)</span>
             </label>
+            <div class="pop-check-pair">
+              <label class="check-row compact-check">
+                <input id="chkObjShadow" type="checkbox" />
+                <span>Σκιά (Shadow)</span>
+              </label>
+              <label class="check-row compact-check">
+                <input id="chkObjMultiply" type="checkbox" />
+                <span>Multiply</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -412,9 +471,10 @@
 
       <div class="tool-group compact">
         <button id="btnToggleRulers" class="toggle-chip active" title="Εμφάνιση / Απόκρυψη Χαράκων & Οδηγών (Σύρε από τους χάρακες για Οδηγούς) (Ctrl+R)">Χάρακες</button>
+        <button id="btnToggleLayers" class="toggle-chip" title="Πάνελ Αντικειμένων / Layers (Corel Object Manager) (F7)">Layers</button>
         <button id="btnUndo" class="icon-btn sm" title="Αναίρεση (Ctrl+Z)">↶</button>
         <button id="btnRedo" class="icon-btn sm" title="Επανάληψη (Ctrl+Y)">↷</button>
-        <button id="btnEditPageBoxes" class="text-btn sm" title="Επεξεργασία διαστάσεων Trim / Bleed σελίδας">Boxes</button>
+        <button id="btnEditPageBoxes" class="text-btn sm" title="Επεξεργασία διαστάσεων Σελίδας / Trim / Bleed">Boxes</button>
         <button id="btnExitEdit" class="secondary-btn sm" title="Έξοδος από Επεξεργασία (Esc)">✓ Τέλος</button>
       </div>
     </nav>
@@ -435,9 +495,12 @@
         <label class="dim-num"><span>X</span><input id="inpSelX" type="number" step="0.5" /></label>
         <label class="dim-num"><span>Y</span><input id="inpSelY" type="number" step="0.5" /></label>
         <label class="dim-num"><span>W</span><input id="inpSelW" type="number" step="0.5" min="0.5" /></label>
+        <button id="btnLockAspect" type="button" class="icon-btn xs active" title="Κλείδωμα αναλογιών (Aspect Ratio Lock) κατά την αλλαγή W/H" aria-pressed="true">🔗</button>
         <label class="dim-num"><span>H</span><input id="inpSelH" type="number" step="0.5" min="0.5" /></label>
         <label class="dim-num deg"><span>°</span><input id="inpSelRot" type="number" step="1" min="-180" max="180" /></label>
         <span id="lblSafeWarn" class="safe-warn" hidden title="Κοντά στο ξάκρισμα (TrimBox < 3 mm)">⚠ &lt;3mm</span>
+        <button id="btnCropSelectedImg" class="toggle-chip xs" hidden title="Περικοπή &amp; Μάσκα Εικόνας (Crop Tool) (C)">Περικοπή</button>
+        <button id="btnResizeSelected" class="toggle-chip xs" hidden title="Ακριβής Αλλαγή Μεγέθους / Scale % / Pixels (Ctrl+Alt+S)">Resize</button>
         <button id="btnEditObjPoints" class="toggle-chip xs" hidden title="Επεξεργασία Σημείων / Κόμβων (D)">Σημεία</button>
         <button id="btnReplacePdfImg" class="toggle-chip xs" hidden title="Αντικατάσταση εικόνας από αρχείο">Αντικατ.</button>
         <button id="btnFlipObjH" class="icon-btn xs" hidden title="Οριζόντια αναστροφή (Flip H)">⇄</button>
@@ -519,7 +582,8 @@
               <button class="menu-item" role="menuitem" data-subtool="ellipse"><span>Έλλειψη / Κύκλος</span><em>O</em></button>
               <button class="menu-item" role="menuitem" data-subtool="polygon"><span>Πολύγωνο (6-γωνο)</span><em>G</em></button>
               <button class="menu-item" role="menuitem" data-subtool="star"><span>Αστέρι (5-άκτινο)</span><em>★</em></button>
-              <button class="menu-item" role="menuitem" data-subtool="arrow"><span>Βέλος / Γραμμή</span><em>A</em></button>
+              <button class="menu-item" role="menuitem" data-subtool="line"><span>Ευθεία Γραμμή (Line)</span><em>\</em></button>
+              <button class="menu-item" role="menuitem" data-subtool="arrow"><span>Βέλος / Δείκτης</span><em>A</em></button>
               <div class="menu-sep"></div>
               <button class="menu-item" role="menuitem" data-subtool="whiteout"><span>Έξυπνη Κάλυψη (Whiteout)</span><em>W</em></button>
               <button class="menu-item" role="menuitem" data-subtool="highlight"><span>Μαρκαδόρος (Highlight)</span><em>H</em></button>
@@ -543,6 +607,9 @@
         <div class="dock-util-group">
           <button class="tool-btn dock-tool-btn subtle" data-tool="image" title="Εισαγωγή Εικόνας / Λογοτύπου">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
+          </button>
+          <button class="tool-btn dock-tool-btn subtle" data-tool="crop" title="Περικοπή &amp; Μάσκα Εικόνας (Crop Tool — Ελεύθερο, 1:1, 4:3, 16:9, Κύκλος) (C)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
           </button>
           <button class="tool-btn dock-tool-btn subtle" data-tool="eyedrop" title="Πιπέτα Χρώματος &amp; CMYK/TAC% (Κλικ = Fill, Shift+Κλικ = Stroke) (I)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 22l1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="M15 6l3-3a2.12 2.12 0 1 1 3 3l-3 3"/><path d="M12 6l6 6"/></svg>
@@ -580,6 +647,29 @@
         <!-- CONTINUOUS MULTI-PAGE PDF STAGE -->
         <div id="stageWrap" class="stage-wrap" hidden>
           <div id="pagesContainer" class="pages-container"></div>
+        </div>
+
+        <!-- LIVE FLOATING IMAGE CROP BAR (Shown ONLY while interactively cropping an image!) -->
+        <div id="cropBar" class="crop-floating-bar" hidden role="toolbar" aria-label="Εργαλείο Περικοπής Εικόνας">
+          <span class="crop-bar-tag">ΠΕΡΙΚΟΠΗ</span>
+          <div class="crop-seg-group" id="cropRatioGroup">
+            <button type="button" class="toggle-chip xs active" data-cropratio="free">Ελεύθερο</button>
+            <button type="button" class="toggle-chip xs" data-cropratio="1:1">1:1</button>
+            <button type="button" class="toggle-chip xs" data-cropratio="4:3">4:3</button>
+            <button type="button" class="toggle-chip xs" data-cropratio="16:9">16:9</button>
+            <button type="button" class="toggle-chip xs" data-cropratio="3:2">3:2</button>
+            <button type="button" class="toggle-chip xs" data-cropratio="a4">A4</button>
+          </div>
+          <span class="tool-divider"></span>
+          <div class="crop-seg-group" id="cropShapeGroup">
+            <button type="button" class="toggle-chip xs active" data-cropshape="rect" title="Ορθογώνια περικοπή">Ορθογ.</button>
+            <button type="button" class="toggle-chip xs" data-cropshape="roundrect" title="Στρογγυλεμένες γωνίες">Στρογγ.</button>
+            <button type="button" class="toggle-chip xs" data-cropshape="ellipse" title="Κυκλική / Οβάλ μάσκα">Κύκλος</button>
+          </div>
+          <span class="tool-divider"></span>
+          <button id="btnCropReset" type="button" class="text-btn xs" title="Επαναφορά πλήρους εικόνας">Επαναφορά</button>
+          <button id="btnCropCancel" type="button" class="secondary-btn sm" title="Ακύρωση (Esc)">✕</button>
+          <button id="btnCropApply" type="button" class="primary-btn sm" title="Εφαρμογή Περικοπής (Enter)">✓ Εφαρμογή</button>
         </div>
 
         <!-- LIVE FLOATING EYEDROPPER / INK INSPECTOR HUD -->
@@ -668,6 +758,18 @@
         </div>
       </aside>
 
+      <!-- RIGHT OBJECTS / LAYERS MANAGER DRAWER (CorelDRAW Object Manager / Illustrator Layers — F7) -->
+      <aside id="layersRail" class="side-rail right layers-rail" hidden aria-label="Διαχείριση Αντικειμένων και Layers">
+        <div class="rail-header">
+          <span>Αντικείμενα / Layers <strong id="lblLayersCount" class="menu-count" style="margin-left:6px;">0</strong></span>
+          <div class="rail-actions">
+            <button id="btnLayersUnlockAll" class="text-btn xs" title="Ξεκλείδωμα όλων των κλειδωμένων αντικειμένων">Ξεκλείδ.</button>
+            <button id="btnCloseLayers" class="icon-btn xs" title="Κλείσιμο (F7)">✕</button>
+          </div>
+        </div>
+        <div class="layers-body" id="layersList"></div>
+      </aside>
+
       <!-- RIGHT COMMENTS DRAWER -->
       <aside id="commentsRail" class="side-rail right" hidden>
         <div class="rail-header">
@@ -689,7 +791,7 @@
   </div>
 
   <!-- HIDDEN FILE INPUTS -->
-  <input id="fileOpenPdf" type="file" accept="application/pdf,.pdf,.ai,.ait,.eps,.epsf,.epsi,.svg,.svgz,.cdr,.cdt,.cmx,.des,image/svg+xml" hidden />
+  <input id="fileOpenPdf" type="file" multiple accept="application/pdf,.pdf,.ai,.ait,.eps,.epsf,.epsi,.svg,.svgz,.cdr,.cdt,.cmx,.des,image/svg+xml" hidden />
   <input id="fileMergePdf" type="file" accept="application/pdf,.pdf" multiple hidden />
   <input id="fileImgsToPdf" type="file" accept="image/*" multiple hidden />
   <input id="fileInsertImg" type="file" accept="image/*" hidden />
@@ -1097,7 +1199,7 @@
         <label class="field-label" for="inpMetaAuthor">Δημιουργός (PDF Author)</label>
         <input id="inpMetaAuthor" type="text" class="text-input" value="Nilly graphics (Sotiris Christos)" />
         <p style="margin:10px 0 0;font-size:11.5px;color:var(--text-muted);line-height:1.45;">
-          NillyDoc Pro v2.4.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
+          NillyDoc Pro v2.5.0 · 0 € MIT · 100% τοπική εκτέλεση (0 τηλεμετρία) ·
           <a href="https://nillygraphics.com/terms-and-conditions/el/#free-software" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">Όροι Χρήσης &amp; Άδεια MIT</a>
         </p>
       </div>
@@ -1152,6 +1254,170 @@
     </div>
   </div>
 
+  <!-- MODAL 12: PRECISION OBJECT & IMAGE RESIZE / SCALE STUDIO -->
+  <div id="modalResizeObj" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlResizeObj" hidden>
+    <div class="modal-sheet compact">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlResizeObj">Αλλαγή Μεγέθους &amp; Κλίμακας (Resize / Scale)</h2>
+          <p id="lblResizeObjMeta" class="modal-sub">Ακριβές μέγεθος σε mm, ποσοστό % ή ανάλυση pixels για εικόνες</p>
+        </div>
+        <button class="icon-btn sm" data-close="modalResizeObj" aria-label="Κλείσιμο">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="seg-row" id="resizeModeRow">
+          <button type="button" class="seg-btn active" data-rmode="dim">Διαστάσεις (mm/cm)</button>
+          <button type="button" class="seg-btn" data-rmode="pct">Ποσοστό (%)</button>
+          <button type="button" class="seg-btn" data-rmode="px" id="tabResizePx">Pixels Εικόνας (px)</button>
+        </div>
+
+        <div id="resizeDimPane" class="resize-pane">
+          <div class="resize-grid-row">
+            <label class="resize-field"><span>Πλάτος (W <em id="lblResizeUnitW">mm</em>)</span><input id="inpResizeW" type="number" step="0.5" min="0.5" class="text-input mono" /></label>
+            <button id="btnResizeModalLock" type="button" class="toggle-chip active" title="Κλείδωμα αναλογιών">🔗</button>
+            <label class="resize-field"><span>Ύψος (H <em id="lblResizeUnitH">mm</em>)</span><input id="inpResizeH" type="number" step="0.5" min="0.5" class="text-input mono" /></label>
+          </div>
+        </div>
+
+        <div id="resizePctPane" class="resize-pane" hidden>
+          <div class="resize-grid-row">
+            <label class="resize-field"><span>Κλίμακα X (%)</span><input id="inpResizePctX" type="number" step="5" min="5" max="1000" value="100" class="text-input mono" /></label>
+            <button id="btnResizePctLock" type="button" class="toggle-chip active" title="Κλείδωμα X/Y %">🔗</button>
+            <label class="resize-field"><span>Κλίμακα Y (%)</span><input id="inpResizePctY" type="number" step="5" min="5" max="1000" value="100" class="text-input mono" /></label>
+          </div>
+          <div class="row-gap" style="flex-wrap:wrap;">
+            <button type="button" class="secondary-btn sm" data-pctpreset="50">50%</button>
+            <button type="button" class="secondary-btn sm" data-pctpreset="75">75%</button>
+            <button type="button" class="secondary-btn sm" data-pctpreset="125">125%</button>
+            <button type="button" class="secondary-btn sm" data-pctpreset="150">150%</button>
+            <button type="button" class="secondary-btn sm" data-pctpreset="200">200%</button>
+          </div>
+        </div>
+
+        <div id="resizePxPane" class="resize-pane" hidden>
+          <div class="resize-grid-row">
+            <label class="resize-field"><span>Πλάτος (px)</span><input id="inpResizePxW" type="number" step="10" min="8" max="6000" class="text-input mono" /></label>
+            <button id="btnResizePxLock" type="button" class="toggle-chip active" title="Κλείδωμα αναλογιών px">🔗</button>
+            <label class="resize-field"><span>Ύψος (px)</span><input id="inpResizePxH" type="number" step="10" min="8" max="6000" class="text-input mono" /></label>
+          </div>
+          <p id="lblResizeDpiInfo" class="modal-sub" style="margin:0;">Εκτιμώμενη ανάλυση εκτύπωσης: —</p>
+        </div>
+
+        <div class="anchor-row">
+          <span class="field-label" style="margin:0;">Σημείο αναφοράς (Anchor):</span>
+          <div class="anchor-grid" id="resizeAnchorGrid" role="radiogroup" aria-label="Σημείο αναφοράς">
+            <button type="button" class="anchor-dot" data-anchor="nw" title="Πάνω Αριστερά"></button>
+            <button type="button" class="anchor-dot" data-anchor="n" title="Πάνω Κέντρο"></button>
+            <button type="button" class="anchor-dot" data-anchor="ne" title="Πάνω Δεξιά"></button>
+            <button type="button" class="anchor-dot" data-anchor="w" title="Μέση Αριστερά"></button>
+            <button type="button" class="anchor-dot active" data-anchor="c" title="Κέντρο (Corel/AI)"></button>
+            <button type="button" class="anchor-dot" data-anchor="e" title="Μέση Δεξιά"></button>
+            <button type="button" class="anchor-dot" data-anchor="sw" title="Κάτω Αριστερά"></button>
+            <button type="button" class="anchor-dot" data-anchor="s" title="Κάτω Κέντρο"></button>
+            <button type="button" class="anchor-dot" data-anchor="se" title="Κάτω Δεξιά"></button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="secondary-btn" data-close="modalResizeObj">Ακύρωση</button>
+        <button id="btnApplyResizeObj" class="primary-btn">Εφαρμογή Μεγέθους</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 13: CORELDRAW STEP & REPEAT / IMPOSITION GRID -->
+  <div id="modalStepRepeat" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlStepRepeat" hidden>
+    <div class="modal-sheet compact">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlStepRepeat">Επανάληψη Πλέγματος (Step &amp; Repeat)</h2>
+          <p id="lblStepRepeatMeta" class="modal-sub">Αυτόματη διάταξη καρτών, ετικετών ή αντικειμένων σε στήλες × γραμμές</p>
+        </div>
+        <button class="icon-btn sm" data-close="modalStepRepeat" aria-label="Κλείσιμο">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="resize-grid-row two-col">
+          <label class="resize-field"><span>Στήλες (Columns)</span><input id="inpSrCols" type="number" min="1" max="20" value="3" class="text-input mono" /></label>
+          <label class="resize-field"><span>Γραμμές (Rows)</span><input id="inpSrRows" type="number" min="1" max="20" value="2" class="text-input mono" /></label>
+        </div>
+        <div class="resize-grid-row two-col">
+          <label class="resize-field"><span>Διάκενο X (mm)</span><input id="inpSrGapX" type="number" min="0" max="100" step="0.5" value="2" class="text-input mono" /></label>
+          <label class="resize-field"><span>Διάκενο Y (mm)</span><input id="inpSrGapY" type="number" min="0" max="100" step="0.5" value="2" class="text-input mono" /></label>
+        </div>
+        <label class="check-row">
+          <input id="chkSrCropMarks" type="checkbox" />
+          <span>Προσθήκη σημαδιών κοπής (Crop Marks 100% K) περιμετρικά του πλέγματος</span>
+        </label>
+        <div id="lblSrPreview" class="cmyk-readout">Σύνολο: 6 αντίγραφα</div>
+      </div>
+      <div class="modal-foot">
+        <button class="secondary-btn" data-close="modalStepRepeat">Ακύρωση</button>
+        <button id="btnApplyStepRepeat" class="primary-btn">Δημιουργία Πλέγματος</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 14: PAGE / ARTBOARD RESIZE & CROP STUDIO -->
+  <div id="modalPageResize" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlPageResize" hidden>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlPageResize">Μέγεθος Σελίδας / Artboard &amp; Crop</h2>
+          <p id="lblPageResizeMeta" class="modal-sub">Αλλαγή διάστασης σελίδας σε A3/A4/A5/SRA3/Κάρτα ή προσαρμογή στην επιλογή</p>
+        </div>
+        <button class="icon-btn sm" data-close="modalPageResize" aria-label="Κλείσιμο">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label">Έτοιμες διαστάσεις εκτύπωσης &amp; Social</label>
+        <div id="pagePresetGrid" class="preset-chip-grid"></div>
+        <div class="resize-grid-row" style="margin-top:8px;">
+          <label class="resize-field"><span>Πλάτος (mm)</span><input id="inpPageWmm" type="number" step="0.5" min="10" max="3000" value="210" class="text-input mono" /></label>
+          <button id="btnSwapPageWH" type="button" class="secondary-btn sm" title="Εναλλαγή Κάθετο / Οριζόντιο">⇄</button>
+          <label class="resize-field"><span>Ύψος (mm)</span><input id="inpPageHmm" type="number" step="0.5" min="10" max="3000" value="297" class="text-input mono" /></label>
+        </div>
+        <label class="field-label">Εφαρμογή σε</label>
+        <div class="seg-row two" id="pageResizeScopeRow">
+          <button type="button" class="seg-btn active" data-prscope="current">Τρέχουσα σελίδα</button>
+          <button type="button" class="seg-btn" data-prscope="all">Όλες οι σελίδες</button>
+        </div>
+        <label class="check-row">
+          <input id="chkPageScaleContent" type="checkbox" checked />
+          <span>Αναλογική κλιμάκωση περιεχομένου (Scale to fit)</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCropPageToSel" type="button" class="text-btn" style="margin-right:auto;color:var(--accent);" title="Κόβει το Artboard ακριβώς γύρω από το επιλεγμένο αντικείμενο (+2 mm περιθώριο)">Περικοπή στην Επιλογή</button>
+        <button class="secondary-btn" data-close="modalPageResize">Ακύρωση</button>
+        <button id="btnApplyPageResize" class="primary-btn">Εφαρμογή Artboard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 15: PASSWORD-PROTECTED PDF UNLOCK -->
+  <div id="modalPdfPassword" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ttlPdfPass" hidden>
+    <div class="modal-sheet compact">
+      <div class="modal-head">
+        <div>
+          <h2 id="ttlPdfPass">Προστατευμένο PDF με Κωδικό</h2>
+          <p id="lblPdfPassMeta" class="modal-sub">Εισήγαγε τον κωδικό πρόσβασης για να ανοίξει το αρχείο</p>
+        </div>
+        <button id="btnCancelPdfPassX" class="icon-btn sm" aria-label="Κλείσιμο">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="inpPdfPass">Κωδικός πρόσβασης (Password)</label>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="inpPdfPass" type="password" class="text-input" placeholder="Πληκτρολόγησε τον κωδικό…" autocomplete="off" style="flex:1;" />
+          <button id="btnTogglePdfPassVis" type="button" class="secondary-btn sm" title="Εμφάνιση / Απόκρυψη κωδικού" aria-label="Εμφάνιση κωδικού">👁</button>
+        </div>
+        <p id="lblPdfPassErr" style="margin:6px 0 0;font-size:11.8px;color:var(--danger);" hidden>Λάθος κωδικός πρόσβασης — δοκίμασε ξανά.</p>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelPdfPass" type="button" class="secondary-btn">Ακύρωση</button>
+        <button id="btnSubmitPdfPass" type="button" class="primary-btn">Ξεκλείδωμα PDF</button>
+      </div>
+    </div>
+  </div>
+
   <!-- OBJECT & CANVAS CONTEXT MENU (Right-Click Studio Menu — Fixed Width, Never Stretches!) -->
   <div id="objContextMenu" class="popover-menu obj-context-menu" role="menu" aria-label="Ενέργειες αντικειμένου" hidden>
     <button class="menu-item" role="menuitem" data-ctx="cut"><span>Αποκοπή</span><em>Ctrl+X</em></button>
@@ -1159,9 +1425,19 @@
     <button class="menu-item" role="menuitem" data-ctx="paste"><span>Επικόλληση</span><em>Ctrl+V</em></button>
     <button class="menu-item" role="menuitem" data-ctx="duplicate"><span>Διπλότυπο</span><em>Ctrl+D</em></button>
     <div class="menu-sep" data-ctx-sep="edit"></div>
+    <button class="menu-item" role="menuitem" data-ctx="crop-img"><span>Περικοπή &amp; Μάσκα εικόνας</span><em>C</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="resize-obj"><span>Μέγεθος / Κλίμακα (Resize)…</span><em>Ctrl+Alt+S</em></button>
     <button class="menu-item" role="menuitem" data-ctx="edit-text"><span>Επεξεργασία κειμένου</span><em>Enter</em></button>
     <button class="menu-item" role="menuitem" data-ctx="edit-points"><span>Επεξεργασία σημείων / κόμβων</span><em>D</em></button>
     <button class="menu-item" role="menuitem" data-ctx="replace-img"><span>Αντικατάσταση εικόνας…</span><em>Img</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="to-curves"><span>Μετατροπή σε Καμπύλες</span><em>Ctrl+Q</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="combine"><span>Συνένωση (Combine)</span><em>Ctrl+K</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="break-apart"><span>Διαχωρισμός (Break Apart)</span><em>Ctrl+Alt+K</em></button>
+    <div class="menu-sep" data-ctx-sep="group"></div>
+    <button class="menu-item" role="menuitem" data-ctx="group"><span>Ομαδοποίηση (Group)</span><em>Ctrl+G</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="ungroup"><span>Αποομαδοποίηση (Ungroup)</span><em>Ctrl+Shift+G</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="lock"><span>Κλείδωμα (Lock)</span><em>Ctrl+L</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="step-repeat"><span>Επανάληψη Πλέγματος…</span><em>Ctrl+Shift+D</em></button>
     <div class="menu-sep" data-ctx-sep="xform"></div>
     <button class="menu-item" role="menuitem" data-ctx="flip-h"><span>Οριζόντια αναστροφή</span><em>⇄</em></button>
     <button class="menu-item" role="menuitem" data-ctx="flip-v"><span>Κάθετη αναστροφή</span><em>⇅</em></button>
@@ -1169,11 +1445,14 @@
     <button class="menu-item" role="menuitem" data-ctx="rot-ccw"><span>Περιστροφή −90°</span><em>↺ 90°</em></button>
     <button class="menu-item" role="menuitem" data-ctx="center-page"><span>Κεντράρισμα στη σελίδα</span><em>Alt+P</em></button>
     <div class="menu-sep" data-ctx-sep="order"></div>
+    <button class="menu-item" role="menuitem" data-ctx="to-front"><span>Τέρμα μπροστά</span><em>Front</em></button>
     <button class="menu-item" role="menuitem" data-ctx="front"><span>Φέρε μπροστά</span><em>Ctrl+Shift+]</em></button>
     <button class="menu-item" role="menuitem" data-ctx="back"><span>Στείλε πίσω</span><em>Ctrl+Shift+[</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="to-back"><span>Τέρμα πίσω</span><em>Back</em></button>
     <button class="menu-item" role="menuitem" data-ctx="swap-fs"><span>Εναλλαγή Fill ↔ Stroke</span><em>Shift+X</em></button>
     <div class="menu-sep" data-ctx-sep="canvas"></div>
     <button class="menu-item" role="menuitem" data-ctx="select-all"><span>Επιλογή όλων</span><em>Ctrl+A</em></button>
+    <button class="menu-item" role="menuitem" data-ctx="unlock-all"><span>Ξεκλείδωμα όλων</span><em>Ctrl+Alt+L</em></button>
     <button class="menu-item" role="menuitem" data-ctx="undo"><span>Αναίρεση</span><em>Ctrl+Z</em></button>
     <button class="menu-item" role="menuitem" data-ctx="redo"><span>Επανάληψη</span><em>Ctrl+Y</em></button>
     <button class="menu-item" role="menuitem" data-ctx="export"><span>Εξαγωγή Studio…</span><em>Ctrl+Shift+E</em></button>
@@ -1187,11 +1466,11 @@
   <!-- OFFLINE LOCAL PDF & VECTOR ENGINES (0 CDN dependencies!) -->
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
-  <script src="./prepress.js?v=240"></script>
-  <script src="./pdf-editor-engine.js?v=240"></script>
-  <script src="./vector-importers.js?v=240"></script>
-  <script src="./studio-tools.js?v=240"></script>
-  <script src="./app.js?v=240"></script>
-  <script src="./suite-controls.js?v=240"></script>
+  <script src="./prepress.js?v=250"></script>
+  <script src="./pdf-editor-engine.js?v=250"></script>
+  <script src="./vector-importers.js?v=250"></script>
+  <script src="./studio-tools.js?v=250"></script>
+  <script src="./app.js?v=250"></script>
+  <script src="./suite-controls.js?v=250"></script>
 </body>
 </html>

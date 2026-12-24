@@ -1085,7 +1085,13 @@
       parts.push(`${fmtPdfNum(r)} ${fmtPdfNum(g)} ${fmtPdfNum(b)} RG`);
       const ctm = pathEdit.ctm || [1, 0, 0, 1, 0, 0];
       const sc = (Math.hypot(ctm[0], ctm[1]) + Math.hypot(ctm[2], ctm[3])) / 2 || 1;
-      parts.push(`${fmtPdfNum((pathEdit.lineWidthPt || 1) / sc)} w`);
+      const lw = (pathEdit.lineWidthPt || 1) / sc;
+      parts.push(`${fmtPdfNum(lw)} w`);
+      const dash = pathEdit.strokeDash || 'solid';
+      if (dash === 'dashed') parts.push(`[${fmtPdfNum(Math.max(3, lw * 4))} ${fmtPdfNum(Math.max(2, lw * 2.5))}] 0 d`);
+      else if (dash === 'dotted') parts.push(`1 J [${fmtPdfNum(Math.max(0.6, lw * 0.4))} ${fmtPdfNum(Math.max(2.2, lw * 2.4))}] 0 d`);
+      else if (dash === 'dashdot') parts.push(`[${fmtPdfNum(Math.max(4, lw * 5))} ${fmtPdfNum(Math.max(2, lw * 2))} ${fmtPdfNum(Math.max(1, lw * 1.2))} ${fmtPdfNum(Math.max(2, lw * 2))}] 0 d`);
+      else parts.push('[] 0 d');
     }
     for (const nd of (pathEdit.nodes || [])) {
       if (nd.cmd === 'Z') {
@@ -1146,6 +1152,69 @@
     const activeCtm = (imgEdit.clipGroup && imgEdit.clipGroup.preCtm) ? imgEdit.clipGroup.preCtm : (imgEdit.ctm || [1, 0, 0, 1, 0, 0]);
     const invActive = invertMat(activeCtm);
     return mulMat(invActive, mulMat(m, activeCtm));
+  }
+
+  function buildImageClipPathSnippet(imgEdit, crop, totalRot) {
+    const cn = imgEdit.cropNorm;
+    const shape = imgEdit.clipShape || 'rect';
+    const hasCrop = cn && (cn.x > 0.001 || cn.y > 0.001 || cn.w < 0.999 || cn.h < 0.999);
+    const hasShape = shape === 'ellipse' || shape === 'roundrect';
+    if (!hasCrop && !hasShape) return '';
+    const nb = imgEdit.newBox || imgEdit.origBox;
+    if (!nb) return '';
+    const x0 = nb.x + (cn ? cn.x : 0) * nb.w;
+    const y0 = nb.y + (cn ? cn.y : 0) * nb.h;
+    const w = (cn ? cn.w : 1) * nb.w;
+    const h = (cn ? cn.h : 1) * nb.h;
+    const activeCtm = (imgEdit.clipGroup && imgEdit.clipGroup.preCtm) ? imgEdit.clipGroup.preCtm : (imgEdit.ctm || [1, 0, 0, 1, 0, 0]);
+    const invActive = invertMat(activeCtm);
+    const toLocal = (nx, ny) => {
+      const wp = normToPdfPt(nx, ny, crop, totalRot);
+      return applyMat(invActive, wp[0], wp[1]);
+    };
+    const ops = [];
+    if (shape === 'ellipse') {
+      const cx = x0 + w / 2, cy = y0 + h / 2, rx = w / 2, ry = h / 2, k = 0.55228475;
+      const p0 = toLocal(cx + rx, cy);
+      const p1 = toLocal(cx, cy + ry);
+      const p2 = toLocal(cx - rx, cy);
+      const p3 = toLocal(cx, cy - ry);
+      const c0a = toLocal(cx + rx, cy + ry * k), c0b = toLocal(cx + rx * k, cy + ry);
+      const c1a = toLocal(cx - rx * k, cy + ry), c1b = toLocal(cx - rx, cy + ry * k);
+      const c2a = toLocal(cx - rx, cy - ry * k), c2b = toLocal(cx - rx * k, cy - ry);
+      const c3a = toLocal(cx + rx * k, cy - ry), c3b = toLocal(cx + rx, cy - ry * k);
+      ops.push(`${fmtPdfNum(p0[0])} ${fmtPdfNum(p0[1])} m`);
+      ops.push(`${fmtPdfNum(c0a[0])} ${fmtPdfNum(c0a[1])} ${fmtPdfNum(c0b[0])} ${fmtPdfNum(c0b[1])} ${fmtPdfNum(p1[0])} ${fmtPdfNum(p1[1])} c`);
+      ops.push(`${fmtPdfNum(c1a[0])} ${fmtPdfNum(c1a[1])} ${fmtPdfNum(c1b[0])} ${fmtPdfNum(c1b[1])} ${fmtPdfNum(p2[0])} ${fmtPdfNum(p2[1])} c`);
+      ops.push(`${fmtPdfNum(c2a[0])} ${fmtPdfNum(c2a[1])} ${fmtPdfNum(c2b[0])} ${fmtPdfNum(c2b[1])} ${fmtPdfNum(p3[0])} ${fmtPdfNum(p3[1])} c`);
+      ops.push(`${fmtPdfNum(c3a[0])} ${fmtPdfNum(c3a[1])} ${fmtPdfNum(c3b[0])} ${fmtPdfNum(c3b[1])} ${fmtPdfNum(p0[0])} ${fmtPdfNum(p0[1])} c h W n`);
+    } else if (shape === 'roundrect') {
+      const r = Math.min(w, h) * 0.14;
+      const k = r * 0.55228475;
+      const segs = [
+        ['M', x0 + r, y0], ['L', x0 + w - r, y0],
+        ['C', x0 + w - r + k, y0, x0 + w, y0 + r - k, x0 + w, y0 + r],
+        ['L', x0 + w, y0 + h - r],
+        ['C', x0 + w, y0 + h - r + k, x0 + w - r + k, y0 + h, x0 + w - r, y0 + h],
+        ['L', x0 + r, y0 + h],
+        ['C', x0 + r - k, y0 + h, x0, y0 + h - r + k, x0, y0 + h - r],
+        ['L', x0, y0 + r],
+        ['C', x0, y0 + r - k, x0 + r - k, y0, x0 + r, y0]
+      ];
+      for (const s of segs) {
+        if (s[0] === 'M') { const p = toLocal(s[1], s[2]); ops.push(`${fmtPdfNum(p[0])} ${fmtPdfNum(p[1])} m`); }
+        else if (s[0] === 'L') { const p = toLocal(s[1], s[2]); ops.push(`${fmtPdfNum(p[0])} ${fmtPdfNum(p[1])} l`); }
+        else if (s[0] === 'C') {
+          const c1 = toLocal(s[1], s[2]), c2 = toLocal(s[3], s[4]), p = toLocal(s[5], s[6]);
+          ops.push(`${fmtPdfNum(c1[0])} ${fmtPdfNum(c1[1])} ${fmtPdfNum(c2[0])} ${fmtPdfNum(c2[1])} ${fmtPdfNum(p[0])} ${fmtPdfNum(p[1])} c`);
+        }
+      }
+      ops.push('h W n');
+    } else {
+      const p0 = toLocal(x0, y0), p1 = toLocal(x0 + w, y0), p2 = toLocal(x0 + w, y0 + h), p3 = toLocal(x0, y0 + h);
+      ops.push(`${fmtPdfNum(p0[0])} ${fmtPdfNum(p0[1])} m ${fmtPdfNum(p1[0])} ${fmtPdfNum(p1[1])} l ${fmtPdfNum(p2[0])} ${fmtPdfNum(p2[1])} l ${fmtPdfNum(p3[0])} ${fmtPdfNum(p3[1])} l h W n`);
+    }
+    return ops.join('\n') + '\n';
   }
 
   function hasAnyMutations(mutationsByPage) {
@@ -1229,7 +1298,8 @@
         } else if (ie.newBox) {
           const origSlice = target.bytes.subarray(rangeStart, rangeEnd);
           const mat = buildImageTransformMatrix(ie, crop, totalRot);
-          const pre = encodeAscii(`\nq ${mat.map(fmtPdfNum).join(' ')} cm\n`);
+          const clipSnippet = buildImageClipPathSnippet(ie, crop, totalRot);
+          const pre = encodeAscii(`\nq\n${clipSnippet}${mat.map(fmtPdfNum).join(' ')} cm\n`);
           const post = encodeAscii('\nQ\n');
           const combined = new Uint8Array(pre.length + origSlice.length + post.length);
           combined.set(pre, 0);

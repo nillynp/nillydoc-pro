@@ -40,7 +40,9 @@
     ellipse: 'Έλλειψη',
     polygon: 'Πολύγωνο',
     star: 'Αστέρι',
+    line: 'Ευθεία Γραμμή',
     arrow: 'Βέλος',
+    crop: 'Περικοπή',
     whiteout: 'Κάλυψη',
     highlight: 'Highlight',
     note: 'Σχόλιο',
@@ -86,6 +88,24 @@
     // Studio Mode & Units (Calm Reader by Default — Edit Mode ONLY on click!)
     editMode: false,
     unit: 'mm',
+    lockAspect: true,
+    strokeDash: 'solid',
+    cornerRadius: 0,
+    objShadow: false,
+    objMultiply: false,
+    lockedNativeIds: {},      // pageIdx -> Set<id>
+    nativeGroups: {},         // pageIdx -> Array<Array<id>>
+    cropState: null,          // { pageIdx, source: 'anno'|'native', id, imgBox, cropBox, ratio, clipShape, natPxW, natPxH, dragHandle, dragStart, origCropBox }
+    resizeMode: 'dim',
+    resizeAnchor: 'c',
+    resizeModalLock: true,
+    pageResizeScope: 'current',
+
+    // Multi-Document Tabs & Password-Protected PDF support (CorelDRAW / Illustrator / Acrobat!)
+    tabs: [],
+    activeTabId: null,
+    pdfPassword: null,
+    pdfIsEncrypted: false,
 
     // Prepress & Preflight Analysis + Visual Canvas Overlays
     prepress: null,
@@ -216,6 +236,10 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     studioMenuBar: $('studioMenuBar'),
+    docTabsBar: $('docTabsBar'),
+    docTabsList: $('docTabsList'),
+    btnTabOpenFile: $('btnTabOpenFile'),
+    btnTabNewBlank: $('btnTabNewBlank'),
     btnToggleThumbs: $('btnToggleThumbs'),
     btnCloseThumbs: $('btnCloseThumbs'),
     docFileName: $('docFileName'),
@@ -295,7 +319,13 @@
     lblObjOpacity: $('lblObjOpacity'),
     rngObjStroke: $('rngObjStroke'),
     lblObjStroke: $('lblObjStroke'),
+    strokeDashRow: $('strokeDashRow'),
+    rngCornerRadius: $('rngCornerRadius'),
+    lblCornerRadius: $('lblCornerRadius'),
     chkShapeFill: $('chkShapeFill'),
+    chkObjShadow: $('chkObjShadow'),
+    chkObjMultiply: $('chkObjMultiply'),
+    btnToggleLayers: $('btnToggleLayers'),
     selFontFamily: $('selFontFamily'),
     btnFontDec: $('btnFontDec'),
     inpFontSize: $('inpFontSize'),
@@ -333,9 +363,12 @@
     inpSelX: $('inpSelX'),
     inpSelY: $('inpSelY'),
     inpSelW: $('inpSelW'),
+    btnLockAspect: $('btnLockAspect'),
     inpSelH: $('inpSelH'),
     inpSelRot: $('inpSelRot'),
     lblSafeWarn: $('lblSafeWarn'),
+    btnCropSelectedImg: $('btnCropSelectedImg'),
+    btnResizeSelected: $('btnResizeSelected'),
     btnEditObjPoints: $('btnEditObjPoints'),
     btnReplacePdfImg: $('btnReplacePdfImg'),
     btnFlipObjH: $('btnFlipObjH'),
@@ -386,6 +419,19 @@
     edSwatch: $('edSwatch'),
     edPrimary: $('edPrimary'),
     edSecondary: $('edSecondary'),
+
+    cropBar: $('cropBar'),
+    cropRatioGroup: $('cropRatioGroup'),
+    cropShapeGroup: $('cropShapeGroup'),
+    btnCropReset: $('btnCropReset'),
+    btnCropCancel: $('btnCropCancel'),
+    btnCropApply: $('btnCropApply'),
+
+    layersRail: $('layersRail'),
+    lblLayersCount: $('lblLayersCount'),
+    btnLayersUnlockAll: $('btnLayersUnlockAll'),
+    btnCloseLayers: $('btnCloseLayers'),
+    layersList: $('layersList'),
 
     prepressRail: $('prepressRail'),
     btnPrepressNote: $('btnPrepressNote'),
@@ -504,6 +550,58 @@
     chkExpandMedia: $('chkExpandMedia'),
     btnApplyPageBoxes: $('btnApplyPageBoxes'),
 
+    modalResizeObj: $('modalResizeObj'),
+    lblResizeObjMeta: $('lblResizeObjMeta'),
+    resizeModeRow: $('resizeModeRow'),
+    tabResizePx: $('tabResizePx'),
+    resizeDimPane: $('resizeDimPane'),
+    resizePctPane: $('resizePctPane'),
+    resizePxPane: $('resizePxPane'),
+    lblResizeUnitW: $('lblResizeUnitW'),
+    lblResizeUnitH: $('lblResizeUnitH'),
+    inpResizeW: $('inpResizeW'),
+    inpResizeH: $('inpResizeH'),
+    btnResizeModalLock: $('btnResizeModalLock'),
+    inpResizePctX: $('inpResizePctX'),
+    inpResizePctY: $('inpResizePctY'),
+    btnResizePctLock: $('btnResizePctLock'),
+    inpResizePxW: $('inpResizePxW'),
+    inpResizePxH: $('inpResizePxH'),
+    btnResizePxLock: $('btnResizePxLock'),
+    lblResizeDpiInfo: $('lblResizeDpiInfo'),
+    resizeAnchorGrid: $('resizeAnchorGrid'),
+    btnApplyResizeObj: $('btnApplyResizeObj'),
+
+    modalStepRepeat: $('modalStepRepeat'),
+    lblStepRepeatMeta: $('lblStepRepeatMeta'),
+    inpSrCols: $('inpSrCols'),
+    inpSrRows: $('inpSrRows'),
+    inpSrGapX: $('inpSrGapX'),
+    inpSrGapY: $('inpSrGapY'),
+    chkSrCropMarks: $('chkSrCropMarks'),
+    lblSrPreview: $('lblSrPreview'),
+    btnApplyStepRepeat: $('btnApplyStepRepeat'),
+
+    modalPageResize: $('modalPageResize'),
+    lblPageResizeMeta: $('lblPageResizeMeta'),
+    pagePresetGrid: $('pagePresetGrid'),
+    inpPageWmm: $('inpPageWmm'),
+    inpPageHmm: $('inpPageHmm'),
+    btnSwapPageWH: $('btnSwapPageWH'),
+    pageResizeScopeRow: $('pageResizeScopeRow'),
+    chkPageScaleContent: $('chkPageScaleContent'),
+    btnCropPageToSel: $('btnCropPageToSel'),
+    btnApplyPageResize: $('btnApplyPageResize'),
+
+    modalPdfPassword: $('modalPdfPassword'),
+    lblPdfPassMeta: $('lblPdfPassMeta'),
+    inpPdfPass: $('inpPdfPass'),
+    btnTogglePdfPassVis: $('btnTogglePdfPassVis'),
+    lblPdfPassErr: $('lblPdfPassErr'),
+    btnCancelPdfPassX: $('btnCancelPdfPassX'),
+    btnCancelPdfPass: $('btnCancelPdfPass'),
+    btnSubmitPdfPass: $('btnSubmitPdfPass'),
+
     toast: $('toast')
   };
 
@@ -581,13 +679,16 @@
       } else {
         state.saveFormat = 'pdf';
       }
+      if (options.newTab && state.pdfDoc && state.activeTabId) {
+        captureActiveTabSnapshot();
+      }
       state.sourceFormat = sourceFmt;
       state.guides = {};
       state.bezierPen = null;
 
-      await loadPdfBytes(pdfBytes, targetName, { ...options, hasDiskPath: allowDirectDiskSave });
+      await loadPdfBytes(pdfBytes, targetName, { ...options, hasDiskPath: allowDirectDiskSave, newTab: !!options.newTab });
       // For CorelDRAW / Illustrator / EPS / SVG design files, auto-enter Studio Edit Mode so Rulers, Palette, Pen & Brush are immediately ready!
-      if (sourceFmt !== 'PDF') {
+      if (sourceFmt !== 'PDF' && state.pdfDoc) {
         setEditMode(true);
       }
       if (summary) showToast(`Άνοιξε: ${summary}`, 4500);
@@ -816,8 +917,11 @@
     if (!next) {
       commitInlineEditor(true);
       commitBezierPen(false);
+      if (state.cropState) cancelImageCrop();
       clearSelection();
       state.hoveredNativeObj = null;
+      if (el.layersRail) el.layersRail.hidden = true;
+      if (el.btnToggleLayers) el.btnToggleLayers.classList.remove('active');
       if (state.tool !== 'measure' && state.tool !== 'eyedrop') state.tool = 'select';
     }
     state.editMode = next;
@@ -1123,6 +1227,8 @@
     }
 
     const hideCtxMicroBtns = () => {
+      if (el.btnCropSelectedImg) el.btnCropSelectedImg.hidden = true;
+      if (el.btnResizeSelected) el.btnResizeSelected.hidden = true;
       if (el.btnEditObjPoints) el.btnEditObjPoints.hidden = true;
       if (el.btnReplacePdfImg) el.btnReplacePdfImg.hidden = true;
       if (el.btnFlipObjH) el.btnFlipObjH.hidden = true;
@@ -1135,9 +1241,10 @@
       if (b) {
         el.selTransformGroup.hidden = false;
         const single = selAnnos.length === 1 ? selAnnos[0] : null;
+        const hasGrp = selAnnos.length > 1 && selAnnos.every((x) => x.groupId && x.groupId === selAnnos[0].groupId);
         el.lblSelScope.textContent = selAnnos.length > 1
-          ? `ΣΥΝΟΛΟ (${selAnnos.length})`
-          : (single && single.type === 'text' ? 'ΚΕΙΜΕΝΟ' : (single && single.type === 'path' ? 'ΔΙΑΝΥΣΜΑ' : 'ΕΠΙΛΟΓΗ'));
+          ? (hasGrp ? `ΟΜΑΔΑ (${selAnnos.length})` : `ΣΥΝΟΛΟ (${selAnnos.length})`)
+          : (single && single.type === 'text' ? 'ΚΕΙΜΕΝΟ' : (single && single.type === 'image' ? 'ΕΙΚΟΝΑ' : (single && single.type === 'path' ? 'ΔΙΑΝΥΣΜΑ' : 'ΕΠΙΛΟΓΗ')));
         if (document.activeElement !== el.inpSelX) el.inpSelX.value = fmtDim(b.xPt);
         if (document.activeElement !== el.inpSelY) el.inpSelY.value = fmtDim(b.yPt);
         if (document.activeElement !== el.inpSelW) el.inpSelW.value = fmtDim(b.wPt);
@@ -1146,13 +1253,17 @@
         el.inpSelRot.disabled = !single;
 
         hideCtxMicroBtns();
-        if (single && ['rect', 'ellipse', 'path', 'arrow', 'pen'].includes(single.type) && el.btnEditObjPoints) {
+        if (el.btnResizeSelected) el.btnResizeSelected.hidden = false;
+        if (single && ['rect', 'ellipse', 'path', 'arrow', 'line', 'pen'].includes(single.type) && el.btnEditObjPoints) {
           el.btnEditObjPoints.hidden = false;
           el.btnEditObjPoints.classList.toggle('active', state.tool === 'points');
         }
         if (single && (single.type === 'image' || single.type === 'sign')) {
+          if (el.btnCropSelectedImg) el.btnCropSelectedImg.hidden = false;
           if (el.btnReplacePdfImg) el.btnReplacePdfImg.hidden = false;
         }
+        if (el.btnFlipObjH) el.btnFlipObjH.hidden = false;
+        if (el.btnFlipObjV) el.btnFlipObjV.hidden = false;
         if (el.btnDupSelected) el.btnDupSelected.hidden = false;
         if (el.btnLayerFront) el.btnLayerFront.hidden = false;
         if (el.btnLayerBack) el.btnLayerBack.hidden = false;
@@ -1179,6 +1290,17 @@
             el.rngObjOpacity.value = String(Math.round(single.opacity));
             el.lblObjOpacity.textContent = Math.round(single.opacity) + '%';
           }
+          if (el.strokeDashRow) {
+            const dk = single.strokeDash || 'solid';
+            el.strokeDashRow.querySelectorAll('[data-dash]').forEach((btn) => btn.classList.toggle('active', btn.dataset.dash === dk));
+          }
+          if (el.rngCornerRadius) {
+            const cr = Math.round((single.cornerRadius || 0) * 100);
+            el.rngCornerRadius.value = String(cr);
+            if (el.lblCornerRadius) el.lblCornerRadius.textContent = cr + '%';
+          }
+          if (el.chkObjShadow) el.chkObjShadow.checked = !!single.shadow;
+          if (el.chkObjMultiply) el.chkObjMultiply.checked = single.blendMode === 'multiply';
           if (single.type === 'text') {
             state.fontFamily = single.font || 'sans';
             state.textBold = single.bold !== false;
@@ -1225,6 +1347,7 @@
         el.lblSafeWarn.hidden = true;
 
         hideCtxMicroBtns();
+        if (el.btnResizeSelected) el.btnResizeSelected.hidden = false;
         if (selNatives.length === 1 && firstNat.kind === 'pdf-path') {
           if (el.btnEditObjPoints) {
             el.btnEditObjPoints.hidden = false;
@@ -1232,6 +1355,7 @@
           }
           syncColorControlsUI(firstNat.hasFill ? firstNat.fillHex : firstNat.strokeHex);
         } else if (selNatives.length === 1 && firstNat.kind === 'pdf-image') {
+          if (el.btnCropSelectedImg) el.btnCropSelectedImg.hidden = false;
           if (el.btnReplacePdfImg) el.btnReplacePdfImg.hidden = false;
         }
         if (el.btnFlipObjH) el.btnFlipObjH.hidden = false;
@@ -1251,51 +1375,75 @@
     }
 
     el.measureReadoutGroup.hidden = state.tool !== 'measure' && !hoverLineDims;
+    if (el.layersRail && !el.layersRail.hidden) renderLayersPanel();
   }
 
-  async function applyNumericTransformFromInputs() {
+  async function applyNumericTransformFromInputs(changedField) {
     const selAnnos = getSelectedAnnos();
-    const selNative = getSelectedNativeObject();
+    const selNatives = getSelectedNativeObjects();
 
-    // Native PDF Image or Vector Path numeric transform!
-    if (!selAnnos.length && selNative) {
-      const view = state.pageViews[selNative.pageIdx];
+    // Native PDF/CDR/AI Image(s) or Vector Path(s) numeric transform — Single AND Multi-Object Group Scale + Aspect Lock!
+    if (!selAnnos.length && selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      const view = state.pageViews[pIdx];
       if (!view) return;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of selNatives) {
+        if (!n.curBox) continue;
+        minX = Math.min(minX, n.curBox.x); minY = Math.min(minY, n.curBox.y);
+        maxX = Math.max(maxX, n.curBox.x + n.curBox.w); maxY = Math.max(maxY, n.curBox.y + n.curBox.h);
+      }
+      const curBox = Number.isFinite(minX) ? { x: minX, y: minY, w: Math.max(0.001, maxX - minX), h: Math.max(0.001, maxY - minY) } : selNatives[0].curBox;
       const nx = ptFromUnitInput(parseFloat(el.inpSelX.value) || 0) / view.baseW;
       const ny = ptFromUnitInput(parseFloat(el.inpSelY.value) || 0) / view.baseH;
-      const nw = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelW.value) || 1) / view.baseW);
-      const nh = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelH.value) || 1) / view.baseH);
-      const rotDeg = clamp(parseFloat(el.inpSelRot.value) || 0, -180, 180);
-
-      pushUndo(selNative.pageIdx);
-      const mut = getPageMutation(selNative.pageIdx);
-      if (selNative.kind === 'pdf-image') {
-        mut.imageEdits[selNative.id] = {
-          streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd,
-          ctm: selNative.ctm, clipGroup: selNative.clipGroup,
-          origBox: { x: selNative.x, y: selNative.y, w: selNative.w, h: selNative.h },
-          newBox: { x: nx, y: ny, w: nw, h: nh },
-          rot: rotDeg, flipH: !!selNative.flipH, flipV: !!selNative.flipV
-        };
-      } else if (selNative.kind === 'pdf-path') {
-        const curBox = selNative.curBox;
-        const sx = curBox.w > 0.0005 ? nw / curBox.w : 1;
-        const sy = curBox.h > 0.0005 ? nh / curBox.h : 1;
-        let nextNodes = transformNodesBox(selNative.nodes, curBox, { x: nx, y: ny, w: nw, h: nh });
-        const deltaRot = rotDeg - (selNative.rot || 0);
-        if (Math.abs(deltaRot) > 0.1) {
-          nextNodes = rotateNodesAroundCenter(nextNodes, { x: nx, y: ny, w: nw, h: nh }, deltaRot, view.baseW, view.baseH);
-        }
-        mut.pathEdits[selNative.id] = {
-          streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd,
-          paintOp: selNative.paintOp, ctm: selNative.ctm, invCtm: selNative.invCtm,
-          hasFill: selNative.hasFill, hasStroke: selNative.hasStroke,
-          fillHex: selNative.fillHex, strokeHex: selNative.strokeHex,
-          lineWidthPt: selNative.lineWidthPt, nodes: nextNodes, rot: rotDeg
-        };
+      let nw = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelW.value) || 1) / view.baseW);
+      let nh = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelH.value) || 1) / view.baseH);
+      if (state.lockAspect) {
+        const curWPt = curBox.w * view.baseW, curHPt = curBox.h * view.baseH;
+        if (changedField === 'w' && curWPt > 0.1) nh = ((nw * view.baseW) * (curHPt / curWPt)) / view.baseH;
+        else if (changedField === 'h' && curHPt > 0.1) nw = ((nh * view.baseH) * (curWPt / curHPt)) / view.baseW;
       }
-      await rebuildMutatedPdfAndRerenderPage(selNative.pageIdx);
-      drawAnnotationsForPage(selNative.pageIdx);
+      const rotDeg = clamp(parseFloat(el.inpSelRot.value) || 0, -180, 180);
+      const targetBox = { x: nx, y: ny, w: nw, h: nh };
+      const sx = nw / curBox.w, sy = nh / curBox.h;
+
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      for (const sn of selNatives) {
+        if (sn.kind === 'pdf-image') {
+          const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === sn.id);
+          if (!origImg) continue;
+          const nb = selNatives.length === 1
+            ? targetBox
+            : { x: nx + (sn.curBox.x - curBox.x) * sx, y: ny + (sn.curBox.y - curBox.y) * sy, w: sn.curBox.w * sx, h: sn.curBox.h * sy };
+          mut.imageEdits[origImg.id] = {
+            streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+            ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+            origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+            newBox: nb, rot: selNatives.length === 1 ? rotDeg : (sn.rot || 0),
+            flipH: !!sn.flipH, flipV: !!sn.flipV,
+            cropNorm: sn.cropNorm || null, clipShape: sn.clipShape || 'rect'
+          };
+        } else if (sn.kind === 'pdf-path') {
+          let nextNodes = transformNodesBox(sn.nodes, curBox, targetBox);
+          if (selNatives.length === 1) {
+            const deltaRot = rotDeg - (sn.rot || 0);
+            if (Math.abs(deltaRot) > 0.1) {
+              nextNodes = rotateNodesAroundCenter(nextNodes, targetBox, deltaRot, view.baseW, view.baseH);
+            }
+          }
+          mut.pathEdits[sn.id] = {
+            streamKey: sn.streamKey, opStart: sn.opStart, opEnd: sn.opEnd,
+            paintOp: sn.paintOp, ctm: sn.ctm, invCtm: sn.invCtm,
+            hasFill: sn.hasFill, hasStroke: sn.hasStroke,
+            fillHex: sn.fillHex, strokeHex: sn.strokeHex,
+            lineWidthPt: sn.lineWidthPt, strokeDash: sn.strokeDash || 'solid',
+            nodes: nextNodes, rot: selNatives.length === 1 ? rotDeg : (sn.rot || 0)
+          };
+        }
+      }
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      drawAnnotationsForPage(pIdx);
       updateDimensionsUI();
       return;
     }
@@ -1308,44 +1456,39 @@
 
     const nx = ptFromUnitInput(parseFloat(el.inpSelX.value) || 0) / view.baseW;
     const ny = ptFromUnitInput(parseFloat(el.inpSelY.value) || 0) / view.baseH;
-    const nw = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelW.value) || 1) / view.baseW);
-    const nh = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelH.value) || 1) / view.baseH);
+    let nw = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelW.value) || 1) / view.baseW);
+    let nh = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpSelH.value) || 1) / view.baseH);
+    if (state.lockAspect) {
+      if (changedField === 'w' && cur.wPt > 0.1) nh = ((nw * view.baseW) * (cur.hPt / cur.wPt)) / view.baseH;
+      else if (changedField === 'h' && cur.hPt > 0.1) nw = ((nh * view.baseH) * (cur.wPt / cur.hPt)) / view.baseW;
+    }
     const rotDeg = clamp(parseFloat(el.inpSelRot.value) || 0, -180, 180);
 
     pushUndo(state.selectedPageIdx);
-    const dx = nx - cur.nx;
-    const dy = ny - cur.ny;
     const sx = cur.nw > 0.0001 ? nw / cur.nw : 1;
     const sy = cur.nh > 0.0001 ? nh / cur.nh : 1;
+    const fromBox = { x: cur.nx, y: cur.ny, w: cur.nw, h: cur.nh };
+    const toBox = { x: nx, y: ny, w: nw, h: nh };
 
-    if (selAnnos.length === 1) {
-      const a = selAnnos[0];
-      a.rot = rotDeg;
+    for (const a of selAnnos) {
+      if (selAnnos.length === 1) a.rot = rotDeg;
       if (a.type === 'text') {
-        a.x = nx;
-        a.y = ny;
+        a.x = nx + (a.x - cur.nx) * sx;
+        a.y = ny + (a.y - cur.ny) * sy;
         if (Math.abs(sy - 1) > 0.015) a.size = clamp(Math.round((a.size || 14) * sy * 2) / 2, 4, 300);
+        if (a.boxW) a.boxW *= sx;
       } else if (a.type === 'path' && a.nodes) {
-        a.nodes = transformNodesBox(a.nodes, { x: cur.nx, y: cur.ny, w: cur.nw, h: cur.nh }, { x: nx, y: ny, w: nw, h: nh });
+        a.nodes = transformNodesBox(a.nodes, fromBox, toBox);
       } else if (a.type === 'pen' && a.pts) {
         a.pts = a.pts.map(([px, py]) => [nx + (px - cur.nx) * sx, ny + (py - cur.ny) * sy]);
-      } else if (a.type === 'arrow') {
+      } else if (a.type === 'arrow' || a.type === 'line') {
         a.x1 = nx + (a.x1 - cur.nx) * sx; a.y1 = ny + (a.y1 - cur.ny) * sy;
         a.x2 = nx + (a.x2 - cur.nx) * sx; a.y2 = ny + (a.y2 - cur.ny) * sy;
       } else {
-        a.x = nx; a.y = ny; a.w = nw; a.h = nh;
-      }
-    } else {
-      for (const a of selAnnos) {
-        if (a.type === 'path' && a.nodes) {
-          a.nodes = translateNodes(a.nodes, dx, dy);
-        } else if (a.type === 'pen' && a.pts) {
-          a.pts = a.pts.map(([px, py]) => [px + dx, py + dy]);
-        } else if (a.type === 'arrow') {
-          a.x1 += dx; a.y1 += dy; a.x2 += dx; a.y2 += dy;
-        } else {
-          a.x += dx; a.y += dy;
-        }
+        a.x = nx + (a.x - cur.nx) * sx;
+        a.y = ny + (a.y - cur.ny) * sy;
+        a.w = (a.w || 0.05) * sx;
+        a.h = (a.h || 0.05) * sy;
       }
     }
     drawAnnotationsForPage(state.selectedPageIdx);
@@ -1420,8 +1563,17 @@
   }
 
   function shapeAnnoToPathNodes(a) {
+    if (a.type === 'line' || a.type === 'arrow') {
+      return [{ cmd: 'M', x: a.x1, y: a.y1 }, { cmd: 'L', x: a.x2, y: a.y2 }];
+    }
+    if (a.type === 'pen' && a.pts && a.pts.length >= 2) {
+      return (ST && ST.freehandPointsToBezierNodes) ? ST.freehandPointsToBezierNodes(a.pts, 0.0022) : a.pts.map((p, i) => ({ cmd: i === 0 ? 'M' : 'L', x: p[0], y: p[1] }));
+    }
     const x = Math.min(a.x, a.x + a.w), y = Math.min(a.y, a.y + a.h);
     const w = Math.max(0.004, Math.abs(a.w)), h = Math.max(0.004, Math.abs(a.h));
+    if (a.type === 'rect' && a.cornerRadius && a.cornerRadius > 0.005 && ST && ST.makeRoundedRectNodes) {
+      return ST.makeRoundedRectNodes(x, y, w, h, a.cornerRadius);
+    }
     if (a.type === 'ellipse') {
       const cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
       const kx = rx * 0.55228475, ky = ry * 0.55228475;
@@ -1444,7 +1596,7 @@
   }
 
   async function ensurePageObjectsScanned(pageIdx) {
-    if (!PE || !state.originalPdfBytes || !state.pdfDoc || pageIdx < 0 || pageIdx >= state.pageCount) return null;
+    if (!PE || !state.originalPdfBytes || !state.pdfDoc || state.pdfIsEncrypted || pageIdx < 0 || pageIdx >= state.pageCount) return null;
     if (state.pageObjects[pageIdx]) return state.pageObjects[pageIdx];
     if (state.pageScanPromises[pageIdx]) return state.pageScanPromises[pageIdx];
     const p = (async () => {
@@ -1475,6 +1627,11 @@
     return objs.texts.filter((t) => !promoted.has(t.id));
   }
 
+  function isNativeLocked(pageIdx, id) {
+    const s = state.lockedNativeIds[pageIdx];
+    return !!(s && s.has(id));
+  }
+
   function getEffectiveNativeImages(pageIdx) {
     const objs = state.pageObjects[pageIdx];
     if (!objs || !objs.images) return [];
@@ -1483,12 +1640,21 @@
     for (const img of objs.images) {
       const ed = edits[img.id];
       if (ed && (ed.deleted || ed.replaced)) continue;
+      const baseBox = (ed && ed.newBox) ? { ...ed.newBox } : { x: img.x, y: img.y, w: img.w, h: img.h };
+      const cn = ed && ed.cropNorm ? { ...ed.cropNorm } : null;
+      const visBox = cn
+        ? { x: baseBox.x + cn.x * baseBox.w, y: baseBox.y + cn.y * baseBox.h, w: cn.w * baseBox.w, h: cn.h * baseBox.h }
+        : baseBox;
       out.push({
         ...img,
-        curBox: (ed && ed.newBox) ? { ...ed.newBox } : { x: img.x, y: img.y, w: img.w, h: img.h },
+        fullBox: baseBox,
+        curBox: visBox,
+        cropNorm: cn,
+        clipShape: (ed && ed.clipShape) || 'rect',
         rot: (ed && ed.rot) || 0,
         flipH: !!(ed && ed.flipH),
-        flipV: !!(ed && ed.flipV)
+        flipV: !!(ed && ed.flipV),
+        locked: isNativeLocked(pageIdx, img.id)
       });
     }
     return out;
@@ -1509,9 +1675,11 @@
         fillHex: (ed && ed.fillHex) || p.fillHex,
         strokeHex: (ed && ed.strokeHex) || p.strokeHex,
         lineWidthPt: (ed && ed.lineWidthPt) || p.lineWidthPt,
+        strokeDash: (ed && ed.strokeDash) || 'solid',
         hasFill: (ed && ed.hasFill !== undefined) ? ed.hasFill : p.hasFill,
         hasStroke: (ed && ed.hasStroke !== undefined) ? ed.hasStroke : p.hasStroke,
         rot: (ed && ed.rot) || 0,
+        locked: isNativeLocked(pageIdx, p.id),
         curBox: computeNodesBox(nodes)
       });
     }
@@ -1603,7 +1771,9 @@
   function hitTestNativeImage(pageIdx, nx, ny) {
     const imgs = getEffectiveNativeImages(pageIdx);
     for (let i = imgs.length - 1; i >= 0; i--) {
-      const im = imgs[i], b = im.curBox;
+      const im = imgs[i];
+      if (im.locked) continue;
+      const b = im.curBox;
       if (nx >= b.x - 0.003 && nx <= b.x + b.w + 0.003 && ny >= b.y - 0.003 && ny <= b.y + b.h + 0.003) return im;
     }
     return null;
@@ -1616,6 +1786,7 @@
     const sh = (view && view.stageH) || 900;
     const candidates = [];
     for (const p of paths) {
+      if (p.locked) continue;
       const b = p.curBox;
       const isThin = !p.hasFill || (b.w * sw < 10) || (b.h * sh < 10);
       const padPx = isThin ? 4.5 : 2.0;
@@ -2186,20 +2357,82 @@
     }
   }
 
+  function promptPdfPassword(fileName, isWrongRetry) {
+    return new Promise((resolve) => {
+      if (!el.modalPdfPassword || !el.inpPdfPass) { resolve(null); return; }
+      if (el.lblPdfPassMeta) el.lblPdfPassMeta.textContent = `Το αρχείο «${fileName || 'PDF'}» προστατεύεται με κωδικό πρόσβασης.`;
+      if (el.lblPdfPassErr) el.lblPdfPassErr.hidden = !isWrongRetry;
+      el.inpPdfPass.type = 'password';
+      el.inpPdfPass.value = '';
+      openModal(el.modalPdfPassword);
+
+      const cleanup = () => {
+        el.btnSubmitPdfPass.removeEventListener('click', onOk);
+        el.btnCancelPdfPass.removeEventListener('click', onCancel);
+        el.btnCancelPdfPassX.removeEventListener('click', onCancel);
+        el.inpPdfPass.removeEventListener('keydown', onKey);
+        el.btnTogglePdfPassVis.removeEventListener('click', onToggleVis);
+      };
+      const onOk = () => {
+        const val = el.inpPdfPass.value;
+        cleanup();
+        closeModal(el.modalPdfPassword);
+        resolve(val);
+      };
+      const onCancel = () => {
+        cleanup();
+        closeModal(el.modalPdfPassword);
+        resolve(null);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); onOk(); }
+        else if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
+      };
+      const onToggleVis = () => {
+        el.inpPdfPass.type = el.inpPdfPass.type === 'password' ? 'text' : 'password';
+        el.inpPdfPass.focus();
+      };
+      el.btnSubmitPdfPass.addEventListener('click', onOk);
+      el.btnCancelPdfPass.addEventListener('click', onCancel);
+      el.btnCancelPdfPassX.addEventListener('click', onCancel);
+      el.inpPdfPass.addEventListener('keydown', onKey);
+      el.btnTogglePdfPassVis.addEventListener('click', onToggleVis);
+    });
+  }
+
   // ==========================================================================
   // PDF LOADING & CONTINUOUS VIRTUALIZED MULTI-PAGE RENDERER
   // ==========================================================================
   async function loadPdfBytes(bytes, fileName, options = {}) {
     if (!window.pdfjsLib) {
       showToast('Σφάλμα: Δεν φορτώθηκε η μηχανή pdf.js');
-      return;
+      return false;
     }
     commitInlineEditor(false);
+    const restored = options._restoreTab || null;
+    let usedPassword = (restored && restored.pdfPassword) || options.password || null;
+    let passwordCancelled = false;
+    let isEncryptedDoc = !!(restored && restored.pdfIsEncrypted);
+
     try {
       setStatus('Φόρτωση PDF…');
-      // Load new document FIRST before releasing old doc so a bad file never blanks the active PDF!
+      // Load new document FIRST before releasing old doc so a bad/cancelled file NEVER blanks the active PDF!
       const copy = new Uint8Array(bytes);
-      const loadingTask = window.pdfjsLib.getDocument({ isEvalSupported: false, data: copy.slice() });
+      const docOpts = { isEvalSupported: false, data: copy.slice() };
+      if (usedPassword) docOpts.password = usedPassword;
+      const loadingTask = window.pdfjsLib.getDocument(docOpts);
+      loadingTask.onPassword = async (updatePassword, reason) => {
+        isEncryptedDoc = true;
+        const isRetry = reason === (window.pdfjsLib.PasswordResponses ? window.pdfjsLib.PasswordResponses.INCORRECT_PASSWORD : 2);
+        const entered = await promptPdfPassword(fileName || state.fileName, isRetry);
+        if (entered === null) {
+          passwordCancelled = true;
+          try { loadingTask.destroy(); } catch (_) {}
+          return;
+        }
+        usedPassword = entered;
+        updatePassword(entered);
+      };
       const doc = await loadingTask.promise;
 
       const prevDoc = state.pdfDoc;
@@ -2213,14 +2446,18 @@
         try { prevDoc.destroy(); } catch (_) {}
       }
 
-      state.originalPdfBytes = copy;
+      if (options.newTab) state.activeTabId = null;
+
+      state.originalPdfBytes = restored ? restored.originalPdfBytes : copy;
       state.pdfBytes = copy;
       state.pdfDoc = doc;
+      state.pdfPassword = usedPassword;
+      state.pdfIsEncrypted = isEncryptedDoc;
       state.prepressScanId++;
       state.prepress = null;
       state.prepressScanning = true;
-      state.pdfMutations = {};
-      state.pageObjects = {};
+      state.pdfMutations = restored ? restored.pdfMutations : {};
+      state.pageObjects = restored ? restored.pageObjects : {};
       state.pageScanPromises = {};
       state.selectedNativeObj = null;
       state.selectedNativeObjs = [];
@@ -2231,8 +2468,8 @@
       state.fileName = ensurePdfExt(fileName || state.fileName);
       state.hasDiskPath = !!options.hasDiskPath;
       state.pageCount = doc.numPages;
-      state.pageRotations = Array.from({ length: doc.numPages }, () => 0);
-      state.currentPage = clamp(options.keepPage || 1, 1, doc.numPages);
+      state.pageRotations = restored && restored.pageRotations ? restored.pageRotations : Array.from({ length: doc.numPages }, () => 0);
+      state.currentPage = clamp((restored ? restored.currentPage : options.keepPage) || 1, 1, doc.numPages);
       state.selectedIds = [];
       state.selectedPageIdx = -1;
       state.measureLine = null;
@@ -2241,24 +2478,44 @@
       state.searchIdx = -1;
       el.lblSearchCount.textContent = '';
 
-      if (!options.keepAnnotations) {
+      if (restored) {
+        state.annotations = restored.annotations;
+        state.undoStack = restored.undoStack;
+        state.redoStack = restored.redoStack;
+        state.guides = restored.guides || {};
+        state.lockedNativeIds = restored.lockedNativeIds || {};
+        state.nativeGroups = restored.nativeGroups || {};
+        state.watermark = restored.watermark || null;
+        state.pageNumbers = restored.pageNumbers || null;
+        state.sourceFormat = restored.sourceFormat || 'PDF';
+        state.saveFormat = restored.saveFormat || 'pdf';
+        state.docMeta = restored.docMeta || { title: state.fileName.replace(/\.pdf$/i, ''), author: BRAND_AUTHOR };
+        state.dirty = !!restored.dirty;
+        state.zoom = restored.zoom || 1;
+        state.fitWidth = restored.fitWidth !== undefined ? restored.fitWidth : true;
+      } else if (!options.keepAnnotations) {
         state.annotations = Array.from({ length: doc.numPages }, () => []);
         state.undoStack = Array.from({ length: doc.numPages }, () => []);
         state.redoStack = Array.from({ length: doc.numPages }, () => []);
+        state.guides = {};
+        state.lockedNativeIds = {};
+        state.nativeGroups = {};
         state.watermark = null;
         state.pageNumbers = null;
         state.dirty = !!options.markDirty;
       }
 
-      try {
-        const meta = await doc.getMetadata();
-        const info = (meta && meta.info) || {};
-        state.docMeta = {
-          title: info.Title || state.fileName.replace(/\.pdf$/i, ''),
-          author: info.Author || BRAND_AUTHOR
-        };
-      } catch (_) {
-        state.docMeta = { title: state.fileName.replace(/\.pdf$/i, ''), author: BRAND_AUTHOR };
+      if (!restored) {
+        try {
+          const meta = await doc.getMetadata();
+          const info = (meta && meta.info) || {};
+          state.docMeta = {
+            title: info.Title || state.fileName.replace(/\.pdf$/i, ''),
+            author: info.Author || BRAND_AUTHOR
+          };
+        } catch (_) {
+          state.docMeta = { title: state.fileName.replace(/\.pdf$/i, ''), author: BRAND_AUTHOR };
+        }
       }
 
       // Calm Clean Studio Topbar (Edit Ribbon stays HIDDEN until user clicks "Επεξεργασία"!)
@@ -2299,7 +2556,7 @@
       el.inpPageNum.max = String(state.pageCount);
       el.inpPageNum.value = String(state.currentPage);
 
-      await buildAllPageStages(true);
+      await buildAllPageStages(restored ? restored.fitWidth : true);
       if (state.currentPage > 1) goToPage(state.currentPage, false);
       else el.deskViewport.scrollTop = 0;
 
@@ -2307,23 +2564,242 @@
       refreshCommentsUI();
       updateUndoButtons();
       updateFooterSummary();
+      registerOrUpdateActiveTab(!!options.newTab);
 
-      // Kick off lightweight non-blocking Prepress & Preflight scan!
-      runPrepressScan(copy);
+      if (isEncryptedDoc && !restored) {
+        showToast('Ξεκλειδώθηκε το προστατευμένο PDF επιτυχώς!', 2200);
+      }
+
+      // Kick off lightweight non-blocking Prepress & Preflight scan (skip raw encrypted streams)!
+      if (!isEncryptedDoc) {
+        runPrepressScan(copy);
+      } else {
+        state.prepressScanning = false;
+        updatePrepressBadges();
+      }
+      return true;
     } catch (err) {
+      if (passwordCancelled) {
+        setStatus(state.pdfDoc ? `${state.fileName}` : 'Ακυρώθηκε το άνοιγμα');
+        showToast('Ακυρώθηκε το άνοιγμα του προστατευμένου PDF', 2000);
+        return false;
+      }
       console.error('loadPdfBytes error:', err);
-      showToast('Αδυναμία ανοίγματος PDF (ίσως είναι προστατευμένο ή κατεστραμμένο).');
+      showToast('Αδυναμία ανοίγματος PDF (λάθος κωδικός ή κατεστραμμένο αρχείο).');
       setStatus('Σφάλμα φόρτωσης PDF');
+      return false;
     }
   }
 
-  async function createBlankA4Pdf() {
+  // ==========================================================================
+  // MULTI-DOCUMENT TABS MANAGER (Open 2, 3+ CDR/PDF/AI/EPS/SVG Files Together!)
+  // ==========================================================================
+  function captureActiveTabSnapshot() {
+    if (!state.activeTabId || !state.pdfDoc) return;
+    const tab = state.tabs.find((t) => t.id === state.activeTabId);
+    if (!tab) return;
+    Object.assign(tab, {
+      fileName: state.fileName,
+      sourceFormat: state.sourceFormat || 'PDF',
+      saveFormat: state.saveFormat || 'pdf',
+      hasDiskPath: !!state.hasDiskPath,
+      pdfPassword: state.pdfPassword || null,
+      pdfIsEncrypted: !!state.pdfIsEncrypted,
+      originalPdfBytes: state.originalPdfBytes,
+      pdfBytes: state.pdfBytes,
+      pageCount: state.pageCount,
+      currentPage: state.currentPage,
+      zoom: state.zoom,
+      fitWidth: state.fitWidth,
+      editMode: state.editMode,
+      pageRotations: state.pageRotations,
+      pdfMutations: state.pdfMutations,
+      pageObjects: state.pageObjects,
+      annotations: state.annotations,
+      undoStack: state.undoStack,
+      redoStack: state.redoStack,
+      guides: state.guides,
+      lockedNativeIds: state.lockedNativeIds,
+      nativeGroups: state.nativeGroups,
+      watermark: state.watermark,
+      pageNumbers: state.pageNumbers,
+      docMeta: state.docMeta,
+      dirty: !!state.dirty
+    });
+  }
+
+  function registerOrUpdateActiveTab(forceNew) {
+    let tab = (!forceNew && state.activeTabId) ? state.tabs.find((t) => t.id === state.activeTabId) : null;
+    if (!tab) {
+      tab = { id: 'tab_' + uid() };
+      state.tabs.push(tab);
+      state.activeTabId = tab.id;
+    }
+    captureActiveTabSnapshot();
+    renderDocTabs();
+  }
+
+  function renderDocTabs() {
+    if (!el.docTabsBar || !el.docTabsList) return;
+    const hasTabs = state.tabs.length > 0;
+    el.docTabsBar.hidden = !hasTabs;
+    if (!hasTabs) return;
+    el.docTabsList.innerHTML = '';
+    for (const tab of state.tabs) {
+      const isAct = tab.id === state.activeTabId;
+      if (isAct) {
+        tab.fileName = state.fileName;
+        tab.dirty = !!state.dirty;
+        tab.sourceFormat = state.sourceFormat || tab.sourceFormat || 'PDF';
+      }
+      const btn = document.createElement('div');
+      btn.className = 'doc-tab' + (isAct ? ' active' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(isAct));
+      btn.dataset.tabId = tab.id;
+      const fmt = String(tab.sourceFormat || 'PDF').replace(/[^A-Z0-9]/gi, '').slice(0, 4).toUpperCase() || 'PDF';
+      const lockHtml = tab.pdfIsEncrypted ? '<span title="Προστατευμένο PDF" style="font-size:10px;">🔒</span>' : '';
+      const dirtyHtml = tab.dirty ? '<span class="doc-tab-dirty" title="Μη αποθηκευμένες αλλαγές"></span>' : '';
+      btn.innerHTML = `<span class="doc-tab-fmt">${fmt}</span>${lockHtml}<span class="doc-tab-name" title="${tab.fileName}">${tab.fileName}</span>${dirtyHtml}<button type="button" class="doc-tab-close" title="Κλείσιμο καρτέλας (Ctrl+W)" aria-label="Κλείσιμο">✕</button>`;
+      btn.addEventListener('click', (e) => {
+        if (e.target && e.target.closest && e.target.closest('.doc-tab-close')) {
+          e.stopPropagation();
+          closeTab(tab.id);
+          return;
+        }
+        switchToTab(tab.id);
+      });
+      btn.addEventListener('auxclick', (e) => {
+        if (e.button === 1) { e.preventDefault(); closeTab(tab.id); }
+      });
+      el.docTabsList.appendChild(btn);
+    }
+  }
+
+  async function switchToTab(tabId) {
+    if (!tabId || tabId === state.activeTabId) return false;
+    const target = state.tabs.find((t) => t.id === tabId);
+    if (!target) return false;
+    commitInlineEditor(true);
+    if (state.cropState) cancelImageCrop();
+    if (state.tool === 'bezierpen') commitBezierPen(false);
+    captureActiveTabSnapshot();
+    state.activeTabId = target.id;
+    await loadPdfBytes(target.pdfBytes, target.fileName, {
+      _restoreTab: target,
+      hasDiskPath: target.hasDiskPath,
+      keepPage: target.currentPage,
+      keepEditMode: target.editMode,
+      markDirty: target.dirty
+    });
+    if (target.editMode && !state.editMode) setEditMode(true);
+    else if (state.editMode) {
+      el.btnEditMode.classList.add('active');
+      el.btnEditMode.setAttribute('aria-pressed', 'true');
+      el.toolStrip.hidden = false;
+      el.editDimBar.hidden = false;
+      if (el.leftToolDock) el.leftToolDock.hidden = false;
+      if (el.swatchDock) el.swatchDock.hidden = false;
+      syncRulersUI();
+      syncSwatchDockUI();
+      updateDimensionsUI();
+      if (!state.pdfIsEncrypted) {
+        ensurePageObjectsScanned(state.currentPage - 1).then(() => { refreshDocumentSwatches(); if (el.layersRail && !el.layersRail.hidden) renderLayersPanel(); });
+      }
+    }
+    renderDocTabs();
+    return true;
+  }
+
+  async function closeTab(tabId) {
+    const targetId = tabId || state.activeTabId;
+    const idx = state.tabs.findIndex((t) => t.id === targetId);
+    if (idx < 0) return false;
+    const wasActive = targetId === state.activeTabId;
+    state.tabs.splice(idx, 1);
+
+    if (!wasActive) {
+      renderDocTabs();
+      return true;
+    }
+
+    if (state.tabs.length > 0) {
+      const nextTab = state.tabs[Math.min(idx, state.tabs.length - 1)];
+      state.activeTabId = null;
+      await switchToTab(nextTab.id);
+      return true;
+    }
+
+    commitInlineEditor(false);
+    if (state.cropState) cancelImageCrop();
+    if (state.pageObserver) { state.pageObserver.disconnect(); state.pageObserver = null; }
+    for (const pv of state.pageViews) {
+      if (pv.renderTask) { try { pv.renderTask.cancel(); } catch (_) {} }
+      if (pv.pdfCanvas) { pv.pdfCanvas.width = 0; pv.pdfCanvas.height = 0; }
+      if (pv.annoCanvas) { pv.annoCanvas.width = 0; pv.annoCanvas.height = 0; }
+    }
+    if (state.pdfDoc) { try { state.pdfDoc.destroy(); } catch (_) {} }
+    state.pdfDoc = null;
+    state.pdfBytes = null;
+    state.originalPdfBytes = null;
+    state.pdfPassword = null;
+    state.pdfIsEncrypted = false;
+    state.activeTabId = null;
+    state.pageViews = [];
+    state.pageCount = 0;
+    state.dirty = false;
+    state.editMode = false;
+    clearSelection();
+    el.pagesContainer.innerHTML = '';
+    document.body.classList.remove('has-doc');
+    el.emptyState.hidden = false;
+    el.stageWrap.hidden = true;
+    el.docTabsBar.hidden = true;
+    el.navControls.hidden = true;
+    el.btnToggleThumbs.hidden = true;
+    el.thumbRail.hidden = true;
+    el.btnOpenPdf.hidden = false;
+    el.btnImgsToPdf.hidden = false;
+    el.btnEditMode.hidden = true;
+    el.btnTogglePrepress.hidden = true;
+    el.moreMenuWrap.hidden = true;
+    if (el.btnExportTop) el.btnExportTop.hidden = true;
+    el.btnSaveOpen.hidden = true;
+    el.toolStrip.hidden = true;
+    el.editDimBar.hidden = true;
+    if (el.leftToolDock) el.leftToolDock.hidden = true;
+    if (el.swatchDock) el.swatchDock.hidden = true;
+    if (el.layersRail) el.layersRail.hidden = true;
+    closePrepressRail();
+    el.docFileName.textContent = '';
+    document.title = 'NillyDoc Pro — Prepress PDF Studio | Nilly graphics';
+    setStatus('Έτοιμο · 100% τοπική επεξεργασία');
+    return true;
+  }
+
+  async function openFilesInTabs(files) {
+    const list = Array.from(files || []).filter(Boolean);
+    if (!list.length) return;
+    let opened = 0;
+    for (const f of list) {
+      await openDesignOrPdfBytes(new Uint8Array(await f.arrayBuffer()), f.name, { hasDiskPath: false, newTab: true });
+      opened++;
+    }
+    if (opened > 1) showToast(`Άνοιξαν ${opened} αρχεία σε ξεχωριστές καρτέλες`, 2200);
+  }
+
+  async function createBlankA4Pdf(opts = {}) {
+    if (opts.newTab !== false && state.pdfDoc && state.activeTabId) {
+      captureActiveTabSnapshot();
+    }
     const doc = await window.PDFLib.PDFDocument.create();
     doc.addPage([595.28, 841.89]);
     stampPdfMetadata(doc);
     const bytes = await doc.save();
-    await loadPdfBytes(bytes, 'NillyDoc_A4.pdf', { hasDiskPath: false, markDirty: true });
-    showToast('Δημιουργήθηκε κενό έγγραφο A4');
+    const num = state.tabs.length + 1;
+    await loadPdfBytes(bytes, num > 1 ? `NillyDoc_A4_${num}.pdf` : 'NillyDoc_A4.pdf', { hasDiskPath: false, markDirty: true, newTab: true, keepEditMode: true });
+    if (!state.editMode) setEditMode(true);
+    showToast('Δημιουργήθηκε κενό έγγραφο A4 σε νέα καρτέλα');
   }
 
   function computeAutoFitZoom(baseW, baseH) {
@@ -3166,7 +3642,7 @@
         h: Math.max(6, Math.abs(a.h) * H)
       };
     }
-    if (a.type === 'arrow') {
+    if (a.type === 'arrow' || a.type === 'line') {
       const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H;
       return { x: Math.min(x1, x2) - 8 * sf, y: Math.min(y1, y2) - 8 * sf, w: Math.abs(x2 - x1) + 16 * sf, h: Math.abs(y2 - y1) + 16 * sf };
     }
@@ -3314,6 +3790,7 @@
     const ptSf = W / pageBaseW;
 
     for (const a of list) {
+      if (a.hidden) continue;
       if (opts.hideId && a.id === opts.hideId) continue;
       if (a.type === 'note') {
         if (opts.embedNotes) drawEmbeddedStickyNote(ctx, a, W, H, sf);
@@ -3324,14 +3801,33 @@
       if (a.opacity !== undefined && a.opacity < 100) {
         ctx.globalAlpha = clamp(a.opacity / 100, 0.05, 1);
       }
+      if (a.blendMode === 'multiply') {
+        ctx.globalCompositeOperation = 'multiply';
+      }
+      if (a.shadow && a.type !== 'text') {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+        ctx.shadowBlur = Math.max(4, 10 * ptSf);
+        ctx.shadowOffsetX = 2.5 * ptSf;
+        ctx.shadowOffsetY = 3.5 * ptSf;
+      }
 
-      // Optional Rotation around item center
-      if (a.rot && Math.abs(a.rot) > 0.1) {
+      // Optional Rotation & True Horizontal/Vertical Mirror Flip around item center!
+      const needRot = a.rot && Math.abs(a.rot) > 0.1;
+      const needFlip = !!(a.flipH || a.flipV);
+      if (needRot || needFlip) {
         const mb = measureAnnoBox(ctx, a, W, H, pageBaseW);
         ctx.translate(mb.x + mb.w / 2, mb.y + mb.h / 2);
-        ctx.rotate((a.rot * Math.PI) / 180);
+        if (needRot) ctx.rotate((a.rot * Math.PI) / 180);
+        if (needFlip) ctx.scale(a.flipH ? -1 : 1, a.flipV ? -1 : 1);
         ctx.translate(-(mb.x + mb.w / 2), -(mb.y + mb.h / 2));
       }
+
+      const applyDash = (lw) => {
+        if (ST && ST.strokeDashArray && a.strokeDash && a.strokeDash !== 'solid') {
+          ctx.setLineDash(ST.strokeDashArray(a.strokeDash, lw));
+          if (a.strokeDash === 'dotted') ctx.lineCap = 'round';
+        }
+      };
 
       if (a.type === 'whiteout') {
         const bx = Math.min(a.x, a.x + a.w) * W, by = Math.min(a.y, a.y + a.h) * H;
@@ -3347,8 +3843,15 @@
         const bw = Math.abs(a.w) * W, bh = Math.abs(a.h) * H;
         const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
         const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
-        if (fCol) { ctx.fillStyle = fCol; ctx.fillRect(bx, by, bw, bh); }
-        if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.strokeRect(bx, by, bw, bh); }
+        const lw = Math.max(1, (a.stroke || 2) * ptSf);
+        if (a.cornerRadius && a.cornerRadius > 0.005 && ST && ST.applyRoundedRectClipPath) {
+          ST.applyRoundedRectClipPath(ctx, bx, by, bw, bh, a.cornerRadius);
+          if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
+          if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = lw; applyDash(lw); ctx.stroke(); }
+        } else {
+          if (fCol) { ctx.fillStyle = fCol; ctx.fillRect(bx, by, bw, bh); }
+          if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = lw; applyDash(lw); ctx.strokeRect(bx, by, bw, bh); }
+        }
       } else if (a.type === 'ellipse') {
         const bx = Math.min(a.x, a.x + a.w) * W, by = Math.min(a.y, a.y + a.h) * H;
         const bw = Math.abs(a.w) * W, bh = Math.abs(a.h) * H;
@@ -3356,38 +3859,51 @@
         ctx.ellipse(bx + bw / 2, by + bh / 2, Math.max(1, bw / 2), Math.max(1, bh / 2), 0, 0, Math.PI * 2);
         const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
         const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+        const lw = Math.max(1, (a.stroke || 2) * ptSf);
         if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
-        if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.stroke(); }
+        if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = lw; applyDash(lw); ctx.stroke(); }
       } else if ((a.type === 'roundrect' || a.type === 'polygon' || a.type === 'star') && ST) {
         const nodes = a.type === 'roundrect'
-          ? ST.makeRoundedRectNodes(a.x, a.y, a.w, a.h, 0.16)
+          ? ST.makeRoundedRectNodes(a.x, a.y, a.w, a.h, a.cornerRadius || 0.16)
           : ST.makePolygonNodes(a.x, a.y, a.w, a.h, a.type === 'star' ? 5 : 6, a.type === 'star' ? 0.44 : 1.0);
         if (nodes) {
           traceNodesOnCtx(ctx, nodes, W, H);
           const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
           const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+          const lw = Math.max(1, (a.stroke || 2) * ptSf);
           if (fCol) { ctx.fillStyle = fCol; ctx.fill(); }
-          if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf); ctx.lineJoin = 'round'; ctx.stroke(); }
+          if (sCol) { ctx.strokeStyle = sCol; ctx.lineWidth = lw; ctx.lineJoin = 'round'; applyDash(lw); ctx.stroke(); }
         }
       } else if (a.type === 'path' && a.nodes && a.nodes.length >= 2) {
         traceNodesOnCtx(ctx, a.nodes, W, H);
         const fCol = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
         const sCol = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+        const lw = Math.max(1, (a.stroke || 2) * ptSf);
         if (fCol) { ctx.fillStyle = fCol; ctx.fill(a.evenOdd ? 'evenodd' : 'nonzero'); }
         if (sCol) {
           ctx.strokeStyle = sCol;
-          ctx.lineWidth = Math.max(1, (a.stroke || 2) * ptSf);
+          ctx.lineWidth = lw;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
+          applyDash(lw);
           ctx.stroke();
         }
+      } else if (a.type === 'line') {
+        const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H;
+        const lw = Math.max(1, (a.stroke || 2) * ptSf);
+        ctx.strokeStyle = a.strokeColor || a.color || '#000000';
+        ctx.lineWidth = lw; ctx.lineCap = 'round';
+        applyDash(lw);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       } else if (a.type === 'arrow') {
         const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H;
         const lw = Math.max(1.5, (a.stroke || 2.5) * ptSf);
         ctx.strokeStyle = a.color || '#DC2626';
         ctx.fillStyle = a.color || '#DC2626';
         ctx.lineWidth = lw; ctx.lineCap = 'round';
+        applyDash(lw);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.setLineDash([]);
         const angle = Math.atan2(y2 - y1, x2 - x1);
         const head = Math.max(10 * ptSf, lw * 4.0);
         ctx.beginPath();
@@ -3396,9 +3912,11 @@
         ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6.5), y2 - head * Math.sin(angle + Math.PI / 6.5));
         ctx.closePath(); ctx.fill();
       } else if (a.type === 'pen' && a.pts && a.pts.length > 1) {
+        const lw = Math.max(1.2, (a.stroke || 2.5) * ptSf);
         ctx.strokeStyle = a.color || '#DC2626';
-        ctx.lineWidth = Math.max(1.2, (a.stroke || 2.5) * ptSf);
+        ctx.lineWidth = lw;
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        applyDash(lw);
         ctx.beginPath();
         ctx.moveTo(a.pts[0][0] * W, a.pts[0][1] * H);
         for (let i = 1; i < a.pts.length; i++) ctx.lineTo(a.pts[i][0] * W, a.pts[i][1] * H);
@@ -3444,7 +3962,17 @@
         const img = opts.preloadedImages ? opts.preloadedImages.get(a.src) : getCachedImage(a.src);
         if (img && img.complete && img.naturalWidth > 0) {
           const bx = Math.min(a.x, a.x + a.w) * W, by = Math.min(a.y, a.y + a.h) * H;
-          ctx.drawImage(img, bx, by, Math.abs(a.w) * W, Math.abs(a.h) * H);
+          const bw = Math.abs(a.w) * W, bh = Math.abs(a.h) * H;
+          if (a.clipShape === 'ellipse') {
+            ctx.beginPath();
+            ctx.ellipse(bx + bw / 2, by + bh / 2, Math.max(1, bw / 2), Math.max(1, bh / 2), 0, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+          } else if (a.clipShape === 'roundrect' && ST && ST.applyRoundedRectClipPath) {
+            ST.applyRoundedRectClipPath(ctx, bx, by, bw, bh, 0.14);
+            ctx.clip();
+          }
+          ctx.drawImage(img, bx, by, bw, bh);
         }
       }
       ctx.restore();
@@ -3491,9 +4019,15 @@
       ctx.restore();
     }
 
+    // ACTIVE INTERACTIVE IMAGE CROP OVERLAY (v2.5.0!)
+    if (opts.drawOverlays && ST && state.cropState && state.cropState.pageIdx === (opts.pageNum - 1) && opts.view) {
+      ST.drawCropOverlayOnCtx(ctx, state.cropState, W, H, sf, opts.view.baseW, opts.view.baseH, state.unit, fmtDim);
+    }
+
     // ACTIVE SELECTION FRAME FOR OVERLAY ANNOTATIONS (8 Handles + Rotation Lollipop + Live mm HUD!)
+    const cropOnPage = opts.drawOverlays && state.cropState && state.cropState.pageIdx === (opts.pageNum - 1);
     const pointEditOnPage = opts.drawOverlays && state.activePointTarget && state.activePointTarget.pageIdx === (opts.pageNum - 1);
-    if (opts.selectedIds && opts.selectedIds.length && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'anno')) {
+    if (!cropOnPage && opts.selectedIds && opts.selectedIds.length && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'anno')) {
       const selItems = list.filter((it) => opts.selectedIds.includes(it.id) && it.type !== 'note');
       if (selItems.length) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3542,7 +4076,7 @@
     }
 
     // ACTIVE SELECTION FRAME FOR NATIVE PDF/CDR/AI OBJECTS (Single & Multi-Select — 8 Handles + Rotate + 60fps EvenOdd Drag Preview!)
-    if (opts.drawOverlays && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'native')) {
+    if (!cropOnPage && opts.drawOverlays && opts.view && !(pointEditOnPage && state.activePointTarget.source === 'native')) {
       const selNatives = getSelectedNativeObjects().filter((n) => n && n.pageIdx === (opts.pageNum - 1) && n.curBox);
       if (selNatives.length) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -4429,7 +4963,7 @@
     const pad = Math.max(8, (cv.width / REF_PAGE_WIDTH) * 8);
     for (let i = list.length - 1; i >= 0; i--) {
       const a = list[i];
-      if (a.type === 'note') continue;
+      if (a.type === 'note' || a.locked || a.hidden) continue;
       const b = measureAnnoBox(ctx, a, cv.width, cv.height, view.baseW);
       if (px >= b.x - pad && px <= b.x + b.w + pad && py >= b.y - pad && py <= b.y + b.h + pad) return a;
     }
@@ -4439,6 +4973,7 @@
   function setTool(toolName, keepMode) {
     commitInlineEditor(true);
     if (state.tool === 'bezierpen' && toolName !== 'bezierpen') commitBezierPen(false);
+    if (state.cropState && toolName !== 'crop') cancelImageCrop();
     if (!keepMode && toolName !== 'select' && toolName !== 'measure' && toolName !== 'eyedrop' && !state.editMode) {
       setEditMode(true);
     }
@@ -4448,14 +4983,23 @@
     el.editDimBar.hidden = !(state.editMode || toolName === 'measure');
 
     syncToolStripButtonsUI();
-    if (toolName !== 'select' && toolName !== 'edittext' && toolName !== 'points') clearSelection();
+    if (toolName !== 'select' && toolName !== 'edittext' && toolName !== 'points' && toolName !== 'crop') clearSelection();
     updateDimensionsUI();
     redrawVisibleAnnotations();
 
+    if (toolName === 'crop') {
+      if (!startImageCrop()) {
+        ensurePageObjectsScanned(state.currentPage - 1);
+        showToast('Εργαλείο Περικοπής (C): Κάνε κλικ σε οποιαδήποτε εικόνα για περικοπή & μάσκα');
+      }
+      return;
+    }
     if (toolName === 'sign') openSignModal();
     else if (toolName === 'stamp') openModal(el.modalStamp);
     else if (toolName === 'image') { el.fileInsertImg.value = ''; el.fileInsertImg.click(); }
-    else if (toolName === 'bezierpen') {
+    else if (toolName === 'line') {
+      showToast('Ευθεία Γραμμή (\\): Σύρε στη σελίδα (Shift = κλείδωμα γωνίας 0°/45°/90°)');
+    } else if (toolName === 'bezierpen') {
       showToast('Πένα Bezier (P): Κλικ = ευθεία · Κλικ+Σύρσιμο = καμπύλη · Κλικ στο 1ο σημείο = κλείσιμο · Enter = τέλος');
     } else if (toolName === 'brush') {
       showToast('Πινέλο Vector (B): Ελεύθερη σχεδίαση με αυτόματη εξομάλυνση καμπύλης Bezier (πάχος & χρώμα από την παλέτα)');
@@ -4530,18 +5074,40 @@
     };
 
     const canEditText = !!(single && single.type === 'text');
-    const canEditPoints = !!((single && ['rect', 'ellipse', 'path', 'arrow', 'pen'].includes(single.type)) || (singleNative && singleNative.kind === 'pdf-path'));
+    const canEditPoints = !!((single && ['rect', 'ellipse', 'path', 'arrow', 'line', 'pen'].includes(single.type)) || (singleNative && singleNative.kind === 'pdf-path'));
     const canReplaceImg = !!((single && (single.type === 'image' || single.type === 'sign')) || (singleNative && singleNative.kind === 'pdf-image'));
+    const canToCurves = !!(selAnnos.some((a) => ['rect', 'ellipse', 'arrow', 'line', 'pen'].includes(a.type)));
+    const totalPaths = selAnnos.filter((a) => a.type === 'path' || ['rect', 'ellipse', 'line', 'arrow', 'pen'].includes(a.type)).length
+      + selNatives.filter((n) => n.kind === 'pdf-path').length;
+    const canCombine = totalPaths >= 2;
+    const canBreakApart = !!(
+      (single && single.type === 'path' && ST && ST.splitPathSubpaths(single.nodes).length > 1) ||
+      (singleNative && singleNative.kind === 'pdf-path' && ST && ST.splitPathSubpaths(singleNative.nodes).length > 1)
+    );
+    const totalSelCount = selAnnos.length + selNatives.length;
+    const hasGrouped = selAnnos.some((a) => !!a.groupId) || (selNatives.length > 0 && findNativeGroupIndex(pageIdx, selNatives[0].id) >= 0);
+    const hasLocked = getPageAnnos(pageIdx).some((a) => a.locked) || (state.lockedNativeIds[pageIdx] && state.lockedNativeIds[pageIdx].size > 0);
 
     showItem('cut', hasAnySel);
     showItem('copy', hasAnySel);
     showItem('paste', hasClip);
     showItem('duplicate', hasAnySel);
-    showSep('edit', (hasAnySel || hasClip) && (canEditText || canEditPoints || canReplaceImg));
+    showSep('edit', (hasAnySel || hasClip));
 
+    showItem('crop-img', canReplaceImg);
+    showItem('resize-obj', hasAnySel);
     showItem('edit-text', canEditText);
     showItem('edit-points', canEditPoints);
     showItem('replace-img', canReplaceImg);
+    showItem('to-curves', canToCurves);
+    showItem('combine', canCombine);
+    showItem('break-apart', canBreakApart);
+    showSep('group', hasAnySel);
+
+    showItem('group', totalSelCount >= 2);
+    showItem('ungroup', hasGrouped);
+    showItem('lock', hasAnySel);
+    showItem('step-repeat', hasAnySel);
     showSep('xform', hasAnySel);
 
     showItem('flip-h', hasAnySel);
@@ -4551,12 +5117,15 @@
     showItem('center-page', hasAnySel);
     showSep('order', hasAnySel);
 
-    showItem('front', selAnnos.length === 1);
-    showItem('back', selAnnos.length === 1);
+    showItem('to-front', selAnnos.length >= 1);
+    showItem('front', selAnnos.length >= 1);
+    showItem('back', selAnnos.length >= 1);
+    showItem('to-back', selAnnos.length >= 1);
     showItem('swap-fs', hasAnySel);
     showSep('canvas', hasAnySel);
 
     showItem('select-all', true);
+    showItem('unlock-all', !!hasLocked);
     showItem('undo', true);
     showItem('redo', true);
     showItem('export', !hasAnySel);
@@ -4630,6 +5199,51 @@
       el.inpPageNum.value = String(view.pageNum);
       highlightActiveThumb(view.pageNum);
       const pt = getNormPoint(view, e);
+
+      // ACTIVE INTERACTIVE IMAGE CROP MODE (8-Handle Crop Box + Pan + Aspect Ratios!)
+      if (state.cropState && state.cropState.pageIdx === pageIdx && ST) {
+        e.preventDefault();
+        const cs = state.cropState;
+        const cv = view.annoCanvas;
+        const sf = cv.width / REF_PAGE_WIDTH;
+        const cPx = { x: cs.cropBox.x * cv.width, y: cs.cropBox.y * cv.height, w: cs.cropBox.w * cv.width, h: cs.cropBox.h * cv.height };
+        const ch = ST.hitTestCropHandles(pt.x * cv.width, pt.y * cv.height, cPx, sf);
+        if (ch) {
+          cs.dragHandle = ch;
+          cs.dragStart = pt;
+          cs.origCropBox = { ...cs.cropBox };
+          state.dragging = true;
+          state.dragPageIdx = pageIdx;
+          state.dragMode = 'crop-drag';
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+        // Clicked outside crop box -> keep crop bar open without losing work
+        return;
+      }
+
+      // CROP TOOL (`crop` / C): click ANY overlay image OR native PDF image to start cropping immediately!
+      if (state.tool === 'crop') {
+        e.preventDefault();
+        const hitA = hitTestAnno(view, pt.x, pt.y);
+        if (hitA && (hitA.type === 'image' || hitA.type === 'sign')) {
+          setSelectedNativeObjs([]);
+          state.selectedPageIdx = pageIdx;
+          state.selectedIds = [hitA.id];
+          startImageCrop();
+          return;
+        }
+        if (!state.pageObjects[pageIdx]) await ensurePageObjectsScanned(pageIdx);
+        const hitIm = hitTestNativeImage(pageIdx, pt.x, pt.y);
+        if (hitIm) {
+          state.selectedIds = []; state.selectedPageIdx = -1;
+          setSelectedNativeObjs([{ pageIdx, kind: 'pdf-image', id: hitIm.id }]);
+          startImageCrop();
+          return;
+        }
+        showToast('Κάνε κλικ πάνω σε μία εικόνα για περικοπή');
+        return;
+      }
 
       // Eyedropper / CMYK & TAC% Inspector (Left-click = Fill, Shift+Click = Stroke!)
       if (state.tool === 'eyedrop') {
@@ -4930,11 +5544,12 @@
           setSelectedNativeObjs([]);
           state.activePointTarget = null;
           if (e.shiftKey && state.selectedPageIdx === pageIdx) {
-            if (state.selectedIds.includes(hit.id)) state.selectedIds = state.selectedIds.filter((id) => id !== hit.id);
-            else state.selectedIds.push(hit.id);
+            const grpIds = expandOverlayGroupIds(pageIdx, [hit.id]);
+            if (state.selectedIds.includes(hit.id)) state.selectedIds = state.selectedIds.filter((id) => !grpIds.includes(id));
+            else state.selectedIds = Array.from(new Set(state.selectedIds.concat(grpIds)));
           } else if (!state.selectedIds.includes(hit.id) || state.selectedPageIdx !== pageIdx) {
             state.selectedPageIdx = pageIdx;
-            state.selectedIds = [hit.id];
+            state.selectedIds = expandOverlayGroupIds(pageIdx, [hit.id]);
           }
           if (prevSelPage >= 0 && prevSelPage !== pageIdx) drawAnnotationsForPage(prevSelPage);
 
@@ -5074,7 +5689,7 @@
           }
 
           const alreadyInGroup = state.selectedNativeObjs.some((x) => x.id === hitRef.id && x.pageIdx === pageIdx);
-          if (!alreadyInGroup) setSelectedNativeObjs([hitRef]);
+          if (!alreadyInGroup) setSelectedNativeObjs(expandNativeGroupRefs(pageIdx, [hitRef]));
 
           const groupObjs = getSelectedNativeObjects().filter((x) => x.pageIdx === pageIdx);
           if (!ptrUpDuringAsync && groupObjs.length) {
@@ -5212,10 +5827,13 @@
 
       if (state.tool === 'pen' || state.tool === 'brush') {
         const bCol = state.strokeColor || state.color || '#000000';
-        state.draftAnno = { id: uid(), type: 'pen', isBrush: state.tool === 'brush', color: bCol, strokeColor: bCol, stroke: state.tool === 'brush' ? Math.max(1.5, strokeW * 1.4) : strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
+        state.draftAnno = { id: uid(), type: 'pen', isBrush: state.tool === 'brush', color: bCol, strokeColor: bCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: state.tool === 'brush' ? Math.max(1.5, strokeW * 1.4) : strokeW, opacity: state.objOpacity, pts: [[pt.x, pt.y]] };
+      } else if (state.tool === 'line') {
+        const lCol = state.strokeColor || state.color || '#000000';
+        state.draftAnno = { id: uid(), type: 'line', color: lCol, strokeColor: lCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else if (state.tool === 'arrow') {
         const aCol = state.strokeColor || state.color || '#DC2626';
-        state.draftAnno = { id: uid(), type: 'arrow', color: aCol, stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+        state.draftAnno = { id: uid(), type: 'arrow', color: aCol, strokeDash: state.strokeDash || 'solid', shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal', stroke: strokeW, opacity: state.objOpacity, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
       } else if (state.tool === 'whiteout') {
         const bgSample = samplePixelRgb(view, pt.x, pt.y);
         const coverCol = (bgSample && (state.color === '#000000' || state.color === '#FFFFFF')) ? bgSample.hex : state.color;
@@ -5227,7 +5845,10 @@
           id: uid(), type: state.tool,
           color: state.tool === 'highlight' && state.color === '#000000' ? '#EAB308' : (fCol || sCol || state.color),
           fillColor: fCol, strokeColor: sCol,
-          stroke: strokeW, filled: !!fCol, opacity: state.objOpacity, rot: 0,
+          stroke: strokeW, strokeDash: state.strokeDash || 'solid',
+          cornerRadius: state.tool === 'rect' ? (state.cornerRadius || 0) : 0,
+          shadow: !!state.objShadow, blendMode: state.objMultiply ? 'multiply' : 'normal',
+          filled: !!fCol, opacity: state.objOpacity, rot: 0,
           x: pt.x, y: pt.y, w: 0, h: 0
         };
       }
@@ -5251,8 +5872,22 @@
         return;
       }
 
-      // Live hover feedback & dynamic resize/rotate cursor in Edit mode!
+      // Live hover feedback & dynamic resize/rotate/crop cursor in Edit mode!
       if (!state.dragging) {
+        if (state.cropState && state.cropState.pageIdx === view.pageIdx && ST) {
+          const cv = view.annoCanvas;
+          const sf = cv.width / REF_PAGE_WIDTH;
+          const cb = state.cropState.cropBox;
+          const ch = ST.hitTestCropHandles(pt.x * cv.width, pt.y * cv.height, { x: cb.x * cv.width, y: cb.y * cv.height, w: cb.w * cv.width, h: cb.h * cv.height }, sf);
+          let cCur = 'crosshair';
+          if (ch === 'nw' || ch === 'se') cCur = 'nwse-resize';
+          else if (ch === 'ne' || ch === 'sw') cCur = 'nesw-resize';
+          else if (ch === 'n' || ch === 's') cCur = 'ns-resize';
+          else if (ch === 'e' || ch === 'w') cCur = 'ew-resize';
+          else if (ch === 'move') cCur = 'move';
+          view.annoCanvas.style.cursor = cCur;
+          return;
+        }
         if (state.editMode && (state.tool === 'select' || state.tool === 'text' || state.tool === 'edittext' || state.tool === 'points')) {
           const cv = view.annoCanvas;
           let cur = (state.tool === 'text' || state.tool === 'edittext') ? 'text' : 'default';
@@ -5367,9 +6002,34 @@
         return;
       }
 
+      // Interactive Crop Drag (8 handles + inside crop pan + aspect ratio lock!)
+      if (state.dragMode === 'crop-drag' && state.cropState && state.cropState.origCropBox && ST) {
+        const cs = state.cropState;
+        const ob = cs.origCropBox;
+        const ib = cs.imgBox;
+        const dx = pt.x - cs.dragStart.x, dy = pt.y - cs.dragStart.y;
+        const h = cs.dragHandle;
+        if (h === 'move') {
+          cs.cropBox = {
+            x: clamp(ob.x + dx, ib.x, ib.x + ib.w - ob.w),
+            y: clamp(ob.y + dy, ib.y, ib.y + ib.h - ob.h),
+            w: ob.w, h: ob.h
+          };
+        } else {
+          let nx = ob.x, ny = ob.y, nw = ob.w, nh = ob.h;
+          if (h.includes('e')) nw = Math.max(0.01, ob.w + dx);
+          if (h.includes('s')) nh = Math.max(0.01, ob.h + dy);
+          if (h.includes('w')) { nw = Math.max(0.01, ob.w - dx); nx = ob.x + (ob.w - nw); }
+          if (h.includes('n')) { nh = Math.max(0.01, ob.h - dy); ny = ob.y + (ob.h - nh); }
+          cs.cropBox = ST.constrainCropRect({ x: nx, y: ny, w: nw, h: nh }, ib, cs.ratio, h, view.baseW, view.baseH);
+        }
+        drawAnnotationsForPage(view.pageIdx);
+        return;
+      }
+
       if (state.dragMode === 'draw' && state.draftAnno) {
         if (state.draftAnno.type === 'pen') state.draftAnno.pts.push([pt.x, pt.y]);
-        else if (state.draftAnno.type === 'arrow') {
+        else if (state.draftAnno.type === 'arrow' || state.draftAnno.type === 'line') {
           let x2 = pt.x, y2 = pt.y;
           if (e.shiftKey) {
             const dxPt = (pt.x - state.draftAnno.x1) * view.baseW;
@@ -5564,7 +6224,7 @@
           if (!orig) continue;
           if (sel.type === 'path' && orig.nodes) sel.nodes = translateNodes(orig.nodes, sDx, sDy);
           else if (sel.type === 'pen') sel.pts = orig.pts.map(([px, py]) => [px + sDx, py + sDy]);
-          else if (sel.type === 'arrow') {
+          else if (sel.type === 'arrow' || sel.type === 'line') {
             sel.x1 = orig.x1 + sDx; sel.y1 = orig.y1 + sDy; sel.x2 = orig.x2 + sDx; sel.y2 = orig.y2 + sDy;
           } else { sel.x = orig.x + sDx; sel.y = orig.y + sDy; }
         }
@@ -5741,6 +6401,13 @@
       }
       state._moveOrEditTarget = null;
 
+      if (mode === 'crop-drag' && state.cropState) {
+        state.cropState.dragHandle = null;
+        state.cropState.origCropBox = null;
+        drawAnnotationsForPage(view.pageIdx);
+        return;
+      }
+
       if (mode === 'bezierpen-handle') {
         if (state.bezierPen) state.bezierPen.draggingHandle = false;
         drawAnnotationsForPage(view.pageIdx);
@@ -5784,17 +6451,17 @@
           const cv = view.annoCanvas, ctx = cv.getContext('2d');
           const hits = [];
           for (const a of getPageAnnos(view.pageIdx)) {
-            if (a.type === 'note') continue;
+            if (a.type === 'note' || a.locked || a.hidden) continue;
             const b = measureAnnoBox(ctx, a, cv.width, cv.height, view.baseW);
             const bx1 = b.x / cv.width, by1 = b.y / cv.height, bx2 = (b.x + b.w) / cv.width, by2 = (b.y + b.h) / cv.height;
             if (bx1 <= x2 && bx2 >= x1 && by1 <= y2 && by2 >= y1) hits.push(a.id);
           }
           if (hits.length) {
             state.selectedPageIdx = view.pageIdx;
-            state.selectedIds = hits;
+            state.selectedIds = expandOverlayGroupIds(view.pageIdx, hits);
             setSelectedNativeObjs([]);
           } else {
-            // Also marquee-select NATIVE CorelDRAW / Illustrator / PDF vector paths & images!
+            // Also marquee-select NATIVE CorelDRAW / Illustrator / PDF vector paths & images (skipping locked)!
             const natHits = [];
             const boxMatches = (b) => {
               if (!b) return false;
@@ -5807,12 +6474,12 @@
               return (interW * interH) / objArea >= 0.55;
             };
             for (const im of getEffectiveNativeImages(view.pageIdx)) {
-              if (boxMatches(im.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-image', id: im.id });
+              if (!im.locked && boxMatches(im.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-image', id: im.id });
             }
             for (const p of getEffectiveNativePaths(view.pageIdx)) {
-              if (boxMatches(p.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-path', id: p.id });
+              if (!p.locked && boxMatches(p.curBox)) natHits.push({ pageIdx: view.pageIdx, kind: 'pdf-path', id: p.id });
             }
-            if (natHits.length) setSelectedNativeObjs(natHits);
+            if (natHits.length) setSelectedNativeObjs(expandNativeGroupRefs(view.pageIdx, natHits));
           }
         }
         drawAnnotationsForPage(view.pageIdx);
@@ -5833,7 +6500,7 @@
               };
             }
           }
-        } else if (d.type === 'arrow') {
+        } else if (d.type === 'arrow' || d.type === 'line') {
           valid = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.012;
         } else {
           if (d.w < 0) { d.x += d.w; d.w = Math.abs(d.w); }
@@ -5926,7 +6593,7 @@
         const hitPath = hitTestNativePath(view.pageIdx, pt.x, pt.y);
         if (hitPath) {
           state.selectedIds = []; state.selectedPageIdx = -1;
-          state.selectedNativeObj = { pageIdx: view.pageIdx, kind: 'pdf-path', id: hitPath.id };
+          setSelectedNativeObjs([{ pageIdx: view.pageIdx, kind: 'pdf-path', id: hitPath.id }]);
           enterPointEditForSelection();
         }
       }
@@ -6002,7 +6669,7 @@
     for (const a of selAnnos) {
       if (a.type === 'path' && a.nodes) {
         a.nodes = flipNodes(a.nodes, computeNodesBox(a.nodes), axis);
-      } else if (a.type === 'arrow') {
+      } else if (a.type === 'arrow' || a.type === 'line') {
         if (axis === 'h') { const t = a.x1; a.x1 = a.x2; a.x2 = t; }
         else { const t = a.y1; a.y1 = a.y2; a.y2 = t; }
       } else if (a.type === 'pen' && a.pts && a.pts.length) {
@@ -6010,7 +6677,8 @@
         const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
         a.pts = a.pts.map(([x, y]) => [axis === 'h' ? cx * 2 - x : x, axis === 'v' ? cy * 2 - y : y]);
       } else {
-        a.rot = ((a.rot || 0) + 180) % 360;
+        if (axis === 'h') a.flipH = !a.flipH;
+        else a.flipV = !a.flipV;
       }
     }
     drawAnnotationsForPage(pIdx);
@@ -6316,7 +6984,7 @@
     // 2. Update selected native PDF/CDR/AI vector path(s) (Single OR Multi-Select!) directly in PDF stream!
     const selNatPaths = getSelectedNativeObjects().filter((x) => x.kind === 'pdf-path');
     if (selNatPaths.length) {
-      if (patch.color !== undefined || patch.fillColor !== undefined || patch.strokeColor !== undefined || patch.stroke !== undefined || patch.filled !== undefined) {
+      if (patch.color !== undefined || patch.fillColor !== undefined || patch.strokeColor !== undefined || patch.stroke !== undefined || patch.filled !== undefined || patch.strokeDash !== undefined) {
         const pIdx = selNatPaths[0].pageIdx;
         pushUndo(pIdx);
         const mut = getPageMutation(pIdx);
@@ -6344,6 +7012,7 @@
             fillHex: nextFill || '#000000',
             strokeHex: nextStroke || '#000000',
             lineWidthPt: patch.stroke !== undefined ? patch.stroke : (sn.lineWidthPt || 1),
+            strokeDash: patch.strokeDash !== undefined ? patch.strokeDash : (sn.strokeDash || 'solid'),
             nodes: sn.nodes, rot: sn.rot || 0
           };
         }
@@ -6366,12 +7035,16 @@
         a.color = patch.color;
         if ((a.type === 'rect' || a.type === 'ellipse' || a.type === 'path') && a.fillColor !== undefined && a.filled) a.fillColor = patch.color;
       }
-      if (patch.strokeColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path' || a.type === 'pen' || a.type === 'arrow')) {
+      if (patch.strokeColor !== undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path' || a.type === 'pen' || a.type === 'arrow' || a.type === 'line')) {
         a.strokeColor = patch.strokeColor;
-        if ((a.type === 'pen' || a.type === 'arrow') && patch.strokeColor) a.color = patch.strokeColor;
+        if ((a.type === 'pen' || a.type === 'arrow' || a.type === 'line') && patch.strokeColor) a.color = patch.strokeColor;
       }
       if (patch.opacity !== undefined) a.opacity = patch.opacity;
       if (patch.stroke !== undefined && a.stroke !== undefined) a.stroke = patch.stroke;
+      if (patch.strokeDash !== undefined) a.strokeDash = patch.strokeDash;
+      if (patch.cornerRadius !== undefined && a.type === 'rect') a.cornerRadius = clamp(Number(patch.cornerRadius) || 0, 0, 0.45);
+      if (patch.objShadow !== undefined) a.shadow = !!patch.objShadow;
+      if (patch.blendMode !== undefined) a.blendMode = patch.blendMode;
       if (patch.filled !== undefined && patch.fillColor === undefined && (a.type === 'rect' || a.type === 'ellipse' || a.type === 'path')) {
         a.filled = patch.filled;
         a.fillColor = patch.filled ? (a.fillColor || a.color || state.fillColor || '#000000') : null;
@@ -6439,15 +7112,34 @@
   }
 
   function reorderSelectedLayer(dir) {
-    if (state.selectedIds.length !== 1 || state.selectedPageIdx < 0) return;
+    if (!state.selectedIds.length || state.selectedPageIdx < 0) return;
     const idx = state.selectedPageIdx;
     const list = getPageAnnos(idx);
-    const pos = list.findIndex((a) => a.id === state.selectedIds[0]);
-    if (pos < 0) return;
+    const selSet = new Set(state.selectedIds);
     pushUndo(idx);
-    const [item] = list.splice(pos, 1);
-    if (dir > 0) list.push(item); else list.unshift(item);
+    if (dir === 'front') {
+      const keep = list.filter((a) => !selSet.has(a.id));
+      const moved = list.filter((a) => selSet.has(a.id));
+      state.annotations[idx] = keep.concat(moved);
+    } else if (dir === 'back') {
+      const moved = list.filter((a) => selSet.has(a.id));
+      const keep = list.filter((a) => !selSet.has(a.id));
+      state.annotations[idx] = moved.concat(keep);
+    } else if (dir > 0) {
+      for (let i = list.length - 2; i >= 0; i--) {
+        if (selSet.has(list[i].id) && !selSet.has(list[i + 1].id)) {
+          const tmp = list[i]; list[i] = list[i + 1]; list[i + 1] = tmp;
+        }
+      }
+    } else {
+      for (let i = 1; i < list.length; i++) {
+        if (selSet.has(list[i].id) && !selSet.has(list[i - 1].id)) {
+          const tmp = list[i]; list[i] = list[i - 1]; list[i - 1] = tmp;
+        }
+      }
+    }
     drawAnnotationsForPage(idx);
+    if (el.layersRail && !el.layersRail.hidden) renderLayersPanel();
   }
 
   async function nudgeSelected(dxMm, dyMm) {
@@ -6534,6 +7226,1055 @@
     state.annotations[idx] = getPageAnnos(idx).filter((a) => !delSet.has(a.id));
     clearSelection();
     drawAnnotationsForPage(idx);
+  }
+
+  // ==========================================================================
+  // STUDIO v2.5.0: GROUP / LOCK / INTERACTIVE IMAGE CROP / PRECISION RESIZE /
+  // COREL PATH OPERATIONS / DISTRIBUTE / STEP & REPEAT / ARTBOARD / LAYERS
+  // ==========================================================================
+  function expandOverlayGroupIds(pageIdx, ids) {
+    const list = getPageAnnos(pageIdx);
+    const gids = new Set();
+    for (const id of ids) {
+      const a = list.find((x) => x.id === id);
+      if (a && a.groupId) gids.add(a.groupId);
+    }
+    if (!gids.size) return ids;
+    const out = new Set(ids);
+    for (const a of list) {
+      if (a.groupId && gids.has(a.groupId) && !a.locked && !a.hidden) out.add(a.id);
+    }
+    return Array.from(out);
+  }
+
+  function findNativeGroupIndex(pageIdx, id) {
+    const groups = state.nativeGroups[pageIdx] || [];
+    return groups.findIndex((g) => g.includes(id));
+  }
+
+  function expandNativeGroupRefs(pageIdx, refs) {
+    const groups = state.nativeGroups[pageIdx] || [];
+    if (!groups.length) return refs;
+    const idSet = new Set(refs.map((r) => r.id));
+    for (const g of groups) {
+      if (g.some((id) => idSet.has(id))) {
+        for (const id of g) if (!isNativeLocked(pageIdx, id)) idSet.add(id);
+      }
+    }
+    const imgs = new Set(getEffectiveNativeImages(pageIdx).map((x) => x.id));
+    const paths = new Set(getEffectiveNativePaths(pageIdx).map((x) => x.id));
+    const out = [];
+    for (const id of idSet) {
+      if (imgs.has(id)) out.push({ pageIdx, kind: 'pdf-image', id });
+      else if (paths.has(id)) out.push({ pageIdx, kind: 'pdf-path', id });
+    }
+    return out;
+  }
+
+  function groupSelected() {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length >= 2 && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      pushUndo(pIdx);
+      const gid = 'grp_' + uid();
+      for (const a of selAnnos) a.groupId = gid;
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Ομαδοποιήθηκαν ${selAnnos.length} αντικείμενα (Ctrl+Shift+G για αποομαδοποίηση)`, 1800);
+      return true;
+    }
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length >= 2) {
+      const pIdx = selNatives[0].pageIdx;
+      const ids = selNatives.map((x) => x.id);
+      if (!state.nativeGroups[pIdx]) state.nativeGroups[pIdx] = [];
+      state.nativeGroups[pIdx] = state.nativeGroups[pIdx].filter((g) => !g.some((id) => ids.includes(id)));
+      state.nativeGroups[pIdx].push(ids);
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Ομαδοποιήθηκαν ${ids.length} διανύσματα / εικόνες`, 1800);
+      return true;
+    }
+    showToast('Επίλεξε 2 ή περισσότερα αντικείμενα για Ομαδοποίηση (Ctrl+G)');
+    return false;
+  }
+
+  function ungroupSelected() {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      const had = selAnnos.some((a) => !!a.groupId);
+      if (had) {
+        pushUndo(pIdx);
+        for (const a of selAnnos) delete a.groupId;
+        drawAnnotationsForPage(pIdx);
+        updateDimensionsUI();
+        showToast('Έγινε αποομαδοποίηση (Ungroup)', 1500);
+        return true;
+      }
+    }
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      const ids = new Set(selNatives.map((x) => x.id));
+      const before = (state.nativeGroups[pIdx] || []).length;
+      state.nativeGroups[pIdx] = (state.nativeGroups[pIdx] || []).filter((g) => !g.some((id) => ids.has(id)));
+      if ((state.nativeGroups[pIdx] || []).length < before) {
+        drawAnnotationsForPage(pIdx);
+        updateDimensionsUI();
+        showToast('Έγινε αποομαδοποίηση (Ungroup)', 1500);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function lockSelected() {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      pushUndo(pIdx);
+      for (const a of selAnnos) a.locked = true;
+      clearSelection();
+      drawAnnotationsForPage(pIdx);
+      showToast(`Κλειδώθηκαν ${selAnnos.length} αντικείμενα (Ctrl+Alt+L για ξεκλείδωμα)`, 1800);
+      return true;
+    }
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      if (!state.lockedNativeIds[pIdx]) state.lockedNativeIds[pIdx] = new Set();
+      for (const n of selNatives) state.lockedNativeIds[pIdx].add(n.id);
+      clearSelection();
+      drawAnnotationsForPage(pIdx);
+      showToast(`Κλειδώθηκαν ${selNatives.length} αντικείμενα (Ctrl+Alt+L για ξεκλείδωμα)`, 1800);
+      return true;
+    }
+    return false;
+  }
+
+  function unlockAllOnPage(pageIdx = state.currentPage - 1) {
+    let count = 0;
+    for (const a of getPageAnnos(pageIdx)) {
+      if (a.locked) { a.locked = false; count++; }
+    }
+    if (state.lockedNativeIds[pageIdx]) {
+      count += state.lockedNativeIds[pageIdx].size;
+      state.lockedNativeIds[pageIdx].clear();
+    }
+    drawAnnotationsForPage(pageIdx);
+    updateDimensionsUI();
+    showToast(count ? `Ξεκλειδώθηκαν ${count} αντικείμενα` : 'Δεν υπάρχουν κλειδωμένα αντικείμενα', 1600);
+    return count;
+  }
+
+  // --- INTERACTIVE IMAGE CROP & MASK ENGINE (Works on BOTH Overlay & Native PDF Images!) ---
+  function updateCropBarUI() {
+    if (!el.cropBar) return;
+    const cs = state.cropState;
+    el.cropBar.hidden = !cs;
+    if (!cs) return;
+    if (el.cropRatioGroup) {
+      el.cropRatioGroup.querySelectorAll('[data-cropratio]').forEach((b) => b.classList.toggle('active', b.dataset.cropratio === cs.ratio));
+    }
+    if (el.cropShapeGroup) {
+      el.cropShapeGroup.querySelectorAll('[data-cropshape]').forEach((b) => b.classList.toggle('active', b.dataset.cropshape === cs.clipShape));
+    }
+  }
+
+  function startImageCrop() {
+    if (!state.pdfDoc || !ST) return false;
+    const selAnnos = getSelectedAnnos();
+    const single = selAnnos.length === 1 && (selAnnos[0].type === 'image' || selAnnos[0].type === 'sign') ? selAnnos[0] : null;
+    if (single && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      const img = getCachedImage(single.src);
+      const ib = {
+        x: Math.min(single.x, single.x + single.w),
+        y: Math.min(single.y, single.y + single.h),
+        w: Math.max(0.01, Math.abs(single.w)),
+        h: Math.max(0.01, Math.abs(single.h))
+      };
+      state.cropState = {
+        pageIdx: pIdx, source: 'anno', id: single.id,
+        imgBox: { ...ib }, cropBox: { ...ib },
+        ratio: 'free', clipShape: single.clipShape || 'rect',
+        natPxW: img ? img.naturalWidth : 0, natPxH: img ? img.naturalHeight : 0,
+        dragHandle: null, dragStart: null, origCropBox: null
+      };
+      updateCropBarUI();
+      drawAnnotationsForPage(pIdx);
+      showToast('Σύρε τις γωνίες για περικοπή · Enter = Εφαρμογή · Esc = Ακύρωση', 2600);
+      return true;
+    }
+    const selNative = getSelectedNativeObject();
+    if (selNative && selNative.kind === 'pdf-image') {
+      const pIdx = selNative.pageIdx;
+      const fb = selNative.fullBox || selNative.curBox;
+      const cb = selNative.curBox || fb;
+      state.cropState = {
+        pageIdx: pIdx, source: 'native', id: selNative.id,
+        imgBox: { ...fb }, cropBox: { ...cb },
+        ratio: 'free', clipShape: selNative.clipShape || 'rect',
+        natPxW: selNative.pxW || 0, natPxH: selNative.pxH || 0,
+        dragHandle: null, dragStart: null, origCropBox: null
+      };
+      updateCropBarUI();
+      drawAnnotationsForPage(pIdx);
+      showToast('Περικοπή εικόνας PDF (lossless vector clip) · Enter = Εφαρμογή', 2600);
+      return true;
+    }
+    return false;
+  }
+
+  function setCropRatio(ratioKey) {
+    const cs = state.cropState;
+    if (!cs || !ST) return;
+    cs.ratio = ratioKey || 'free';
+    const view = state.pageViews[cs.pageIdx] || { baseW: state.pageBaseW, baseH: state.pageBaseH };
+    if (cs.ratio !== 'free') {
+      const constrained = ST.constrainCropRect(cs.cropBox, cs.imgBox, cs.ratio, 'se', view.baseW, view.baseH);
+      // Re-center constrained box cleanly inside image bounds!
+      constrained.x = clamp(cs.imgBox.x + (cs.imgBox.w - constrained.w) / 2, cs.imgBox.x, cs.imgBox.x + cs.imgBox.w - constrained.w);
+      constrained.y = clamp(cs.imgBox.y + (cs.imgBox.h - constrained.h) / 2, cs.imgBox.y, cs.imgBox.y + cs.imgBox.h - constrained.h);
+      cs.cropBox = constrained;
+    }
+    updateCropBarUI();
+    drawAnnotationsForPage(cs.pageIdx);
+  }
+
+  function setCropShape(shapeKey) {
+    const cs = state.cropState;
+    if (!cs) return;
+    cs.clipShape = shapeKey || 'rect';
+    updateCropBarUI();
+    drawAnnotationsForPage(cs.pageIdx);
+  }
+
+  async function resetImageCrop() {
+    const cs = state.cropState;
+    if (!cs) return;
+    cs.ratio = 'free';
+    cs.clipShape = 'rect';
+    if (cs.source === 'anno') {
+      const a = getPageAnnos(cs.pageIdx).find((x) => x.id === cs.id);
+      if (a && a.origSrc) {
+        pushUndo(cs.pageIdx);
+        a.src = a.origSrc;
+        delete a.clipShape;
+        const img = await loadImageAsync(a.src);
+        state.imgCache.set(a.src, img);
+        if (a.origBox) { a.x = a.origBox.x; a.y = a.origBox.y; a.w = a.origBox.w; a.h = a.origBox.h; }
+        cs.imgBox = { x: a.x, y: a.y, w: a.w, h: a.h };
+        cs.cropBox = { ...cs.imgBox };
+        cs.natPxW = img.naturalWidth; cs.natPxH = img.naturalHeight;
+        showToast('Επαναφέρθηκε η αρχική εικόνα', 1500);
+      } else {
+        cs.cropBox = { ...cs.imgBox };
+      }
+    } else if (cs.source === 'native') {
+      cs.cropBox = { ...cs.imgBox };
+    }
+    updateCropBarUI();
+    drawAnnotationsForPage(cs.pageIdx);
+  }
+
+  function cancelImageCrop() {
+    const cs = state.cropState;
+    if (!cs) return;
+    const pIdx = cs.pageIdx;
+    state.cropState = null;
+    updateCropBarUI();
+    if (state.tool === 'crop') { state.tool = 'select'; syncToolStripButtonsUI(); }
+    drawAnnotationsForPage(pIdx);
+    updateDimensionsUI();
+  }
+
+  async function applyImageCrop() {
+    const cs = state.cropState;
+    if (!cs || !ST) return false;
+    const pIdx = cs.pageIdx;
+    const ib = cs.imgBox, cb = cs.cropBox;
+    const cropNorm = {
+      x: clamp((cb.x - ib.x) / Math.max(0.0001, ib.w), 0, 0.99),
+      y: clamp((cb.y - ib.y) / Math.max(0.0001, ib.h), 0, 0.99),
+      w: clamp(cb.w / Math.max(0.0001, ib.w), 0.01, 1),
+      h: clamp(cb.h / Math.max(0.0001, ib.h), 0.01, 1)
+    };
+    const shape = cs.clipShape || 'rect';
+    state.cropState = null;
+    updateCropBarUI();
+    if (state.tool === 'crop') { state.tool = 'select'; syncToolStripButtonsUI(); }
+
+    if (cs.source === 'anno') {
+      const a = getPageAnnos(pIdx).find((x) => x.id === cs.id);
+      if (!a || !a.src) return false;
+      const img = await loadImageAsync(a.src);
+      const res = ST.cropImageDataUrl(img, cropNorm, shape);
+      if (!res || !res.dataUrl) return false;
+      pushUndo(pIdx);
+      if (!a.origSrc) {
+        a.origSrc = a.src;
+        a.origBox = { x: a.x, y: a.y, w: a.w, h: a.h };
+      }
+      const newImg = await loadImageAsync(res.dataUrl);
+      state.imgCache.set(res.dataUrl, newImg);
+      a.src = res.dataUrl;
+      a.x = cb.x; a.y = cb.y; a.w = cb.w; a.h = cb.h;
+      a.clipShape = 'rect'; // Already baked cleanly with transparent alpha mask into PNG!
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Εφαρμόστηκε περικοπή (${res.pxW}×${res.pxH} px)`, 1800);
+      return true;
+    }
+
+    if (cs.source === 'native') {
+      const origImg = state.pageObjects[pIdx]?.images?.find((x) => x.id === cs.id);
+      const curImg = getEffectiveNativeImages(pIdx).find((x) => x.id === cs.id);
+      if (!origImg) return false;
+      pushUndo(pIdx);
+      const fullBox = (curImg && curImg.fullBox) ? { ...curImg.fullBox } : { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h };
+      getPageMutation(pIdx).imageEdits[origImg.id] = {
+        streamKey: origImg.streamKey, opStart: origImg.opStart, opEnd: origImg.opEnd,
+        ctm: origImg.ctm, clipGroup: origImg.clipGroup,
+        origBox: { x: origImg.x, y: origImg.y, w: origImg.w, h: origImg.h },
+        newBox: fullBox,
+        cropNorm, clipShape: shape,
+        rot: (curImg && curImg.rot) || 0,
+        flipH: !!(curImg && curImg.flipH),
+        flipV: !!(curImg && curImg.flipV)
+      };
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast('Εφαρμόστηκε lossless περικοπή στην εικόνα PDF', 1800);
+      return true;
+    }
+    return false;
+  }
+
+  // --- PRECISION OBJECT & IMAGE RESIZE / SCALE STUDIO (mm / % / px + 9-Point Anchor!) ---
+  function getActiveSelectionSnapshotForResize() {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length && state.selectedPageIdx >= 0) {
+      const view = state.pageViews[state.selectedPageIdx];
+      const b = getSelectionBoundsPt(state.selectedPageIdx, selAnnos);
+      if (!view || !b) return null;
+      const singleImg = selAnnos.length === 1 && (selAnnos[0].type === 'image' || selAnnos[0].type === 'sign') ? selAnnos[0] : null;
+      const im = singleImg ? getCachedImage(singleImg.src) : null;
+      return {
+        kind: 'anno', pageIdx: state.selectedPageIdx, view,
+        box: { x: b.nx, y: b.ny, w: b.nw, h: b.nh },
+        wPt: b.wPt, hPt: b.hPt,
+        canPx: !!(singleImg && im && im.naturalWidth > 0),
+        pxW: im ? im.naturalWidth : 0, pxH: im ? im.naturalHeight : 0,
+        singleImg
+      };
+    }
+    const selNatives = getSelectedNativeObjects();
+    if (selNatives.length) {
+      const pIdx = selNatives[0].pageIdx;
+      const view = state.pageViews[pIdx];
+      if (!view) return null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const n of selNatives) {
+        if (!n.curBox) continue;
+        minX = Math.min(minX, n.curBox.x); minY = Math.min(minY, n.curBox.y);
+        maxX = Math.max(maxX, n.curBox.x + n.curBox.w); maxY = Math.max(maxY, n.curBox.y + n.curBox.h);
+      }
+      if (!Number.isFinite(minX)) return null;
+      const box = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+      return {
+        kind: 'native', pageIdx: pIdx, view, box,
+        wPt: box.w * view.baseW, hPt: box.h * view.baseH,
+        canPx: false, pxW: 0, pxH: 0
+      };
+    }
+    return null;
+  }
+
+  function openResizeObjModal() {
+    const snap = getActiveSelectionSnapshotForResize();
+    if (!snap) { showToast('Επίλεξε πρώτα ένα αντικείμενο ή εικόνα'); return; }
+    state._resizeSnap = snap;
+    state.resizeMode = 'dim';
+    state.resizeModalLock = state.lockAspect;
+    if (el.lblResizeUnitW) el.lblResizeUnitW.textContent = state.unit;
+    if (el.lblResizeUnitH) el.lblResizeUnitH.textContent = state.unit;
+    if (el.inpResizeW) el.inpResizeW.value = fmtDim(snap.wPt);
+    if (el.inpResizeH) el.inpResizeH.value = fmtDim(snap.hPt);
+    if (el.inpResizePctX) el.inpResizePctX.value = '100';
+    if (el.inpResizePctY) el.inpResizePctY.value = '100';
+    if (el.tabResizePx) el.tabResizePx.hidden = !snap.canPx;
+    if (snap.canPx && el.inpResizePxW && el.inpResizePxH) {
+      el.inpResizePxW.value = String(snap.pxW);
+      el.inpResizePxH.value = String(snap.pxH);
+      const dpi = Math.round(Math.min(snap.pxW / Math.max(0.05, snap.wPt / 72), snap.pxH / Math.max(0.05, snap.hPt / 72)));
+      if (el.lblResizeDpiInfo) el.lblResizeDpiInfo.textContent = `Τρέχουσα ανάλυση εκτύπωσης: ${snap.pxW}×${snap.pxH} px (≈ ${dpi} DPI)`;
+    }
+    const syncModalMode = (m) => {
+      state.resizeMode = m;
+      el.resizeModeRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.rmode === m));
+      if (el.resizeDimPane) el.resizeDimPane.hidden = m !== 'dim';
+      if (el.resizePctPane) el.resizePctPane.hidden = m !== 'pct';
+      if (el.resizePxPane) el.resizePxPane.hidden = m !== 'px';
+    };
+    syncModalMode('dim');
+    [el.btnResizeModalLock, el.btnResizePctLock, el.btnResizePxLock].forEach((b) => { if (b) b.classList.toggle('active', state.resizeModalLock); });
+    openModal(el.modalResizeObj);
+  }
+
+  async function applyResizeObjModal() {
+    const snap = state._resizeSnap;
+    if (!snap) return;
+    const { view, box, pageIdx } = snap;
+    let targetW = box.w, targetH = box.h;
+
+    if (state.resizeMode === 'px' && snap.canPx && snap.singleImg && ST) {
+      const pxW = clamp(parseInt(el.inpResizePxW.value, 10) || snap.pxW, 8, 6000);
+      const pxH = clamp(parseInt(el.inpResizePxH.value, 10) || snap.pxH, 8, 6000);
+      const img = await loadImageAsync(snap.singleImg.src);
+      const res = ST.cropImageDataUrl(img, { x: 0, y: 0, w: 1, h: 1 }, 'rect', pxW, pxH);
+      if (res && res.dataUrl) {
+        pushUndo(pageIdx);
+        const newImg = await loadImageAsync(res.dataUrl);
+        state.imgCache.set(res.dataUrl, newImg);
+        snap.singleImg.src = res.dataUrl;
+        // Adjust physical box proportionally if aspect ratio changed
+        const scaleX = pxW / Math.max(1, snap.pxW), scaleY = pxH / Math.max(1, snap.pxH);
+        targetW = box.w * scaleX;
+        targetH = box.h * scaleY;
+        snap.singleImg.w = targetW;
+        snap.singleImg.h = targetH;
+        closeModal(el.modalResizeObj);
+        drawAnnotationsForPage(pageIdx);
+        updateDimensionsUI();
+        showToast(`Εικόνα resized σε ${pxW}×${pxH} px`, 1800);
+        return;
+      }
+    } else if (state.resizeMode === 'pct') {
+      const px = clamp(parseFloat(el.inpResizePctX.value) || 100, 5, 1000) / 100;
+      const py = clamp(parseFloat(el.inpResizePctY.value) || 100, 5, 1000) / 100;
+      targetW = Math.max(0.004, box.w * px);
+      targetH = Math.max(0.004, box.h * py);
+    } else {
+      targetW = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpResizeW.value) || 10) / view.baseW);
+      targetH = Math.max(0.004, ptFromUnitInput(parseFloat(el.inpResizeH.value) || 10) / view.baseH);
+    }
+
+    // Compute exact new X, Y using the 9-point CorelDRAW / Illustrator Anchor!
+    const anc = state.resizeAnchor || 'c';
+    let nx = box.x, ny = box.y;
+    if (anc.includes('e')) nx = box.x + box.w - targetW;
+    else if (!anc.includes('w')) nx = box.x + (box.w - targetW) / 2;
+    if (anc.includes('s')) ny = box.y + box.h - targetH;
+    else if (!anc.includes('n')) ny = box.y + (box.h - targetH) / 2;
+
+    const prevLock = state.lockAspect;
+    state.lockAspect = false;
+    el.inpSelX.value = fmtDim(nx * view.baseW);
+    el.inpSelY.value = fmtDim(ny * view.baseH);
+    el.inpSelW.value = fmtDim(targetW * view.baseW);
+    el.inpSelH.value = fmtDim(targetH * view.baseH);
+    await applyNumericTransformFromInputs('modal');
+    state.lockAspect = prevLock;
+    closeModal(el.modalResizeObj);
+    showToast(`Μέγεθος: ${fmtDim(targetW * view.baseW)} × ${fmtDim(targetH * view.baseH)} ${state.unit}`, 1800);
+  }
+
+  // --- CORELDRAW VECTOR PATH TOOLS: CONVERT TO CURVES, COMBINE, BREAK APART, SIMPLIFY ---
+  function convertSelectedToCurves() {
+    const selAnnos = getSelectedAnnos();
+    if (!selAnnos.length || state.selectedPageIdx < 0) { showToast('Επίλεξε ένα σχήμα (Ορθογώνιο, Έλλειψη, Γραμμή) για μετατροπή σε καμπύλες'); return 0; }
+    const pIdx = state.selectedPageIdx;
+    let conv = 0;
+    pushUndo(pIdx);
+    for (const a of selAnnos) {
+      if (!['rect', 'ellipse', 'arrow', 'line', 'pen'].includes(a.type)) continue;
+      const nodes = shapeAnnoToPathNodes(a);
+      if (!nodes || nodes.length < 2) continue;
+      a.nodes = nodes;
+      a.type = 'path';
+      delete a.x; delete a.y; delete a.w; delete a.h;
+      delete a.x1; delete a.y1; delete a.x2; delete a.y2; delete a.pts;
+      conv++;
+    }
+    if (conv) {
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Μετατράπηκαν ${conv} σχήματα σε επεξεργάσιμες καμπύλες Bezier (D για κόμβους)`, 2200);
+    }
+    return conv;
+  }
+
+  async function combineSelectedPaths() {
+    if (!ST) return false;
+    const selAnnos = getSelectedAnnos();
+    const selNatives = getSelectedNativeObjects().filter((x) => x.kind === 'pdf-path');
+    if (selAnnos.length >= 2 && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      const nodesList = [];
+      const toRemove = new Set();
+      let firstStyle = null;
+      for (const a of selAnnos) {
+        let nds = null;
+        if (a.type === 'path' && a.nodes) nds = a.nodes;
+        else if (['rect', 'ellipse', 'arrow', 'line', 'pen'].includes(a.type)) nds = shapeAnnoToPathNodes(a);
+        if (nds && nds.length >= 2) {
+          nodesList.push(nds);
+          toRemove.add(a.id);
+          if (!firstStyle) firstStyle = a;
+        }
+      }
+      if (nodesList.length < 2) { showToast('Επίλεξε 2+ διανύσματα ή σχήματα για Συνένωση (Combine)'); return false; }
+      pushUndo(pIdx);
+      const combined = {
+        id: uid(), type: 'path',
+        nodes: ST.combinePathNodesList(nodesList),
+        color: firstStyle.color || '#000000',
+        fillColor: firstStyle.fillColor !== undefined ? firstStyle.fillColor : (firstStyle.filled ? firstStyle.color : null),
+        strokeColor: firstStyle.strokeColor !== undefined ? firstStyle.strokeColor : (!firstStyle.filled ? firstStyle.color : null),
+        filled: !!firstStyle.filled, evenOdd: true,
+        stroke: firstStyle.stroke || 2, strokeDash: firstStyle.strokeDash || 'solid',
+        opacity: firstStyle.opacity || 100, rot: 0
+      };
+      state.annotations[pIdx] = getPageAnnos(pIdx).filter((a) => !toRemove.has(a.id));
+      state.annotations[pIdx].push(combined);
+      state.selectedIds = [combined.id];
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Συνενώθηκαν ${nodesList.length} διανύσματα σε 1 Compound Path`, 1800);
+      return true;
+    }
+    if (selNatives.length >= 2) {
+      const pIdx = selNatives[0].pageIdx;
+      pushUndo(pIdx);
+      const mut = getPageMutation(pIdx);
+      const nodesList = selNatives.map((p) => p.nodes).filter((n) => n && n.length >= 2);
+      const first = selNatives[0];
+      const combined = {
+        id: uid(), type: 'path',
+        nodes: ST.combinePathNodesList(nodesList),
+        color: (first.hasFill ? first.fillHex : first.strokeHex) || '#000000',
+        fillColor: first.hasFill ? first.fillHex : null,
+        strokeColor: first.hasStroke ? first.strokeHex : null,
+        filled: !!first.hasFill, evenOdd: true,
+        stroke: first.lineWidthPt || 1, strokeDash: first.strokeDash || 'solid',
+        opacity: 100, rot: 0
+      };
+      for (const p of selNatives) {
+        mut.pathEdits[p.id] = { streamKey: p.streamKey, opStart: p.opStart, opEnd: p.opEnd, deleted: true };
+      }
+      getPageAnnos(pIdx).push(combined);
+      setSelectedNativeObjs([]);
+      state.selectedPageIdx = pIdx;
+      state.selectedIds = [combined.id];
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Συνενώθηκαν ${nodesList.length} διανύσματα Corel/PDF σε 1 Compound Path`, 1800);
+      return true;
+    }
+    showToast('Επίλεξε 2+ διανύσματα για Συνένωση (Ctrl+K)');
+    return false;
+  }
+
+  async function breakApartSelectedPath() {
+    if (!ST) return false;
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length === 1 && selAnnos[0].type === 'path' && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      const a = selAnnos[0];
+      const subs = ST.splitPathSubpaths(a.nodes);
+      if (subs.length < 2) { showToast('Αυτό το διάνυσμα έχει μόνο 1 υπο-διαδρομή'); return false; }
+      pushUndo(pIdx);
+      const list = getPageAnnos(pIdx).filter((x) => x.id !== a.id);
+      const newIds = [];
+      for (const sub of subs) {
+        const part = { ...JSON.parse(JSON.stringify(a)), id: uid(), nodes: sub };
+        delete part.groupId;
+        list.push(part);
+        newIds.push(part.id);
+      }
+      state.annotations[pIdx] = list;
+      state.selectedIds = newIds;
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Διαχωρίστηκε σε ${subs.length} ανεξάρτητα διανύσματα!`, 1800);
+      return true;
+    }
+    const selNative = getSelectedNativeObject();
+    if (selNative && selNative.kind === 'pdf-path') {
+      const pIdx = selNative.pageIdx;
+      const subs = ST.splitPathSubpaths(selNative.nodes);
+      if (subs.length < 2) { showToast('Αυτό το διάνυσμα έχει μόνο 1 υπο-διαδρομή'); return false; }
+      pushUndo(pIdx);
+      getPageMutation(pIdx).pathEdits[selNative.id] = {
+        streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd, deleted: true
+      };
+      const newIds = [];
+      for (const sub of subs) {
+        const part = {
+          id: uid(), type: 'path', nodes: sub,
+          color: (selNative.hasFill ? selNative.fillHex : selNative.strokeHex) || '#000000',
+          fillColor: selNative.hasFill ? selNative.fillHex : null,
+          strokeColor: selNative.hasStroke ? selNative.strokeHex : null,
+          filled: !!selNative.hasFill, evenOdd: !!(selNative.paintOp && selNative.paintOp.endsWith('*')),
+          stroke: selNative.lineWidthPt || 1, strokeDash: selNative.strokeDash || 'solid',
+          opacity: 100, rot: 0
+        };
+        getPageAnnos(pIdx).push(part);
+        newIds.push(part.id);
+      }
+      setSelectedNativeObjs([]);
+      state.selectedPageIdx = pIdx;
+      state.selectedIds = newIds;
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Διαχωρίστηκε το διάνυσμα Corel/PDF σε ${subs.length} ανεξάρτητα μέρη!`, 2000);
+      return true;
+    }
+    showToast('Επίλεξε ένα σύνθετο διάνυσμα για Διαχωρισμό (Break Apart)');
+    return false;
+  }
+
+  async function simplifySelectedPath() {
+    if (!ST) return false;
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length === 1 && selAnnos[0].type === 'path' && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx, a = selAnnos[0];
+      const before = a.nodes.filter((n) => n.cmd !== 'Z').length;
+      pushUndo(pIdx);
+      a.nodes = ST.simplifyPathNodes(a.nodes, 0.0032);
+      const after = a.nodes.filter((n) => n.cmd !== 'Z').length;
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Εξομάλυνση καμπύλης: ${before} → ${after} κόμβοι`, 1800);
+      return true;
+    }
+    const selNative = getSelectedNativeObject();
+    if (selNative && selNative.kind === 'pdf-path') {
+      const pIdx = selNative.pageIdx;
+      const before = selNative.nodes.filter((n) => n.cmd !== 'Z').length;
+      const nextNodes = ST.simplifyPathNodes(selNative.nodes, 0.0032);
+      const after = nextNodes.filter((n) => n.cmd !== 'Z').length;
+      pushUndo(pIdx);
+      getPageMutation(pIdx).pathEdits[selNative.id] = {
+        streamKey: selNative.streamKey, opStart: selNative.opStart, opEnd: selNative.opEnd,
+        paintOp: selNative.paintOp, ctm: selNative.ctm, invCtm: selNative.invCtm,
+        hasFill: selNative.hasFill, hasStroke: selNative.hasStroke,
+        fillHex: selNative.fillHex, strokeHex: selNative.strokeHex,
+        lineWidthPt: selNative.lineWidthPt, strokeDash: selNative.strokeDash || 'solid',
+        nodes: nextNodes, rot: selNative.rot || 0
+      };
+      await rebuildMutatedPdfAndRerenderPage(pIdx);
+      updateDimensionsUI();
+      showToast(`Εξομάλυνση καμπύλης: ${before} → ${after} κόμβοι`, 1800);
+      return true;
+    }
+    showToast('Επίλεξε ένα διάνυσμα για Εξομάλυνση');
+    return false;
+  }
+
+  // --- DISTRIBUTE & MATCH SIZE (CorelDRAW / Illustrator Alignment Suite!) ---
+  async function distributeSelectedObjects(axis) {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length >= 3 && state.selectedPageIdx >= 0) {
+      const pIdx = state.selectedPageIdx;
+      const view = state.pageViews[pIdx];
+      if (!view) return;
+      const cv = view.annoCanvas, ctx = cv.getContext('2d');
+      const W = cv.width || view.baseW, H = cv.height || view.baseH;
+      const items = selAnnos.map((a) => {
+        const px = measureAnnoBox(ctx, a, W, H, view.baseW);
+        return { a, x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
+      });
+      items.sort((p, q) => axis === 'h' ? (p.x + p.w / 2) - (q.x + q.w / 2) : (p.y + p.h / 2) - (q.y + q.h / 2));
+      const first = items[0], last = items[items.length - 1];
+      const totalSpan = axis === 'h' ? ((last.x + last.w) - first.x) : ((last.y + last.h) - first.y);
+      const sumSize = items.reduce((s, it) => s + (axis === 'h' ? it.w : it.h), 0);
+      const gap = (totalSpan - sumSize) / (items.length - 1);
+      pushUndo(pIdx);
+      let cursor = axis === 'h' ? (first.x + first.w + gap) : (first.y + first.h + gap);
+      for (let i = 1; i < items.length - 1; i++) {
+        const it = items[i], a = it.a;
+        const dx = axis === 'h' ? (cursor - it.x) : 0;
+        const dy = axis === 'v' ? (cursor - it.y) : 0;
+        if (a.type === 'path' && a.nodes) a.nodes = translateNodes(a.nodes, dx, dy);
+        else if (a.type === 'pen' && a.pts) a.pts = a.pts.map(([x, y]) => [x + dx, y + dy]);
+        else if (a.type === 'arrow' || a.type === 'line') { a.x1 += dx; a.y1 += dy; a.x2 += dx; a.y2 += dy; }
+        else { a.x += dx; a.y += dy; }
+        cursor += (axis === 'h' ? it.w : it.h) + gap;
+      }
+      drawAnnotationsForPage(pIdx);
+      updateDimensionsUI();
+      showToast(axis === 'h' ? 'Οριζόντια ισοκατανομή' : 'Κάθετη ισοκατανομή', 1500);
+      return;
+    }
+    showToast('Επίλεξε 3 ή περισσότερα αντικείμενα για Κατανομή');
+  }
+
+  function matchSelectedSize(dim) {
+    const selAnnos = getSelectedAnnos();
+    if (selAnnos.length < 2 || state.selectedPageIdx < 0) { showToast('Επίλεξε 2+ αντικείμενα για Ίδιο Πλάτος/Ύψος'); return; }
+    const pIdx = state.selectedPageIdx;
+    const view = state.pageViews[pIdx];
+    if (!view) return;
+    const cv = view.annoCanvas, ctx = cv.getContext('2d');
+    const W = cv.width || view.baseW, H = cv.height || view.baseH;
+    const boxes = selAnnos.map((a) => {
+      const px = measureAnnoBox(ctx, a, W, H, view.baseW);
+      return { a, x: px.x / W, y: px.y / H, w: px.w / W, h: px.h / H };
+    });
+    const ref = boxes[0];
+    pushUndo(pIdx);
+    for (let i = 1; i < boxes.length; i++) {
+      const it = boxes[i], a = it.a;
+      const nw = dim === 'w' ? ref.w : it.w;
+      const nh = dim === 'h' ? ref.h : it.h;
+      if (a.type === 'path' && a.nodes) a.nodes = transformNodesBox(a.nodes, { x: it.x, y: it.y, w: it.w, h: it.h }, { x: it.x, y: it.y, w: nw, h: nh });
+      else if (a.w !== undefined && a.h !== undefined) { a.w = nw; a.h = nh; }
+    }
+    drawAnnotationsForPage(pIdx);
+    updateDimensionsUI();
+    showToast(dim === 'w' ? 'Ίδιο Πλάτος σε όλα τα επιλεγμένα' : 'Ίδιο Ύψος σε όλα τα επιλεγμένα', 1500);
+  }
+
+  // --- CORELDRAW STEP & REPEAT GRID + PRINT CROP MARKS ---
+  function updateStepRepeatPreview() {
+    if (!el.lblSrPreview) return;
+    const cols = clamp(parseInt(el.inpSrCols.value, 10) || 1, 1, 20);
+    const rows = clamp(parseInt(el.inpSrRows.value, 10) || 1, 1, 20);
+    const gx = Math.max(0, parseFloat(el.inpSrGapX.value) || 0);
+    const gy = Math.max(0, parseFloat(el.inpSrGapY.value) || 0);
+    const snap = state._srSnap;
+    if (snap) {
+      const tw = (snap.wMm * cols + gx * (cols - 1)).toFixed(1);
+      const th = (snap.hMm * rows + gy * (rows - 1)).toFixed(1);
+      el.lblSrPreview.textContent = `${cols}×${rows} = ${cols * rows} αντίγραφα · Σύνολο ${tw} × ${th} mm`;
+    } else {
+      el.lblSrPreview.textContent = `${cols}×${rows} = ${cols * rows} αντίγραφα`;
+    }
+  }
+
+  function openStepRepeatModal() {
+    const snap = getActiveSelectionSnapshotForResize();
+    if (!snap) { showToast('Επίλεξε πρώτα ένα αντικείμενο ή ομάδα για Step & Repeat'); return; }
+    state._srSnap = { ...snap, wMm: snap.wPt * PP.PT_TO_MM, hMm: snap.hPt * PP.PT_TO_MM };
+    updateStepRepeatPreview();
+    openModal(el.modalStepRepeat);
+  }
+
+  function applyStepRepeat() {
+    const snap = state._srSnap;
+    if (!snap) return;
+    const cols = clamp(parseInt(el.inpSrCols.value, 10) || 1, 1, 20);
+    const rows = clamp(parseInt(el.inpSrRows.value, 10) || 1, 1, 20);
+    const gapXNorm = (Math.max(0, parseFloat(el.inpSrGapX.value) || 0) * PP.MM_TO_PT) / snap.view.baseW;
+    const gapYNorm = (Math.max(0, parseFloat(el.inpSrGapY.value) || 0) * PP.MM_TO_PT) / snap.view.baseH;
+    const pIdx = snap.pageIdx;
+
+    // Gather base items to repeat (either overlay annos OR converted native CorelDRAW paths!)
+    const baseItems = [];
+    if (snap.kind === 'anno') {
+      for (const a of getSelectedAnnos(pIdx)) baseItems.push(JSON.parse(JSON.stringify(a)));
+    } else {
+      for (const sn of getSelectedNativeObjects().filter((x) => x.kind === 'pdf-path')) {
+        baseItems.push(nativePathToOverlayAnno(sn, 0, 0));
+      }
+    }
+    if (!baseItems.length) { showToast('Δεν βρέθηκαν αντικείμενα για επανάληψη'); closeModal(el.modalStepRepeat); return; }
+
+    pushUndo(pIdx);
+    const list = getPageAnnos(pIdx);
+    const createdIds = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (r === 0 && c === 0 && snap.kind === 'anno') continue;
+        const dx = c * (snap.box.w + gapXNorm);
+        const dy = r * (snap.box.h + gapYNorm);
+        for (const orig of baseItems) {
+          const item = JSON.parse(JSON.stringify(orig));
+          item.id = uid();
+          delete item.groupId;
+          delete item.coverBox;
+          if (item.type === 'path' && item.nodes) item.nodes = translateNodes(item.nodes, dx, dy);
+          else if (item.type === 'pen' && item.pts) item.pts = item.pts.map(([x, y]) => [x + dx, y + dy]);
+          else if (item.type === 'arrow' || item.type === 'line') { item.x1 += dx; item.y1 += dy; item.x2 += dx; item.y2 += dy; }
+          else { item.x += dx; item.y += dy; }
+          list.push(item);
+          createdIds.push(item.id);
+        }
+      }
+    }
+    if (el.chkSrCropMarks && el.chkSrCropMarks.checked && ST) {
+      const totalBox = {
+        x: snap.box.x, y: snap.box.y,
+        w: snap.box.w * cols + gapXNorm * (cols - 1),
+        h: snap.box.h * rows + gapYNorm * (rows - 1)
+      };
+      const markNodes = ST.makeCropMarksNodesForBox(totalBox, snap.view.baseW, snap.view.baseH, 4.5, 2.0);
+      const markItem = {
+        id: uid(), type: 'path', nodes: markNodes, color: '#000000',
+        fillColor: null, strokeColor: '#000000', filled: false, stroke: 0.5, opacity: 100, rot: 0
+      };
+      list.push(markItem);
+      createdIds.push(markItem.id);
+    }
+    setSelectedNativeObjs([]);
+    state.selectedPageIdx = pIdx;
+    state.selectedIds = createdIds;
+    closeModal(el.modalStepRepeat);
+    drawAnnotationsForPage(pIdx);
+    updateDimensionsUI();
+    showToast(`Δημιουργήθηκε πλέγμα ${cols}×${rows} (${cols * rows} αντίγραφα)!`, 2000);
+  }
+
+  function addPrintCropMarks() {
+    if (!state.pdfDoc || !ST) return;
+    if (!state.editMode) setEditMode(true);
+    const pIdx = state.currentPage - 1;
+    const view = state.pageViews[pIdx];
+    if (!view) return;
+    const snap = getActiveSelectionSnapshotForResize();
+    const pInfo = getCurrentPageInfo();
+    const targetBox = snap ? snap.box : (pInfo.hasTrim && pInfo.trimNorm ? pInfo.trimNorm : { x: 0.03, y: 0.03, w: 0.94, h: 0.94 });
+    const nodes = ST.makeCropMarksNodesForBox(targetBox, view.baseW, view.baseH, 4.5, 2.0);
+    pushUndo(pIdx);
+    const markItem = {
+      id: uid(), type: 'path', nodes, color: '#000000',
+      fillColor: null, strokeColor: '#000000', filled: false, stroke: 0.5, opacity: 100, rot: 0
+    };
+    getPageAnnos(pIdx).push(markItem);
+    setSelectedNativeObjs([]);
+    state.selectedPageIdx = pIdx;
+    state.selectedIds = [markItem.id];
+    drawAnnotationsForPage(pIdx);
+    updateDimensionsUI();
+    showToast('Προστέθηκαν διανυσματικά Σημάδια Κοπής (100% K · 0.5 pt)', 2000);
+  }
+
+  // --- PAGE / ARTBOARD RESIZE & CROP TO SELECTION ---
+  function openPageResizeModal() {
+    if (!state.pdfDoc) return;
+    const pInfo = getCurrentPageInfo();
+    if (el.inpPageWmm) el.inpPageWmm.value = (pInfo.mediaVis.wMm || 210).toFixed(1);
+    if (el.inpPageHmm) el.inpPageHmm.value = (pInfo.mediaVis.hMm || 297).toFixed(1);
+    if (el.pagePresetGrid && ST && ST.PAGE_PRESETS && !el.pagePresetGrid.childElementCount) {
+      for (const pr of ST.PAGE_PRESETS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'preset-chip';
+        b.innerHTML = `<strong>${pr.label}</strong><span>${pr.wMm}×${pr.hMm} mm</span>`;
+        b.addEventListener('click', () => {
+          el.inpPageWmm.value = String(pr.wMm);
+          el.inpPageHmm.value = String(pr.hMm);
+          el.pagePresetGrid.querySelectorAll('.preset-chip').forEach((x) => x.classList.toggle('active', x === b));
+        });
+        el.pagePresetGrid.appendChild(b);
+      }
+    }
+    if (el.btnCropPageToSel) el.btnCropPageToSel.disabled = !getActiveSelectionSnapshotForResize();
+    openModal(el.modalPageResize);
+  }
+
+  async function applyPageResize() {
+    if (!state.pdfBytes) return;
+    const newWmm = clamp(parseFloat(el.inpPageWmm.value) || 210, 10, 3000);
+    const newHmm = clamp(parseFloat(el.inpPageHmm.value) || 297, 10, 3000);
+    const newWPt = newWmm * PP.MM_TO_PT;
+    const newHPt = newHmm * PP.MM_TO_PT;
+    const scaleContent = !!(el.chkPageScaleContent && el.chkPageScaleContent.checked);
+    try {
+      const PL = window.PDFLib;
+      const srcBytes = await getCurrentMutatedBytes();
+      const srcDoc = await PL.PDFDocument.load(srcBytes, { ignoreEncryption: true });
+      const outDoc = await PL.PDFDocument.create();
+      const pages = srcDoc.getPages();
+      const targets = new Set(state.pageResizeScope === 'all' ? pages.map((_, i) => i) : [state.currentPage - 1]);
+
+      for (let i = 0; i < pages.length; i++) {
+        if (!targets.has(i)) {
+          const [copied] = await outDoc.copyPages(srcDoc, [i]);
+          outDoc.addPage(copied);
+          continue;
+        }
+        const sp = pages[i];
+        const { width: ow, height: oh } = sp.getSize();
+        const np = outDoc.addPage([newWPt, newHPt]);
+        try {
+          const emb = await outDoc.embedPage(sp);
+          if (scaleContent) {
+            const sc = Math.min(newWPt / Math.max(1, ow), newHPt / Math.max(1, oh));
+            const dw = ow * sc, dh = oh * sc;
+            np.drawPage(emb, { x: (newWPt - dw) / 2, y: (newHPt - dh) / 2, xScale: sc, yScale: sc });
+          } else {
+            np.drawPage(emb, { x: (newWPt - ow) / 2, y: (newHPt - oh) / 2, xScale: 1, yScale: 1 });
+          }
+        } catch (_) {}
+      }
+      stampPdfMetadata(outDoc);
+      const outBytes = await outDoc.save({ useObjectStreams: false });
+      closeModal(el.modalPageResize);
+      await loadPdfBytes(outBytes, state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: state.currentPage, keepAnnotations: true, keepEditMode: state.editMode, markDirty: true });
+      showToast(`Νέα διάσταση Artboard: ${newWmm.toFixed(1)} × ${newHmm.toFixed(1)} mm`, 2000);
+    } catch (err) {
+      console.error('Artboard resize failed:', err);
+      showToast('Σφάλμα αλλαγής μεγέθους σελίδας.');
+    }
+  }
+
+  async function cropPageToSelection() {
+    const snap = getActiveSelectionSnapshotForResize();
+    if (!snap || !state.pdfBytes) { showToast('Επίλεξε πρώτα ένα αντικείμενο για περικοπή σελίδας'); return; }
+    try {
+      const PL = window.PDFLib;
+      const pdfDoc = await PL.PDFDocument.load(await getCurrentMutatedBytes(), { ignoreEncryption: true });
+      const pg = pdfDoc.getPages()[snap.pageIdx];
+      const mb = pg.getMediaBox();
+      const padPt = 2.0 * PP.MM_TO_PT;
+      const x0 = Math.max(mb.x, mb.x + snap.box.x * mb.width - padPt);
+      const w = Math.min(mb.width - (x0 - mb.x), snap.box.w * mb.width + padPt * 2);
+      const yTop = mb.y + mb.height - snap.box.y * mb.height + padPt;
+      const h = Math.min(mb.height, snap.box.h * mb.height + padPt * 2);
+      const y0 = Math.max(mb.y, yTop - h);
+      pg.setMediaBox(x0, y0, Math.max(12, w), Math.max(12, h));
+      pg.setCropBox(x0, y0, Math.max(12, w), Math.max(12, h));
+      pg.setTrimBox(x0, y0, Math.max(12, w), Math.max(12, h));
+      stampPdfMetadata(pdfDoc);
+      const outBytes = await pdfDoc.save({ useObjectStreams: false });
+      closeModal(el.modalPageResize);
+      await loadPdfBytes(outBytes, state.fileName, { hasDiskPath: state.hasDiskPath, keepPage: snap.pageIdx + 1, keepAnnotations: false, keepEditMode: state.editMode, markDirty: true });
+      showToast(`Περικοπή σελίδας: ${(w * PP.PT_TO_MM).toFixed(1)} × ${(h * PP.PT_TO_MM).toFixed(1)} mm`, 2000);
+    } catch (err) {
+      console.error('Crop page to selection failed:', err);
+      showToast('Σφάλμα περικοπής σελίδας.');
+    }
+  }
+
+  // --- OBJECTS / LAYERS MANAGER DRAWER (CorelDRAW Object Manager / Illustrator Layers — F7) ---
+  function toggleLayersRail(force) {
+    if (!el.layersRail || !state.pdfDoc) return;
+    const willOpen = force !== undefined ? !!force : el.layersRail.hidden;
+    if (willOpen) {
+      closePrepressRail();
+      if (el.commentsRail) el.commentsRail.hidden = true;
+      if (!state.editMode) setEditMode(true);
+    }
+    el.layersRail.hidden = !willOpen;
+    if (el.btnToggleLayers) el.btnToggleLayers.classList.toggle('active', willOpen);
+    if (willOpen) {
+      ensurePageObjectsScanned(state.currentPage - 1).then(() => renderLayersPanel());
+      renderLayersPanel();
+    }
+    if (state.fitWidth) setTimeout(() => rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)), 60);
+  }
+
+  function renderLayersPanel() {
+    if (!el.layersList || !state.pdfDoc) return;
+    const pIdx = state.currentPage - 1;
+    const annos = getPageAnnos(pIdx).filter((a) => a.type !== 'note');
+    const natImgs = getEffectiveNativeImages(pIdx);
+    const natPaths = getEffectiveNativePaths(pIdx);
+    const total = annos.length + natImgs.length + natPaths.length;
+    if (el.lblLayersCount) el.lblLayersCount.textContent = String(total);
+    el.layersList.innerHTML = '';
+
+    const typeLabels = {
+      text: 'Κείμενο', rect: 'Ορθογώνιο', ellipse: 'Έλλειψη', path: 'Διάνυσμα',
+      line: 'Γραμμή', arrow: 'Βέλος', pen: 'Πινέλο', image: 'Εικόνα',
+      sign: 'Υπογραφή', stamp: 'Σφραγίδα', whiteout: 'Κάλυψη', highlight: 'Highlight'
+    };
+
+    if (annos.length) {
+      const hdr = document.createElement('div');
+      hdr.className = 'layer-sec-hdr';
+      hdr.innerHTML = `<span>Επεξεργασίες (${annos.length})</span><span>Z-Order</span>`;
+      el.layersList.appendChild(hdr);
+      for (let i = annos.length - 1; i >= 0; i--) {
+        const a = annos[i];
+        const row = document.createElement('div');
+        row.className = 'layer-row' + (state.selectedPageIdx === pIdx && state.selectedIds.includes(a.id) ? ' selected' : '')
+          + (a.hidden ? ' is-hidden' : '') + (a.locked ? ' is-locked' : '');
+        const col = a.fillColor || a.strokeColor || a.color || '#FC961F';
+        const nm = a.type === 'text' ? (`"${String(a.text || '').slice(0, 18)}"`) : (typeLabels[a.type] || a.type);
+        const grpTag = a.groupId ? '<span class="layer-tag">GRP</span>' : '';
+        row.innerHTML = `<span class="layer-swatch" style="background:${col}"></span>`
+          + `<span class="layer-name">${nm}</span>${grpTag}`
+          + `<span class="layer-acts">`
+          + `<button class="icon-btn xs" data-lact="vis" title="${a.hidden ? 'Εμφάνιση' : 'Απόκρυψη'}">${a.hidden ? '🚫' : '👁'}</button>`
+          + `<button class="icon-btn xs" data-lact="lock" title="${a.locked ? 'Ξεκλείδωμα' : 'Κλείδωμα'}">${a.locked ? '🔒' : '🔓'}</button>`
+          + `<button class="icon-btn xs danger" data-lact="del" title="Διαγραφή">✕</button>`
+          + `</span>`;
+        row.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-lact]');
+          if (btn) {
+            e.stopPropagation();
+            const act = btn.dataset.lact;
+            pushUndo(pIdx);
+            if (act === 'vis') a.hidden = !a.hidden;
+            else if (act === 'lock') { a.locked = !a.locked; if (a.locked) state.selectedIds = state.selectedIds.filter((id) => id !== a.id); }
+            else if (act === 'del') { state.annotations[pIdx] = getPageAnnos(pIdx).filter((x) => x.id !== a.id); state.selectedIds = state.selectedIds.filter((id) => id !== a.id); }
+            drawAnnotationsForPage(pIdx);
+            updateDimensionsUI();
+            return;
+          }
+          if (a.locked) { showToast('Κλειδωμένο αντικείμενο — πάτα 🔒 για ξεκλείδωμα', 1500); return; }
+          setSelectedNativeObjs([]);
+          state.selectedPageIdx = pIdx;
+          state.selectedIds = expandOverlayGroupIds(pIdx, [a.id]);
+          drawAnnotationsForPage(pIdx);
+          updateDimensionsUI();
+        });
+        el.layersList.appendChild(row);
+      }
+    }
+
+    if (natImgs.length || natPaths.length) {
+      const hdr = document.createElement('div');
+      hdr.className = 'layer-sec-hdr';
+      hdr.innerHTML = `<span>Αρχείο PDF / Corel (${natImgs.length} εικ. · ${natPaths.length} διαν.)</span>`;
+      el.layersList.appendChild(hdr);
+      const selSet = new Set(state.selectedNativeObjs.filter((x) => x.pageIdx === pIdx).map((x) => x.id));
+      const allNat = natImgs.map((im, idx) => ({ kind: 'pdf-image', obj: im, label: `Εικόνα #${idx + 1}${im.dpi ? ' (' + im.dpi + ' DPI)' : ''}`, col: '#38BDF8' }))
+        .concat(natPaths.slice(0, 80).map((p, idx) => ({ kind: 'pdf-path', obj: p, label: `Διάνυσμα #${idx + 1} (${(p.nodes || []).length} σημ.)`, col: p.hasFill ? p.fillHex : p.strokeHex })));
+      for (const it of allNat) {
+        const row = document.createElement('div');
+        row.className = 'layer-row' + (selSet.has(it.obj.id) ? ' selected' : '') + (it.obj.locked ? ' is-locked' : '');
+        row.innerHTML = `<span class="layer-swatch" style="background:${it.col || '#FC961F'}"></span>`
+          + `<span class="layer-name">${it.label}</span>`
+          + `<span class="layer-acts">`
+          + `<button class="icon-btn xs" data-nlact="lock" title="${it.obj.locked ? 'Ξεκλείδωμα' : 'Κλείδωμα'}">${it.obj.locked ? '🔒' : '🔓'}</button>`
+          + `</span>`;
+        row.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-nlact="lock"]');
+          if (btn) {
+            e.stopPropagation();
+            if (!state.lockedNativeIds[pIdx]) state.lockedNativeIds[pIdx] = new Set();
+            if (state.lockedNativeIds[pIdx].has(it.obj.id)) state.lockedNativeIds[pIdx].delete(it.obj.id);
+            else { state.lockedNativeIds[pIdx].add(it.obj.id); setSelectedNativeObjs(state.selectedNativeObjs.filter((x) => x.id !== it.obj.id)); }
+            drawAnnotationsForPage(pIdx);
+            updateDimensionsUI();
+            return;
+          }
+          if (it.obj.locked) { showToast('Κλειδωμένο αντικείμενο — πάτα 🔒 για ξεκλείδωμα', 1500); return; }
+          state.selectedIds = []; state.selectedPageIdx = -1;
+          setSelectedNativeObjs(expandNativeGroupRefs(pIdx, [{ pageIdx: pIdx, kind: it.kind, id: it.obj.id }]));
+          drawAnnotationsForPage(pIdx);
+          updateDimensionsUI();
+        });
+        el.layersList.appendChild(row);
+      }
+      if (natPaths.length > 80) {
+        const more = document.createElement('div');
+        more.className = 'layer-empty';
+        more.style.padding = '8px';
+        more.textContent = `… και +${natPaths.length - 80} ακόμα διανύσματα στη σελίδα`;
+        el.layersList.appendChild(more);
+      }
+    }
+
+    if (!total) {
+      el.layersList.innerHTML = '<div class="layer-empty">Δεν υπάρχουν αντικείμενα ακόμα σε αυτή τη σελίδα.<br>Σχεδίασε σχήματα, κείμενο ή εισήγαγε εικόνα από την αριστερή μπάρα.</div>';
+    }
   }
 
   async function undo() {
@@ -6847,6 +8588,10 @@
 
   async function buildVectorPdfBytes(opts = {}) {
     commitInlineEditor(true);
+    // For password-encrypted PDFs that pdf-lib cannot decrypt natively, render unlocked crisp 240-DPI pages cleanly via pdf.js!
+    if (state.pdfIsEncrypted) {
+      return await buildCompressedPdfBytes('large', !!opts.embedNotes, opts.colorSpace || state.saveColorSpace || 'original');
+    }
     const PL = window.PDFLib;
     // Step 1: Apply all lossless native PDF stream mutations (text removals, image moves/resizes/flips/deletes, vector point edits!)
     const baseBytes = await getCurrentMutatedBytes();
@@ -6910,11 +8655,13 @@
 
       if (rot === 0) {
         for (const a of list) {
+          if (a.hidden) continue;
           if (a.type === 'note') {
             if (opts.embedNotes) rasterRemainder.push(a);
             continue;
           }
           const op01 = clamp((a.opacity !== undefined ? a.opacity : 100) / 100, 0.05, 1);
+          const hasFx = !!(a.flipH || a.flipV || a.shadow || a.blendMode === 'multiply' || (a.rot && Math.abs(a.rot) >= 0.5));
 
           // 1. REAL SELECTABLE VECTOR PDF TEXT (Plain WinAnsi) OR CRISP 4x TIGHT-CROPPED TRANSPARENT PNG (Greek/System Fonts/Pro Typography)!
           if (a.type === 'text' && !a.coverBox) {
@@ -6925,7 +8672,7 @@
             const winSafe = PE && PE.isWinAnsiSafe(textStr);
             const isPlain = !ST || ST.isPlainWinAnsiStyledText(a);
 
-            if (winSafe && isPlain && Math.abs(a.rot || 0) < 0.5) {
+            if (winSafe && isPlain && !hasFx) {
               try {
                 const font = await getStdFont(a.font, a.bold !== false, !!a.italic);
                 const px = bx0 + a.x * bw;
@@ -6956,7 +8703,7 @@
             }
 
             // Tight-cropped 4x print-DPI transparent PNG for Greek, System Fonts, Align/Justify, Outline & Shadow (ZERO full-page raster!)
-            if (Math.abs(a.rot || 0) < 0.5) {
+            if (!a.flipH && !a.flipV && a.blendMode !== 'multiply' && Math.abs(a.rot || 0) < 0.5) {
               try {
                 const scale = 4.0;
                 const mctx = sharedMeasureCtx || (sharedMeasureCtx = document.createElement('canvas').getContext('2d'));
@@ -6988,41 +8735,60 @@
             continue;
           }
 
-          // 2. NATIVE VECTOR RECTANGLES, ELLIPSES, WHITEOUT & HIGHLIGHTS!
-          if ((a.type === 'rect' || a.type === 'whiteout' || a.type === 'highlight') && Math.abs(a.rot || 0) < 0.5) {
+          // 2. NATIVE VECTOR RECTANGLES, ELLIPSES, LINES, WHITEOUT & HIGHLIGHTS (BUG FIX: simultaneous Fill + Stroke + Dash + Rounded Corners!)
+          if ((a.type === 'rect' || a.type === 'whiteout' || a.type === 'highlight') && !hasFx && (!a.strokeDash || a.strokeDash === 'solid') && !(a.type === 'rect' && a.cornerRadius > 0.005)) {
             const rx = bx0 + Math.min(a.x, a.x + a.w) * bw;
             const rw = Math.abs(a.w) * bw;
             const rh = Math.abs(a.h) * bh;
             const ry = by0 + bh - (Math.min(a.y, a.y + a.h) * bh) - rh;
-            const col = hexToPlRgb(a.color || (a.type === 'highlight' ? '#EAB308' : '#000000'));
-            const isFilled = a.type === 'whiteout' || a.type === 'highlight' || !!a.filled;
             const optsRect = { x: rx, y: ry, width: rw, height: rh };
-            if (isFilled) {
-              optsRect.color = col;
+            if (a.type === 'whiteout' || a.type === 'highlight') {
+              optsRect.color = hexToPlRgb(a.color || (a.type === 'highlight' ? '#EAB308' : '#FFFFFF'));
               optsRect.opacity = a.type === 'highlight' ? op01 * 0.34 : op01;
             } else {
-              optsRect.borderColor = col;
-              optsRect.borderWidth = Math.max(0.5, a.stroke || 2);
-              optsRect.borderOpacity = op01;
+              const fHex = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+              const sHex = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
+              if (fHex) { optsRect.color = hexToPlRgb(fHex); optsRect.opacity = op01; }
+              if (sHex) { optsRect.borderColor = hexToPlRgb(sHex); optsRect.borderWidth = Math.max(0.5, a.stroke || 2); optsRect.borderOpacity = op01; }
             }
             pg.drawRectangle(optsRect);
             continue;
           }
 
-          if (a.type === 'ellipse' && Math.abs(a.rot || 0) < 0.5) {
+          if (a.type === 'ellipse' && !hasFx && (!a.strokeDash || a.strokeDash === 'solid')) {
             const rx = bx0 + Math.min(a.x, a.x + a.w) * bw;
             const rw = Math.abs(a.w) * bw, rh = Math.abs(a.h) * bh;
             const ry = by0 + bh - (Math.min(a.y, a.y + a.h) * bh) - rh;
-            const col = hexToPlRgb(a.color || '#000000');
+            const fHex = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
+            const sHex = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
             const optsEll = { x: rx + rw / 2, y: ry + rh / 2, xScale: rw / 2, yScale: rh / 2 };
-            if (a.filled) { optsEll.color = col; optsEll.opacity = op01; }
-            else { optsEll.borderColor = col; optsEll.borderWidth = Math.max(0.5, a.stroke || 2); optsEll.borderOpacity = op01; }
+            if (fHex) { optsEll.color = hexToPlRgb(fHex); optsEll.opacity = op01; }
+            if (sHex) { optsEll.borderColor = hexToPlRgb(sHex); optsEll.borderWidth = Math.max(0.5, a.stroke || 2); optsEll.borderOpacity = op01; }
             pg.drawEllipse(optsEll);
             continue;
           }
 
-          // 3. NATIVE VECTOR BEZIER PATHS (`type === 'path'` — supports independent Fill + Stroke!)
-          if (a.type === 'path' && a.nodes && a.nodes.length >= 2 && Math.abs(a.rot || 0) < 0.5 && op01 >= 0.98) {
+          if (a.type === 'line' && !hasFx) {
+            const lw = Math.max(0.5, a.stroke || 2);
+            const optsLine = {
+              start: { x: bx0 + a.x1 * bw, y: by0 + bh - a.y1 * bh },
+              end: { x: bx0 + a.x2 * bw, y: by0 + bh - a.y2 * bh },
+              thickness: lw,
+              color: hexToPlRgb(a.strokeColor || a.color || '#000000'),
+              opacity: op01
+            };
+            if (a.strokeDash && a.strokeDash !== 'solid' && ST && ST.strokeDashArray) {
+              optsLine.dashArray = ST.strokeDashArray(a.strokeDash, lw);
+            }
+            pg.drawLine(optsLine);
+            continue;
+          }
+
+          // 3. NATIVE VECTOR BEZIER PATHS (`type === 'path'` or rounded `rect` — supports Fill + Stroke + Dash!)
+          const vecNodes = (a.type === 'path' && a.nodes && a.nodes.length >= 2)
+            ? a.nodes
+            : (a.type === 'rect' && a.cornerRadius > 0.005 && ST ? ST.makeRoundedRectNodes(a.x, a.y, a.w, a.h, a.cornerRadius) : null);
+          if (vecNodes && !hasFx && op01 >= 0.98) {
             try {
               const fHex = a.fillColor !== undefined ? a.fillColor : (a.filled ? (a.color || '#000000') : null);
               const sHex = a.strokeColor !== undefined ? a.strokeColor : (!a.filled ? (a.color || '#000000') : null);
@@ -7033,10 +8799,14 @@
               }
               if (sHex) {
                 const [sr, sg, sb] = PE ? PE.hexToRgb01(sHex) : [0, 0, 0];
+                const lw = Math.max(0.5, a.stroke || 2);
                 ops.push(PL.setStrokingRgbColor(sr, sg, sb));
-                ops.push(PL.setLineWidth(Math.max(0.5, a.stroke || 2)));
+                ops.push(PL.setLineWidth(lw));
+                if (a.strokeDash && a.strokeDash !== 'solid' && ST && ST.strokeDashArray && PL.setDashPattern) {
+                  ops.push(PL.setDashPattern(ST.strokeDashArray(a.strokeDash, lw), 0));
+                }
               }
-              for (const nd of a.nodes) {
+              for (const nd of vecNodes) {
                 if (nd.cmd === 'Z') { ops.push(PL.closePath()); continue; }
                 const px = bx0 + nd.x * bw, py = by0 + bh - nd.y * bh;
                 if (nd.cmd === 'M') ops.push(PL.moveTo(px, py));
@@ -7059,7 +8829,7 @@
           }
 
           // 4. DIRECT FULL-RES IMAGE / SIGNATURE EMBEDDING!
-          if ((a.type === 'image' || a.type === 'sign') && a.src && Math.abs(a.rot || 0) < 0.5) {
+          if ((a.type === 'image' || a.type === 'sign') && a.src && !hasFx && (!a.clipShape || a.clipShape === 'rect')) {
             try {
               const resp = await fetch(a.src);
               const ab = new Uint8Array(await resp.arrayBuffer());
@@ -7698,18 +9468,17 @@
     };
     const openExportModal = (presetFmt, presetCs) => {
       if (!state.pdfDoc) return;
-      if (presetFmt) {
-        state.expFmt = presetFmt;
-        el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.fmt === presetFmt));
-      }
-      if (presetCs) state.expColorSpace = presetCs;
+      const fmtStr = typeof presetFmt === 'string' && presetFmt ? presetFmt : (state.expFmt || 'png');
+      state.expFmt = fmtStr;
+      el.expFmtRow.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.fmt === fmtStr));
+      if (typeof presetCs === 'string' && presetCs) state.expColorSpace = presetCs;
       syncExportOptsUI();
       el.lblExportImgsMeta.textContent = `Σύνολο ${state.pageCount} ${state.pageCount === 1 ? 'σελίδα' : 'σελίδες'} — Vector (PDF, AI, EPS, SVG), Εικόνες (PNG, JPG, WebP, TIFF, BMP), Word, TXT & Prepress Report`;
       openModal(el.modalExportImgs);
     };
     if (el.btnRotRight) el.btnRotRight.addEventListener('click', (e) => { if (state.pdfDoc) handlePageAction(state.currentPage, e.shiftKey ? 'rotL' : 'rot'); });
     if (el.btnMenuRotAll) el.btnMenuRotAll.addEventListener('click', () => { closeAllPopovers(); if (state.pdfDoc) handlePageAction(state.currentPage, 'rotAll'); });
-    if (el.btnExportTop) el.btnExportTop.addEventListener('click', openExportModal);
+    if (el.btnExportTop) el.btnExportTop.addEventListener('click', () => openExportModal());
     el.btnPrevPage.addEventListener('click', () => stepPage(-1));
     el.btnNextPage.addEventListener('click', () => stepPage(1));
     el.inpPageNum.addEventListener('change', () => goToPage(parseInt(el.inpPageNum.value, 10) || 1, true));
@@ -7812,8 +9581,9 @@
         const needDoc = !['file-new', 'file-open', 'file-imgs-pdf', 'view-theme'].includes(act);
         if (needDoc && !state.pdfDoc) { showToast('Άνοιξε πρώτα ένα αρχείο (Ctrl+O)'); return; }
         switch (act) {
-          case 'file-new': await createBlankA4Pdf(); break;
+          case 'file-new': await createBlankA4Pdf({ newTab: true }); break;
           case 'file-open': triggerOpenPdf(); break;
+          case 'file-close-tab': await closeTab(); break;
           case 'file-imgs-pdf': if (state.imgQueue.length) openModal(el.modalImgPdf); else triggerImgsPdf(); break;
           case 'file-save': el.btnSaveOpen.click(); break;
           case 'file-save-as': el.btnSaveOpen.click(); break;
@@ -7842,12 +9612,23 @@
           case 'view-single': setViewMode('single'); break;
           case 'view-spread': setViewMode('spread'); break;
           case 'view-thumbs': el.btnToggleThumbs.click(); break;
+          case 'view-layers': toggleLayersRail(); break;
           case 'view-rulers': if (!state.editMode) setEditMode(true); state.showRulers = !state.showRulers; syncRulersUI(); redrawVisibleAnnotations(); break;
           case 'view-clear-guides': state.guides = {}; redrawVisibleAnnotations(); showToast('Καθαρίστηκαν όλοι οι οδηγοί'); break;
           case 'view-trim': toggleTrimBleedOverlay(); break;
           case 'view-theme': applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); break;
 
+          case 'obj-crop': if (!state.editMode) setEditMode(true); if (!startImageCrop()) setTool('crop'); break;
+          case 'obj-resize': if (!state.editMode) setEditMode(true); openResizeObjModal(); break;
           case 'obj-points': if (!state.editMode) setEditMode(true); enterPointEditForSelection(); break;
+          case 'obj-group': groupSelected(); break;
+          case 'obj-ungroup': ungroupSelected(); break;
+          case 'obj-lock': lockSelected(); break;
+          case 'obj-unlock-all': unlockAllOnPage(); break;
+          case 'obj-to-curves': convertSelectedToCurves(); break;
+          case 'obj-combine': await combineSelectedPaths(); break;
+          case 'obj-break-apart': await breakApartSelectedPath(); break;
+          case 'obj-simplify': await simplifySelectedPath(); break;
           case 'obj-flip-h': flipSelected('h'); break;
           case 'obj-flip-v': flipSelected('v'); break;
           case 'obj-rot-cw': rotateSelectedBy(90); break;
@@ -7858,9 +9639,18 @@
           case 'obj-align-right': alignSelectedObjects('right'); break;
           case 'obj-align-top': alignSelectedObjects('top'); break;
           case 'obj-align-bottom': alignSelectedObjects('bottom'); break;
+          case 'obj-dist-h': await distributeSelectedObjects('h'); break;
+          case 'obj-dist-v': await distributeSelectedObjects('v'); break;
+          case 'obj-match-w': matchSelectedSize('w'); break;
+          case 'obj-match-h': matchSelectedSize('h'); break;
+          case 'obj-step-repeat': openStepRepeatModal(); break;
+          case 'obj-to-front': reorderSelectedLayer('front'); break;
           case 'obj-front': reorderSelectedLayer(1); break;
           case 'obj-back': reorderSelectedLayer(-1); break;
+          case 'obj-to-back': reorderSelectedLayer('back'); break;
           case 'obj-swap-fs': if (el.btnDockSwap) el.btnDockSwap.click(); break;
+          case 'page-resize': openPageResizeModal(); break;
+          case 'page-crop-marks': addPrintCropMarks(); break;
           case 'page-boxes': openPageBoxesModal(); break;
           case 'page-add': addBlankPage(); break;
           case 'page-rot-cw': handlePageAction(state.currentPage, 'rot'); break;
@@ -7993,6 +9783,36 @@
       state.shapeFill = !!el.chkShapeFill.checked;
       applyStyleToSelection({ filled: state.shapeFill });
     });
+    if (el.strokeDashRow) {
+      el.strokeDashRow.querySelectorAll('[data-dash]').forEach((b) => b.addEventListener('click', () => {
+        state.strokeDash = b.dataset.dash || 'solid';
+        el.strokeDashRow.querySelectorAll('[data-dash]').forEach((x) => x.classList.toggle('active', x === b));
+        applyStyleToSelection({ strokeDash: state.strokeDash });
+      }));
+    }
+    if (el.rngCornerRadius) {
+      el.rngCornerRadius.addEventListener('input', () => {
+        const pct = clamp(parseInt(el.rngCornerRadius.value, 10) || 0, 0, 45);
+        state.cornerRadius = pct / 100;
+        if (el.lblCornerRadius) el.lblCornerRadius.textContent = pct + '%';
+        applyStyleToSelection({ cornerRadius: state.cornerRadius });
+      });
+    }
+    if (el.chkObjShadow) {
+      el.chkObjShadow.addEventListener('change', () => {
+        state.objShadow = !!el.chkObjShadow.checked;
+        applyStyleToSelection({ objShadow: state.objShadow });
+      });
+    }
+    if (el.chkObjMultiply) {
+      el.chkObjMultiply.addEventListener('change', () => {
+        state.objMultiply = !!el.chkObjMultiply.checked;
+        applyStyleToSelection({ blendMode: state.objMultiply ? 'multiply' : 'normal' });
+      });
+    }
+    if (el.btnToggleLayers) el.btnToggleLayers.addEventListener('click', () => toggleLayersRail());
+    if (el.btnCloseLayers) el.btnCloseLayers.addEventListener('click', () => toggleLayersRail(false));
+    if (el.btnLayersUnlockAll) el.btnLayersUnlockAll.addEventListener('click', () => unlockAllOnPage());
     el.selFontFamily.addEventListener('change', () => {
       state.fontFamily = el.selFontFamily.value || 'sans';
       applyStyleToSelection({ font: state.fontFamily });
@@ -8146,10 +9966,123 @@
     });
 
     // Contextual Object Micro-Actions & Right-Click Menu!
+    if (el.btnLockAspect) {
+      el.btnLockAspect.addEventListener('click', () => {
+        state.lockAspect = !state.lockAspect;
+        el.btnLockAspect.classList.toggle('active', state.lockAspect);
+        el.btnLockAspect.setAttribute('aria-pressed', String(state.lockAspect));
+        showToast(state.lockAspect ? 'Κλείδωμα αναλογιών W/H: Ενεργό' : 'Ελεύθερη αλλαγή W/H', 1400);
+      });
+    }
+    if (el.btnCropSelectedImg) el.btnCropSelectedImg.addEventListener('click', () => startImageCrop());
+    if (el.btnResizeSelected) el.btnResizeSelected.addEventListener('click', () => openResizeObjModal());
     if (el.btnEditObjPoints) el.btnEditObjPoints.addEventListener('click', enterPointEditForSelection);
     if (el.btnReplacePdfImg) el.btnReplacePdfImg.addEventListener('click', triggerReplaceSelectedImage);
     if (el.btnFlipObjH) el.btnFlipObjH.addEventListener('click', () => flipSelectedNativeImage('h'));
     if (el.btnFlipObjV) el.btnFlipObjV.addEventListener('click', () => flipSelectedNativeImage('v'));
+
+    // Floating Image Crop Bar
+    if (el.cropRatioGroup) {
+      el.cropRatioGroup.querySelectorAll('[data-cropratio]').forEach((b) => b.addEventListener('click', () => setCropRatio(b.dataset.cropratio)));
+    }
+    if (el.cropShapeGroup) {
+      el.cropShapeGroup.querySelectorAll('[data-cropshape]').forEach((b) => b.addEventListener('click', () => setCropShape(b.dataset.cropshape)));
+    }
+    if (el.btnCropReset) el.btnCropReset.addEventListener('click', () => resetImageCrop());
+    if (el.btnCropCancel) el.btnCropCancel.addEventListener('click', () => cancelImageCrop());
+    if (el.btnCropApply) el.btnCropApply.addEventListener('click', () => applyImageCrop());
+
+    // Modal 12: Precision Resize / Scale Studio
+    if (el.resizeModeRow) {
+      el.resizeModeRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.resizeMode = b.dataset.rmode || 'dim';
+        el.resizeModeRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+        if (el.resizeDimPane) el.resizeDimPane.hidden = state.resizeMode !== 'dim';
+        if (el.resizePctPane) el.resizePctPane.hidden = state.resizeMode !== 'pct';
+        if (el.resizePxPane) el.resizePxPane.hidden = state.resizeMode !== 'px';
+      }));
+    }
+    const syncResizeModalLocks = () => {
+      [el.btnResizeModalLock, el.btnResizePctLock, el.btnResizePxLock].forEach((b) => { if (b) b.classList.toggle('active', state.resizeModalLock); });
+    };
+    [el.btnResizeModalLock, el.btnResizePctLock, el.btnResizePxLock].forEach((b) => {
+      if (b) b.addEventListener('click', () => { state.resizeModalLock = !state.resizeModalLock; syncResizeModalLocks(); });
+    });
+    if (el.inpResizeW) el.inpResizeW.addEventListener('input', () => {
+      const s = state._resizeSnap;
+      if (state.resizeModalLock && s && s.wPt > 0.1) {
+        const w = parseFloat(el.inpResizeW.value) || 0;
+        if (w > 0) el.inpResizeH.value = (w * (s.hPt / s.wPt)).toFixed(1);
+      }
+    });
+    if (el.inpResizeH) el.inpResizeH.addEventListener('input', () => {
+      const s = state._resizeSnap;
+      if (state.resizeModalLock && s && s.hPt > 0.1) {
+        const h = parseFloat(el.inpResizeH.value) || 0;
+        if (h > 0) el.inpResizeW.value = (h * (s.wPt / s.hPt)).toFixed(1);
+      }
+    });
+    if (el.inpResizePctX) el.inpResizePctX.addEventListener('input', () => { if (state.resizeModalLock && el.inpResizePctY) el.inpResizePctY.value = el.inpResizePctX.value; });
+    if (el.inpResizePctY) el.inpResizePctY.addEventListener('input', () => { if (state.resizeModalLock && el.inpResizePctX) el.inpResizePctX.value = el.inpResizePctY.value; });
+    if (el.modalResizeObj) {
+      el.modalResizeObj.querySelectorAll('[data-pctpreset]').forEach((b) => b.addEventListener('click', () => {
+        if (el.inpResizePctX) el.inpResizePctX.value = b.dataset.pctpreset;
+        if (el.inpResizePctY) el.inpResizePctY.value = b.dataset.pctpreset;
+      }));
+    }
+    const updatePxDpiLabel = () => {
+      const s = state._resizeSnap;
+      if (!s || !el.lblResizeDpiInfo) return;
+      const pw = parseInt(el.inpResizePxW.value, 10) || s.pxW;
+      const ph = parseInt(el.inpResizePxH.value, 10) || s.pxH;
+      const dpi = Math.round(Math.min(pw / Math.max(0.05, s.wPt / 72), ph / Math.max(0.05, s.hPt / 72)));
+      el.lblResizeDpiInfo.textContent = `Νέα ανάλυση: ${pw}×${ph} px (≈ ${dpi} DPI εκτύπωσης)`;
+    };
+    if (el.inpResizePxW) el.inpResizePxW.addEventListener('input', () => {
+      const s = state._resizeSnap;
+      if (state.resizeModalLock && s && s.pxW > 0) {
+        const pw = parseInt(el.inpResizePxW.value, 10) || 0;
+        if (pw > 0 && el.inpResizePxH) el.inpResizePxH.value = String(Math.max(8, Math.round(pw * (s.pxH / s.pxW))));
+      }
+      updatePxDpiLabel();
+    });
+    if (el.inpResizePxH) el.inpResizePxH.addEventListener('input', () => {
+      const s = state._resizeSnap;
+      if (state.resizeModalLock && s && s.pxH > 0) {
+        const ph = parseInt(el.inpResizePxH.value, 10) || 0;
+        if (ph > 0 && el.inpResizePxW) el.inpResizePxW.value = String(Math.max(8, Math.round(ph * (s.pxW / s.pxH))));
+      }
+      updatePxDpiLabel();
+    });
+    if (el.resizeAnchorGrid) {
+      el.resizeAnchorGrid.querySelectorAll('[data-anchor]').forEach((b) => b.addEventListener('click', () => {
+        state.resizeAnchor = b.dataset.anchor || 'c';
+        el.resizeAnchorGrid.querySelectorAll('[data-anchor]').forEach((x) => x.classList.toggle('active', x === b));
+      }));
+    }
+    if (el.btnApplyResizeObj) el.btnApplyResizeObj.addEventListener('click', applyResizeObjModal);
+
+    // Modal 13: CorelDRAW Step & Repeat Grid
+    [el.inpSrCols, el.inpSrRows, el.inpSrGapX, el.inpSrGapY].forEach((inp) => {
+      if (inp) inp.addEventListener('input', updateStepRepeatPreview);
+    });
+    if (el.btnApplyStepRepeat) el.btnApplyStepRepeat.addEventListener('click', applyStepRepeat);
+
+    // Modal 14: Page / Artboard Resize & Crop
+    if (el.btnSwapPageWH) el.btnSwapPageWH.addEventListener('click', () => {
+      const w = el.inpPageWmm.value;
+      el.inpPageWmm.value = el.inpPageHmm.value;
+      el.inpPageHmm.value = w;
+    });
+    if (el.pageResizeScopeRow) {
+      el.pageResizeScopeRow.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => {
+        state.pageResizeScope = b.dataset.prscope || 'current';
+        el.pageResizeScopeRow.querySelectorAll('.seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+      }));
+    }
+    if (el.btnApplyPageResize) el.btnApplyPageResize.addEventListener('click', applyPageResize);
+    if (el.btnCropPageToSel) el.btnCropPageToSel.addEventListener('click', cropPageToSelection);
+
     if (el.objContextMenu) {
       el.objContextMenu.addEventListener('click', (e) => {
         const item = e.target.closest('[data-ctx]');
@@ -8160,6 +10093,8 @@
         else if (act === 'copy') copySelected();
         else if (act === 'paste') pasteClipboard(state.contextTarget ? state.contextTarget.normPt : null);
         else if (act === 'duplicate') duplicateSelected();
+        else if (act === 'crop-img') startImageCrop();
+        else if (act === 'resize-obj') openResizeObjModal();
         else if (act === 'edit-text') {
           const sel = getSelectedAnnos();
           if (sel.length === 1 && sel[0].type === 'text') {
@@ -8175,13 +10110,23 @@
           }
         } else if (act === 'edit-points') enterPointEditForSelection();
         else if (act === 'replace-img') triggerReplaceSelectedImage();
+        else if (act === 'to-curves') convertSelectedToCurves();
+        else if (act === 'combine') combineSelectedPaths();
+        else if (act === 'break-apart') breakApartSelectedPath();
+        else if (act === 'group') groupSelected();
+        else if (act === 'ungroup') ungroupSelected();
+        else if (act === 'lock') lockSelected();
+        else if (act === 'unlock-all') unlockAllOnPage();
+        else if (act === 'step-repeat') openStepRepeatModal();
         else if (act === 'flip-h') flipSelected('h');
         else if (act === 'flip-v') flipSelected('v');
         else if (act === 'rot-cw') rotateSelectedBy(90);
         else if (act === 'rot-ccw') rotateSelectedBy(-90);
         else if (act === 'center-page') centerSelectedOnPage();
+        else if (act === 'to-front') reorderSelectedLayer('front');
         else if (act === 'front') reorderSelectedLayer(1);
         else if (act === 'back') reorderSelectedLayer(-1);
+        else if (act === 'to-back') reorderSelectedLayer('back');
         else if (act === 'swap-fs') { if (el.btnDockSwap) el.btnDockSwap.click(); }
         else if (act === 'select-all') selectAllOnPage();
         else if (act === 'undo') undo();
@@ -8194,12 +10139,14 @@
     el.btnUndo.addEventListener('click', undo);
     el.btnRedo.addEventListener('click', redo);
     el.btnEditPageBoxes.addEventListener('click', openPageBoxesModal);
-    el.lblDimPage.addEventListener('click', openPageBoxesModal);
+    el.lblDimPage.addEventListener('click', openPageResizeModal);
 
-    // Live Numeric Dimensions & Transform Inputs
-    [el.inpSelX, el.inpSelY, el.inpSelW, el.inpSelH, el.inpSelRot].forEach((inp) => {
-      inp.addEventListener('change', applyNumericTransformFromInputs);
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyNumericTransformFromInputs(); inp.blur(); } });
+    // Live Numeric Dimensions & Transform Inputs (passing changed field for Aspect Ratio Lock!)
+    [
+      [el.inpSelX, 'x'], [el.inpSelY, 'y'], [el.inpSelW, 'w'], [el.inpSelH, 'h'], [el.inpSelRot, 'rot']
+    ].forEach(([inp, field]) => {
+      inp.addEventListener('change', () => applyNumericTransformFromInputs(field));
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyNumericTransformFromInputs(field); inp.blur(); } });
     });
     el.btnDupSelected.addEventListener('click', duplicateSelected);
     el.btnLayerFront.addEventListener('click', () => reorderSelectedLayer(1));
@@ -8217,9 +10164,12 @@
     }));
     el.btnApplyPageBoxes.addEventListener('click', applyPageBoxes);
 
-    // File Inputs & Drag/Drop
+    // File Inputs & Drag/Drop (Supports opening 1, 2, 3+ files together in separate Tabs!)
+    if (el.btnTabOpenFile) el.btnTabOpenFile.addEventListener('click', triggerOpenPdf);
+    if (el.btnTabNewBlank) el.btnTabNewBlank.addEventListener('click', () => createBlankA4Pdf({ newTab: true }));
     el.fileOpenPdf.addEventListener('change', async (e) => {
-      const f = e.target.files[0]; if (f) await openDesignOrPdfBytes(new Uint8Array(await f.arrayBuffer()), f.name, { hasDiskPath: false });
+      const files = Array.from(e.target.files || []);
+      if (files.length) await openFilesInTabs(files);
     });
     el.fileMergePdf.addEventListener('change', (e) => mergePdfFiles(Array.from(e.target.files || [])));
     el.fileImgsToPdf.addEventListener('change', (e) => enqueueImagesForPdf(e.target.files));
@@ -8281,9 +10231,7 @@
       const docs = files.filter((f) => (VI && VI.isSupportedDesignFile(f.name)) || /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
       const imgs = files.filter((f) => !docs.includes(f) && (/^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name)));
       if (docs.length) {
-        await openDesignOrPdfBytes(new Uint8Array(await docs[0].arrayBuffer()), docs[0].name, { hasDiskPath: false });
-        const extraPdfs = docs.slice(1).filter((f) => /\.pdf$/i.test(f.name));
-        if (extraPdfs.length) await mergePdfFiles(extraPdfs);
+        await openFilesInTabs(docs);
       } else if (imgs.length) {
         await enqueueImagesForPdf(imgs);
       }
@@ -8486,8 +10434,17 @@
       const k = (e.key || '').toLowerCase();
       const hasSel = state.selectedIds.length > 0 || state.selectedNativeObjs.length > 0 || !!state.selectedNativeObj;
 
-      // File & Global Navigation Shortcuts
-      if (mod && !e.shiftKey && (e.code === 'KeyN' || k === 'n')) { e.preventDefault(); createBlankA4Pdf(); return; }
+      // File, Tab & Global Navigation Shortcuts (Ctrl+N, Ctrl+O, Ctrl+W, Ctrl+Tab, Ctrl+PageUp/PageDown!)
+      if (mod && !e.shiftKey && (e.code === 'KeyN' || k === 'n')) { e.preventDefault(); createBlankA4Pdf({ newTab: true }); return; }
+      if (mod && !e.shiftKey && e.code === 'KeyW' && state.tabs.length > 0) { e.preventDefault(); closeTab(); return; }
+      if (mod && (e.key === 'Tab' || e.code === 'PageDown' || e.code === 'PageUp') && state.tabs.length > 1) {
+        e.preventDefault();
+        const curIdx = state.tabs.findIndex((t) => t.id === state.activeTabId);
+        const step = (e.shiftKey || e.code === 'PageUp') ? -1 : 1;
+        const nextIdx = (curIdx + step + state.tabs.length) % state.tabs.length;
+        switchToTab(state.tabs[nextIdx].id);
+        return;
+      }
       if (mod && (e.code === 'KeyF' || k === 'f')) { e.preventDefault(); openSearchBar(); return; }
       if (e.key === 'F3' && state.pdfDoc) {
         e.preventDefault();
@@ -8504,16 +10461,31 @@
         }
         return;
       }
+      if (mod && e.altKey && (e.code === 'KeyS' || k === 's') && state.editMode && hasSel) { e.preventDefault(); openResizeObjModal(); return; }
       if (mod && (e.code === 'KeyS' || k === 's')) { e.preventDefault(); if (state.pdfBytes) el.btnSaveOpen.click(); return; }
       if (mod && (e.code === 'KeyO' || k === 'o')) { e.preventDefault(); triggerOpenPdf(); return; }
       if (mod && !e.shiftKey && e.code === 'KeyP' && state.pdfDoc) { e.preventDefault(); el.btnMenuPrint.click(); return; }
+      if (e.key === 'F7' && state.pdfDoc) { e.preventDefault(); toggleLayersRail(); return; }
 
       // Zoom Shortcuts (Ctrl + / Ctrl - / Ctrl 0 / Ctrl 1)
       if (mod && (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(state.zoom + 0.15); } return; }
       if (mod && (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(state.zoom - 0.15); } return; }
       if (mod && (e.code === 'Digit0' || e.code === 'Numpad0' || k === '0')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = true; rescaleAllPagesForZoom(computeAutoFitZoom(state.pageBaseW, state.pageBaseH)); } return; }
       if (mod && (e.code === 'Digit1' || e.code === 'Numpad1' || k === '1')) { e.preventDefault(); if (state.pdfDoc) { state.fitWidth = false; rescaleAllPagesForZoom(1.0); } return; }
-      if (mod && e.shiftKey && e.code === 'KeyG' && state.pdfDoc) { e.preventDefault(); toggleTrimBleedOverlay(); return; }
+      if (mod && e.altKey && e.code === 'KeyG' && state.pdfDoc) { e.preventDefault(); toggleTrimBleedOverlay(); return; }
+      if (mod && e.shiftKey && e.code === 'KeyG' && state.pdfDoc) {
+        e.preventDefault();
+        if (state.editMode && ungroupSelected()) return;
+        toggleTrimBleedOverlay();
+        return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyG' && state.editMode) { e.preventDefault(); groupSelected(); return; }
+      if (mod && e.altKey && e.code === 'KeyL' && state.pdfDoc) { e.preventDefault(); unlockAllOnPage(); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyL' && state.editMode && hasSel) { e.preventDefault(); lockSelected(); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyQ' && state.editMode && hasSel) { e.preventDefault(); convertSelectedToCurves(); return; }
+      if (mod && e.altKey && e.code === 'KeyK' && state.editMode && hasSel) { e.preventDefault(); breakApartSelectedPath(); return; }
+      if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyK' && state.editMode && hasSel) { e.preventDefault(); combineSelectedPaths(); return; }
+      if (mod && e.shiftKey && e.code === 'KeyD' && state.editMode && hasSel) { e.preventDefault(); openStepRepeatModal(); return; }
       if (mod && !e.shiftKey && (e.code === 'KeyR' || k === 'r') && state.pdfDoc) {
         e.preventDefault();
         if (!state.editMode) setEditMode(true);
@@ -8524,6 +10496,7 @@
       }
 
       if (e.key === 'Escape') {
+        if (state.cropState) { cancelImageCrop(); return; }
         if (state.bezierPen) { state.bezierPen = null; redrawVisibleAnnotations(); showToast('Ακυρώθηκε η καμπύλη Πένας'); return; }
         commitInlineEditor(false);
         closeAllPopovers();
@@ -8531,6 +10504,12 @@
         if (!el.searchBar.hidden) el.btnSearchClose.click();
         else if (state.tool !== 'select') setTool('select', true);
         else if (hasSel || state.activePointTarget) clearSelection();
+        return;
+      }
+
+      if (e.key === 'Enter' && state.cropState && !typing) {
+        e.preventDefault();
+        applyImageCrop();
         return;
       }
 
@@ -8627,6 +10606,8 @@
         }
         if (state.editMode) {
           if (e.code === 'KeyD') { enterPointEditForSelection(); return; }
+          if (e.code === 'KeyC') { if (!startImageCrop()) setTool('crop'); return; }
+          if (e.code === 'Backslash') { setTool('line'); return; }
           const mapped = {
             KeyV: 'select', KeyP: 'bezierpen', KeyB: 'brush', KeyI: 'eyedrop',
             KeyT: 'text', KeyW: 'whiteout', KeyN: 'note', KeyH: 'highlight',
@@ -8781,7 +10762,37 @@
     commitBezierPen,
     alignSelectedObjects,
     applySwatchColor,
-    renderStudioRulers
+    renderStudioRulers,
+    placeImageOverlay,
+    startImageCrop,
+    setCropRatio,
+    setCropShape,
+    applyImageCrop,
+    cancelImageCrop,
+    openResizeObjModal,
+    applyResizeObjModal,
+    openStepRepeatModal,
+    applyStepRepeat,
+    openPageResizeModal,
+    applyPageResize,
+    cropPageToSelection,
+    groupSelected,
+    ungroupSelected,
+    lockSelected,
+    unlockAllOnPage,
+    convertSelectedToCurves,
+    combineSelectedPaths,
+    breakApartSelectedPath,
+    simplifySelectedPath,
+    distributeSelectedObjects,
+    matchSelectedSize,
+    addPrintCropMarks,
+    toggleLayersRail,
+    flipSelected,
+    switchToTab,
+    closeTab,
+    openFilesInTabs,
+    createBlankA4Pdf
   };
 
   bindEvents();
