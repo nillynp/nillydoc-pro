@@ -1,6 +1,6 @@
 // ============================================================================
 // NillyDoc Pro — Native Windows Loopback Host (Single-EXE · 0 MB Background RAM)
-// created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+// created by Nilly graphics — https://nillygraphics.com/
 // Strictly C# 5 compatible (.NET Framework 4.x csc.exe — zero dependencies)
 // ============================================================================
 
@@ -22,12 +22,12 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyDoc Pro")]
-[assembly: AssemblyDescription("Ultra-lightweight Prepress & Pro PDF Studio — created by Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyCompany("Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
+[assembly: AssemblyDescription("Ultra-lightweight Prepress & Pro PDF Studio — created by Nilly graphics")]
+[assembly: AssemblyCompany("Nilly graphics — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyDoc Pro")]
-[assembly: AssemblyCopyright("Copyright (c) Nilly graphics (Sotiris Christos)")]
-[assembly: AssemblyVersion("2.6.0.0")]
-[assembly: AssemblyFileVersion("2.6.0.0")]
+[assembly: AssemblyCopyright("Copyright (c) Nilly graphics")]
+[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyFileVersion("2.7.0.0")]
 
 namespace NillyDocPro
 {
@@ -687,11 +687,22 @@ namespace NillyDocPro
                 return;
             }
 
-            if (string.Equals(req.Path, "/api/suite-theme", StringComparison.OrdinalIgnoreCase))
+            if ((req.Path=="/api/profile" && (req.Method=="GET" || req.Method=="POST")) || (req.Path=="/api/account" && req.Method=="POST"))
             {
-                string th = ReadSuiteTheme();
-                if (!string.IsNullOrEmpty(th)) SendResponse(stream, 200, "OK", "text/plain", Encoding.ASCII.GetBytes(th), null);
-                else SendResponse(stream, 204, "No Content", null, null, null);
+                if (req.Path=="/api/account") {
+                    Interlocked.Increment(ref _activeBusyOps);
+                    try {
+                        if (!NillyHub.SuiteAccount.Open(!req.Query.ContainsKey("light"))) {
+                            SendResponse(stream,409,"Conflict","text/plain",Encoding.ASCII.GetBytes("busy"),null);
+                            return;
+                        }
+                    } finally {
+                        Interlocked.Exchange(ref _lastPingTicks,DateTime.UtcNow.Ticks);
+                        Interlocked.Decrement(ref _activeBusyOps);
+                    }
+                }
+                var state=NillyHub.SuiteAccount.State(req.Query,req.Path=="/api/profile" && req.Method=="POST",true);
+                SendResponse(stream,200,"OK","text/plain",Encoding.ASCII.GetBytes(state),null);
                 return;
             }
 
@@ -764,21 +775,6 @@ namespace NillyDocPro
                 {
                     string sib = Path.Combine(Path.Combine(par.FullName, folder), exeName);
                     if (File.Exists(sib)) return sib;
-                }
-            }
-            catch { }
-            return null;
-        }
-
-        private static string ReadSuiteTheme()
-        {
-            try
-            {
-                string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"NillySuite\suite.theme");
-                if (File.Exists(p))
-                {
-                    string s = File.ReadAllText(p, Encoding.ASCII).Trim().ToLowerInvariant();
-                    if (s == "light" || s == "dark") return s;
                 }
             }
             catch { }
@@ -1097,7 +1093,7 @@ namespace NillyDocPro
                     if (k != null)
                     {
                         k.SetValue("ApplicationName", "NillyDoc Pro");
-                        k.SetValue("ApplicationDescription", "Acrobat Pro+ PDF, Illustrator (.ai), CorelDRAW (.cdr) & SVG Studio — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/");
+                        k.SetValue("ApplicationDescription", "Acrobat Pro+ PDF, Illustrator (.ai), CorelDRAW (.cdr) & SVG Studio — created by Nilly graphics — https://nillygraphics.com/");
                     }
                 }
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\NillyGraphics\NillyDocPro\Capabilities\FileAssociations"))
@@ -1129,7 +1125,7 @@ namespace NillyDocPro
                             Type scType = sc.GetType();
                             scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExe });
                             scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(targetExe) });
-                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyDoc Pro — Prepress & Pro PDF Studio | created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/" });
+                            scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "NillyDoc Pro — Prepress & Pro PDF Studio | created by Nilly graphics — https://nillygraphics.com/" });
                             scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconRef });
                             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
                             Marshal.FinalReleaseComObject(sc);

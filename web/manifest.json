@@ -1,7 +1,7 @@
 {
   "name": "NillyDoc Pro — Prepress PDF Studio",
   "short_name": "NillyDoc Pro",
-  "description": "Ultra-light Prepress & Pro PDF Studio with CMYK/RGB/Spot/DPI Preflight, Trim/Bleed guides, exact mm dimensions and full editing — created by Nilly graphics (Sotiris Christos) | https://nillygraphics.com/",
+  "description": "Ultra-light Prepress & Pro PDF Studio with CMYK/RGB/Spot/DPI Preflight, Trim/Bleed guides, exact mm dimensions and full editing — created by Nilly graphics | https://nillygraphics.com/",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#141519",

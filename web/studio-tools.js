@@ -1,7 +1,7 @@
 /* ============================================================================
  * NillyDoc Pro — Vector Graphic Studio Tools (Rulers, Guides, Swatch Palette,
  * CMYK/RGB Color Studio, Bezier Pen Tool & Smooth Vector Brush)
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * 100% client-side, zero external dependencies, ultra-lightweight.
  * ============================================================================ */
 

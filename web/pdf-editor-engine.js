@@ -1,6 +1,6 @@
 /* ============================================================================
  * NillyDoc Pro v2.0 — Native PDF Object-Level Content Stream Editor Engine
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  *
  * 100% Client-Side, Zero External Dependencies (operates directly on raw PDF
  * content streams & Form XObjects via bundled pdf-lib):

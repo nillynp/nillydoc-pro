@@ -1,6 +1,6 @@
 /* ============================================================================
  * NillyDoc Pro — Offline Prepress, Preflight, RGB Finder & Effective DPI Engine
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * 100% client-side, zero external deps (operates directly on raw PDF objects
  * and content streams via bundled pdf-lib for ZERO false-positive CMYK/RGB).
  * ============================================================================ */
@@ -1829,7 +1829,7 @@
         lines.push(`• ${f.name} (${f.subtype}) — ${f.embedded ? (f.subset ? 'Embedded Subset' : 'Embedded') : 'ΜΗ ΕΝΣΩΜΑΤΩΜΕΝΗ!'}`);
       }
     }
-    lines.push('', 'created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/');
+    lines.push('', 'created by Nilly graphics — https://nillygraphics.com/');
     return lines.join('\r\n');
   }
 

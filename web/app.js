@@ -1,6 +1,6 @@
 /* ============================================================================
  * NillyDoc Pro v2.0 — Acrobat Pro+ Object & Point PDF Editor + Prepress Studio
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * 100% Offline Client-Side Engine (pdf.js + pdf-lib + NillyPrepress + NillyPdfEditor)
  * True Stream-Level PDF Text/Image/Vector Editing · Zero White Cover Boxes
  * Direct Anchor-Point & Bezier Curve Editing · CMYK/RGB/Spot/DPI Preflight
@@ -9,12 +9,10 @@
 (function () {
   'use strict';
 
-  const BRAND_AUTHOR = 'Nilly graphics (Sotiris Christos)';
-  const BRAND_PRODUCER = 'NillyDoc Pro — created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/';
+  const BRAND_AUTHOR = '';
+  const BRAND_PRODUCER = 'NillyDoc Pro';
   const REF_PAGE_WIDTH = 794;
-  const LS_THEME = 'nillydoc_theme';
-  const LS_SIGNS = 'nillydoc_saved_signs';
-  const LS_UNIT = 'nillydoc_unit_v1';
+  let sessionSigns = [];
 
   if (window.pdfjsLib) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
@@ -880,7 +878,7 @@
     document.documentElement.setAttribute('data-theme', t);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t === 'light' ? '#FFFFFF' : '#141519');
-    try { localStorage.setItem(LS_THEME, t); } catch (_) {}
+    savePreference({theme:t});
     renderStudioRulers();
   }
 
@@ -1114,7 +1112,7 @@
   function setUnit(u) {
     if (!['mm', 'cm', 'pt', 'in'].includes(u)) return;
     state.unit = u;
-    try { localStorage.setItem(LS_UNIT, u); } catch (_) {}
+    savePreference({unit:u});
     el.unitSwitch.querySelectorAll('.unit-btn').forEach((b) => {
       const act = b.dataset.unit === u;
       b.classList.toggle('active', act);
@@ -2656,6 +2654,7 @@
         state.zoom = restored.zoom || 1;
         state.fitWidth = restored.fitWidth !== undefined ? restored.fitWidth : true;
       } else if (!options.keepAnnotations) {
+        state.docMeta = {title:state.fileName.replace(/\.pdf$/i, ""),author:""};
         state.annotations = Array.from({ length: doc.numPages }, () => []);
         state.undoStack = Array.from({ length: doc.numPages }, () => []);
         state.redoStack = Array.from({ length: doc.numPages }, () => []);
@@ -3137,10 +3136,7 @@
   function setViewMode(mode, cover = state.spreadCover) {
     state.viewMode = mode === 'spread' ? 'spread' : 'single';
     state.spreadCover = !!cover;
-    try {
-      localStorage.setItem('nillydoc_viewmode_v1', state.viewMode);
-      localStorage.setItem('nillydoc_spreadcover_v1', state.spreadCover ? '1' : '0');
-    } catch (_) {}
+    savePreference({mode:state.viewMode,cover:state.spreadCover?'1':'0'});
     updateViewModeUI();
     if (!state.pdfDoc || !state.pageViews.length) return;
     const anchorPage = state.currentPage;
@@ -8867,8 +8863,8 @@
     for (const st of (state.signStrokes || [])) drawOne(st.pts, st.color, st.width);
     if (state.signCurPts && state.signCurPts.length) drawOne(state.signCurPts, state.signInk, state.signWidth);
   }
-  function getSavedSigns() { try { return JSON.parse(localStorage.getItem(LS_SIGNS) || '[]'); } catch (_) { return []; } }
-  function saveSignToStorage(url) { try { localStorage.setItem(LS_SIGNS, JSON.stringify([url, ...getSavedSigns().filter((s) => s !== url)].slice(0, 4))); } catch (_) {} }
+  function getSavedSigns() { return sessionSigns; }
+  function saveSignToStorage(url) { sessionSigns=[url,...sessionSigns.filter(s=>s!==url)].slice(0,4); }
   function renderSavedSigns() {
     el.savedSignsRow.innerHTML = '';
     getSavedSigns().forEach((src, i) => {
@@ -8877,7 +8873,7 @@
       chip.innerHTML = `<img src="${src}" alt="Υπογραφή" /><button class="saved-sign-del" title="Διαγραφή">✕</button>`;
       chip.addEventListener('click', (e) => {
         if (e.target.closest('.saved-sign-del')) {
-          try { localStorage.setItem(LS_SIGNS, JSON.stringify(getSavedSigns().filter((_, idx) => idx !== i))); } catch (_) {}
+          sessionSigns.splice(i,1);
           renderSavedSigns(); return;
         }
         state.pendingSignSrc = src; closeModal(el.modalSign);
@@ -9939,9 +9935,7 @@
     el.btnSaveAsDesktop.hidden = false;
     const btnRev = $('btnRevealPdf');
     if (btnRev) btnRev.hidden = false;
-    fetch(`/api/suite-theme?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.status === 200 ? r.text() : '').then((th) => {
-      if (th === 'light' || th === 'dark') applyTheme(th);
-    }).catch(() => {});
+
     // Load real installed Windows Fonts into #selFontFamily (async, zero startup cost!)
     fetch(`/api/fonts?t=${encodeURIComponent(SESSION_TOKEN)}`).then((r) => r.ok ? r.json() : null).then((fonts) => {
       if (!Array.isArray(fonts) || !fonts.length || !el.selFontFamily) return;
@@ -9996,9 +9990,21 @@
   // ==========================================================================
   // EVENT WIRING
   // ==========================================================================
+  let savePreference = ()=>{};
   function bindEvents() {
-    try { applyTheme(localStorage.getItem(LS_THEME) || 'dark'); } catch (_) { applyTheme('dark'); }
-    try { const su = localStorage.getItem(LS_UNIT); if (su && ['mm', 'cm', 'pt', 'in'].includes(su)) setUnit(su); } catch (_) {}
+    applyTheme('dark');
+    savePreference = window.bindSuiteProfile({
+      desktop: DESKTOP_MODE, token: SESSION_TOKEN,
+      restore({theme,unit,mode,cover,changed}) {
+        if(document.documentElement.dataset.theme !== theme) applyTheme(theme);
+        if(changed) {
+          sessionSigns=[]; state.pendingSignSrc=null; clearSignPad();
+          el.savedSignsRow.replaceChildren();
+        }
+        if(state.unit!==unit) setUnit(unit);
+        if(state.viewMode!==mode || state.spreadCover!==cover) setViewMode(mode,cover);
+      }
+    });
     syncColorControlsUI('#000000');
 
     el.btnThemeToggle.addEventListener('click', () => { closeAllPopovers(); applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); });
@@ -10045,12 +10051,7 @@
     }, { passive: true });
 
     // Nav, Zoom & Spread
-    try {
-      const savedVm = localStorage.getItem('nillydoc_viewmode_v1');
-      if (savedVm === 'spread' || savedVm === 'single') state.viewMode = savedVm;
-      const savedCov = localStorage.getItem('nillydoc_spreadcover_v1');
-      if (savedCov === '0' || savedCov === '1') state.spreadCover = savedCov === '1';
-    } catch (_) {}
+
     updateViewModeUI();
     if (el.btnViewSingle) el.btnViewSingle.addEventListener('click', () => { closeAllPopovers(); setViewMode('single'); });
     if (el.btnViewSpread) el.btnViewSpread.addEventListener('click', () => { closeAllPopovers(); setViewMode(state.viewMode === 'spread' ? 'single' : 'spread'); });

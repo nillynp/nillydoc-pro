@@ -1,6 +1,6 @@
 /* ============================================================================
  * NillyDoc Pro v1.6 — Ariakit Tactile Obsidian Prepress PDF Studio CSS
- * created by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+ * created by Nilly graphics — https://nillygraphics.com/
  * 4-Level Obsidian Surfaces · Nilly Orange #FC961F · 0 External Deps
  * ============================================================================ */
 
@@ -2369,3 +2369,69 @@ input[type="password"]::-ms-clear {
 
 
 
+
+:root{--topbar-h:62px;--footer-h:34px}
+.topbar{padding:0 18px;background:var(--chrome);overflow:visible;z-index:60}
+.topbar-right{gap:9px}
+.brand-name{font-size:16px;letter-spacing:-.3px}.brand-sub{display:none}
+.topbar .icon-btn,.topbar .text-btn{border-radius:10px;height:36px}
+.empty-state{overflow:auto;background:radial-gradient(ellipse at 50% 40%,var(--chrome),transparent 70%),var(--bg-well);padding:16px}
+.empty-card{margin:auto;max-width:680px;background:none;border:none;box-shadow:none;padding:0}
+.stack{width:clamp(135px,33vh,260px);filter:drop-shadow(0 14px 14px #0003);margin-bottom:20px}
+.empty-card h1{font-size:clamp(22px,3vw,32px);line-height:1.24;letter-spacing:-.8px;font-weight:650}
+.empty-sub{font-size:15px;margin-bottom:27px}
+.empty-actions button.lg{height:46px;padding:0 21px;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-size:14px;font-weight:600;border-radius:12px;box-shadow:none}
+#btnEmptyImgsPdf{background:var(--surface);border:1px solid var(--border-strong);color:var(--text)}
+#btnEmptyImgsPdf:hover{background:var(--surface-hover)}
+.empty-actions kbd{font:12px var(--font-ui);color:var(--text-muted);border:1px solid var(--border-hover);padding:2px 6px;border-radius:5px}
+.formats{margin-top:32px;display:flex;justify-content:center;gap:7px;flex-wrap:wrap}
+.formats span{font-size:11px;letter-spacing:.55px;color:var(--text-muted);padding:4px 8px;border-radius:6px;border:1px solid var(--border-strong);font-weight:550}
+#statusText:before{content:"";display:inline-block;background:#afe04e;border-radius:50%;width:7px;height:7px;margin:0 9px 1px 3px}
+@media(max-width:780px){.topbar{padding:0 6px;gap:4px}.topbar-right{gap:2px}.topbar .hide-xs{display:none}#profileButton{padding:1px}.brand-name{font-size:14px}.topbar:has(#navControls:not([hidden])) .brand-name{display:none}}
+@media(max-width:480px){.formats{max-width:220px;margin:18px auto}.brand-name{display:none}.empty-actions button.lg{width:220px}}
+@media(max-height:520px){.stack{display:none}.empty-card h1{font-size:22px}.formats{margin-top:15px}.empty-sub{margin:4px 0 12px}}
+
+:root{--border-hover:#51586b;--shadow-elevated:var(--sheet-shadow);--bg-well:var(--desk)}
+body:not(.has-doc) .topbar{background:var(--chrome-elev)}
+#emptyState .empty-card{background:none;border:none;box-shadow:none;padding:0}
+#emptyState .empty-links{margin-top:24px}
+#btnEmptyBlank{font-size:14px;font-weight:550;color:var(--text-muted);text-decoration:none;padding:6px 12px}
+#btnEmptyBlank:hover{color:var(--accent)}
+#emptyState .stack{margin-bottom:20px}
+@media(max-height:520px){#emptyState .empty-links{margin-top:5px}}
+
+.profile-wrap{position:relative}
+#profileButton{display:flex;align-items:center;gap:6px;color:var(--text);padding:4px 7px;background:none;border:0;cursor:pointer;border-radius:10px}
+#profileButton svg:first-child{width:32px;height:32px;border-radius:50%;border:1px solid var(--border-hover);padding:4px;background:var(--surface)}
+#profileButton:is(:hover,[aria-expanded=true],.member){color:var(--accent)}
+#accountPanel{position:absolute;top:calc(100% + 10px);right:0;width:min(280px,90vw);border-radius:15px;border:1px solid var(--border-hover);background:var(--surface);box-shadow:var(--shadow-elevated);padding:18px;font-size:15px;white-space:normal}
+#accountHint{color:var(--text-muted);line-height:1.55;font-size:14px;margin:10px 0 16px}
+#accountAction{width:100%;height:38px;justify-content:center}
+
+/* Leave the navigation controls their own space when a document is open. */
+body.has-doc .topbar-right {flex:0 0 auto;gap:6px}
+body.has-doc .topbar-left {overflow:hidden}
+body.has-doc .doc-filename {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.has-doc .topbar-left > button,body.has-doc .brand {flex-shrink:0}
+@media(max-width:1180px){
+  body.has-doc .topbar {padding-inline:10px}
+  body.has-doc .topbar-right {gap:4px}
+  body.has-doc .topbar-right .hide-xs,body.has-doc #badgePrepress{display:none!important}
+  body.has-doc #btnTogglePrepress, body.has-doc .studio-pill-btn {padding-inline:9px}
+}
+@media(max-width:1030px){
+  body.has-doc #btnEditMode span,body.has-doc #btnTogglePrepress span:not(.status-dot){display:none}
+  body.has-doc .topbar-left .brand{display:none}
+}
+@media(max-width:680px){
+  body.has-doc .topbar-right {gap:2px}
+  body.has-doc .topbar {padding:0 5px}
+  body.has-doc #btnSaveOpen{padding-inline:7px;min-width:0;font-size:12px}
+  body.has-doc .studio-pill-btn,body.has-doc #btnTogglePrepress{padding-inline:6px;min-width:29px}
+  body.has-doc .profile-wrap svg+svg{display:none}
+  body.has-doc #btnTogglePrepress .status-dot{height:11px;width:11px}
+  body.has-doc #moreMenu{position:fixed;top:calc(var(--topbar-h) + 32px);right:6px;max-width:96vw}
+}
+@media(max-width:360px){body.has-doc #btnToggleThumbs{padding:0;width:24px}body.has-doc .topbar-right{gap:0}}
+
+.preflight-mark{display:none}@media(max-width:1030px){#prepressDot{display:none}.preflight-mark{display:block}}

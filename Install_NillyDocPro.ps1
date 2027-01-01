@@ -14,6 +14,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $exePath = Join-Path $root 'NillyDocPro.exe'
 $icoPath = Join-Path $root 'NillyDocPro.ico'
 $srcPath = Join-Path $root 'desktop\NillyDocPro.cs'
+$identity = Join-Path $root 'desktop\SharedAccount.cs'
 $webDir  = Join-Path $root 'web'
 
 Write-Host ''
@@ -34,6 +35,7 @@ if (Test-Path $webDir) {
     if ($webMax -and $webMax -gt $latestInput) { $latestInput = $webMax }
 }
 $needBuild = $ForceRebuild -or (-not (Test-Path $exePath)) -or ($latestInput -and ($latestInput -gt (Get-Item $exePath).LastWriteTimeUtc))
+if ((Test-Path $identity) -and (Test-Path $exePath) -and (Get-Item $identity).LastWriteTimeUtc -gt (Get-Item $exePath).LastWriteTimeUtc) { $needBuild = $true }
 
 if ($needBuild) {
     $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -45,7 +47,7 @@ if ($needBuild) {
     New-Item -ItemType Directory -Force -Path $gzTmp | Out-Null
 
     try {
-        $cscArgs = @('/nologo', '/target:winexe', '/optimize+', "/out:$exePath", '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll')
+        $cscArgs = @('/noconfig', '/nologo', '/target:winexe', '/optimize+', "/out:$exePath", '/r:System.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll')
         if (Test-Path $icoPath) {
             $cscArgs += "/win32icon:$icoPath"
             $cscArgs += "/resource:$icoPath,NillyDocPro.ico"
@@ -71,7 +73,8 @@ if ($needBuild) {
             }
         }
 
-        $cscArgs += $srcPath
+        $cscArgs += @('/r:System.Security.dll', '/r:System.Core.dll', $identity)
+    $cscArgs += $srcPath
         & $csc @cscArgs
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exePath)) {
             throw "Αποτυχία μεταγλώττισης NillyDocPro.exe (exit $LASTEXITCODE)"
